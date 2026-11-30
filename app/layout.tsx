@@ -27,9 +27,9 @@ export const metadata: Metadata = {
   generator: 'Next.js',
   icons: {
     icon: [
-      { url: '/favicon.ico', type: 'image/x-icon', sizes: 'any' },
-      { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/favicon.png', type: 'image/png', sizes: '512x512' },
+      { url: '/digitalivez-favicon-32.png', type: 'image/png', sizes: '32x32' },
+      { url: '/digitalivez-favicon.png', type: 'image/png', sizes: '512x512' },
+      { url: '/digitalivez-favicon.ico', type: 'image/x-icon' },
     ],
     apple: [{ url: '/apple-icon.png', type: 'image/png', sizes: '180x180' }],
   },
