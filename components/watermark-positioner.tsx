@@ -22,20 +22,23 @@ type Gesture = {
 
 const resizeDirections: ResizeDirection[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']
 
-export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, label, children }: {
+export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: controlledScale, onScale, label, children }: {
   x: number
   y: number
   rotation: number
   onMove: (x: number, y: number) => void
   onRotate: (rotation: number) => void
+  scale?: { x: number; y: number }
+  onScale?: (scale: { x: number; y: number }) => void
   label: string
   children: React.ReactNode
 }) {
   const gesture = useRef<Gesture | null>(null)
   const stage = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState({ x: 1, y: 1 })
-  const latest = useRef({ x, y, rotation, onMove, onRotate, scale })
-  latest.current = { x, y, rotation, onMove, onRotate, scale }
+  const [localScale, setLocalScale] = useState({ x: 1, y: 1 })
+  const scale = controlledScale ?? localScale
+  const latest = useRef({ x, y, rotation, onMove, onRotate, scale, onScale })
+  latest.current = { x, y, rotation, onMove, onRotate, scale, onScale }
 
   useEffect(() => {
     const move = (event: PointerEvent) => {
@@ -58,10 +61,12 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, label, c
         const deltaX = (event.clientX - current.startX) * Math.cos(angle) + (event.clientY - current.startY) * Math.sin(angle)
         const deltaY = -(event.clientX - current.startX) * Math.sin(angle) + (event.clientY - current.startY) * Math.cos(angle)
         const direction = current.direction || 'se'
-        setScale({
+        const nextScale = {
           x: direction.includes('e') || direction.includes('w') ? Math.max(0.25, Math.min(4, current.startScaleX + deltaX * (direction.includes('w') ? -1 : 1) / Math.max(1, current.width))) : current.startScaleX,
           y: direction.includes('n') || direction.includes('s') ? Math.max(0.25, Math.min(4, current.startScaleY + deltaY * (direction.includes('n') ? -1 : 1) / Math.max(1, current.height))) : current.startScaleY,
-        })
+        }
+        setLocalScale(nextScale)
+        latest.current.onScale?.(nextScale)
       }
     }
     const end = (event: PointerEvent) => {
