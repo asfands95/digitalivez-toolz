@@ -22,7 +22,7 @@ type Gesture = {
 
 const resizeDirections: ResizeDirection[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']
 
-export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: controlledScale, onScale, label, children }: {
+export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: controlledScale, onScale, label, selected = false, onSelect, children }: {
   x: number
   y: number
   rotation: number
@@ -31,6 +31,8 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
   scale?: { x: number; y: number }
   onScale?: (scale: { x: number; y: number }) => void
   label: string
+  selected?: boolean
+  onSelect?: () => void
   children: React.ReactNode
 }) {
   const gesture = useRef<Gesture | null>(null)
@@ -83,6 +85,7 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
   }, [])
 
   const begin = (event: React.PointerEvent<HTMLElement>, mode: Gesture['mode'], direction?: ResizeDirection) => {
+    onSelect?.()
     const bounds = stage.current?.parentElement?.getBoundingClientRect()
     const elementBounds = stage.current?.getBoundingClientRect()
     if (!bounds || !elementBounds) return
@@ -117,7 +120,7 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
     event.preventDefault()
   }
 
-  return <div ref={stage} className="watermark-positioner" style={{ left: `${x}%`, top: `${y}%`, transform: `translate(-50%, -50%) rotate(${rotation}deg) scale(${scale.x}, ${scale.y})` }} onPointerDown={event => begin(event, 'move')} onKeyDown={nudge} role="group" aria-label={`${label} placement; use arrow keys to move`} tabIndex={0}>
+  return <div ref={stage} className={`watermark-positioner${selected ? ' is-selected' : ''}`} style={{ left: `${x}%`, top: `${y}%`, transform: `translate(-50%, -50%) rotate(${rotation}deg) scale(${scale.x}, ${scale.y})` }} onPointerDown={event => begin(event, 'move')} onKeyDown={nudge} role="group" aria-label={`${label} placement; use arrow keys to move`} tabIndex={0}>
     {children}
     <span className="watermark-positioner-outline" aria-hidden="true"/>
     {resizeDirections.map(direction => <button key={direction} type="button" className={`watermark-positioner-resize watermark-positioner-resize-${direction}`} aria-label={`Drag to resize ${label} ${direction}`} title={`Drag to resize ${label}`} onPointerDown={event => begin(event, 'resize', direction)} onClick={event => event.stopPropagation()}/>) }
