@@ -47,15 +47,6 @@ const structuredData = {
       ],
       publisher: { '@id': `${siteUrl}/#organization` },
     },
-    {
-      '@type': 'WebPage',
-      '@id': `${siteUrl}/#webpage`,
-      url: siteUrl,
-      name: 'Digitalivez Tools — Free Business and Browser Utilities',
-      isPartOf: { '@id': `${siteUrl}/#website` },
-      about: { '@id': `${siteUrl}/#application` },
-      inLanguage: 'en',
-    },
   ],
 }
 
