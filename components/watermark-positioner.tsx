@@ -22,10 +22,19 @@ type Gesture = {
 
 const resizeDirections: ResizeDirection[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']
 
-export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: controlledScale, onScale, label, selected = false, onSelect, children }: {
+function constrainPosition(value: number, minimum: number, maximum: number, snapStep: number) {
+  if (!snapStep) return Math.max(minimum, Math.min(maximum, value))
+  const firstSnap = Math.ceil(minimum / snapStep) * snapStep
+  const lastSnap = Math.floor(maximum / snapStep) * snapStep
+  if (firstSnap > lastSnap) return (minimum + maximum) / 2
+  return Math.max(firstSnap, Math.min(lastSnap, Math.round(value / snapStep) * snapStep))
+}
+
+export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: controlledScale, onScale, label, selected = false, onSelect, snapToGrid = false, children }: {
   x: number
   y: number
   rotation: number
+  snapToGrid?: boolean
   onMove: (x: number, y: number) => void
   onRotate: (rotation: number) => void
   scale?: { x: number; y: number }
@@ -39,8 +48,8 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
   const stage = useRef<HTMLDivElement>(null)
   const [localScale, setLocalScale] = useState({ x: 1, y: 1 })
   const scale = controlledScale ?? localScale
-  const latest = useRef({ x, y, rotation, onMove, onRotate, scale, onScale })
-  latest.current = { x, y, rotation, onMove, onRotate, scale, onScale }
+  const latest = useRef({ x, y, rotation, onMove, onRotate, scale, onScale, snapToGrid })
+  latest.current = { x, y, rotation, onMove, onRotate, scale, onScale, snapToGrid }
 
   useEffect(() => {
     const move = (event: PointerEvent) => {
@@ -48,9 +57,12 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
       const bounds = stage.current?.parentElement?.getBoundingClientRect()
       if (!current || !bounds || current.pointerId !== event.pointerId) return
       if (current.mode === 'move') {
+        const insetX = Math.min(49, current.width / bounds.width * 50)
+        const insetY = Math.min(49, current.height / bounds.height * 50)
+        const snapStep = latest.current.snapToGrid ? 5 : 0
         latest.current.onMove(
-          Math.max(0, Math.min(100, current.originX + (event.clientX - current.startX) / bounds.width * 100)),
-          Math.max(0, Math.min(100, current.originY + (event.clientY - current.startY) / bounds.height * 100)),
+          constrainPosition(current.originX + (event.clientX - current.startX) / bounds.width * 100, insetX, 100 - insetX, snapStep),
+          constrainPosition(current.originY + (event.clientY - current.startY) / bounds.height * 100, insetY, 100 - insetY, snapStep),
         )
       } else if (current.mode === 'rotate') {
         const centerX = bounds.left + latest.current.x / 100 * bounds.width
@@ -112,10 +124,15 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
 
   const nudge = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const amount = event.shiftKey ? 5 : 1
-    if (event.key === 'ArrowLeft') onMove(Math.max(0, x - amount), y)
-    else if (event.key === 'ArrowRight') onMove(Math.min(100, x + amount), y)
-    else if (event.key === 'ArrowUp') onMove(x, Math.max(0, y - amount))
-    else if (event.key === 'ArrowDown') onMove(x, Math.min(100, y + amount))
+    const pageBounds = stage.current?.parentElement?.getBoundingClientRect()
+    const overlayBounds = stage.current?.getBoundingClientRect()
+    const insetX = pageBounds && overlayBounds ? Math.min(49, overlayBounds.width / pageBounds.width * 50) : 0
+    const insetY = pageBounds && overlayBounds ? Math.min(49, overlayBounds.height / pageBounds.height * 50) : 0
+    const snapStep = snapToGrid ? 5 : 0
+    if (event.key === 'ArrowLeft') onMove(constrainPosition(x - amount, insetX, 100 - insetX, snapStep), y)
+    else if (event.key === 'ArrowRight') onMove(constrainPosition(x + amount, insetX, 100 - insetX, snapStep), y)
+    else if (event.key === 'ArrowUp') onMove(x, constrainPosition(y - amount, insetY, 100 - insetY, snapStep))
+    else if (event.key === 'ArrowDown') onMove(x, constrainPosition(y + amount, insetY, 100 - insetY, snapStep))
     else return
     event.preventDefault()
   }
