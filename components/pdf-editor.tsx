@@ -45,6 +45,7 @@ export function PdfEditor() {
   const [future, setFuture] = useState<EditorState[]>([])
   const pageRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ id: string; x: number; y: number; mark: Mark; base: EditorState; mode: 'move' | 'resize' | 'rotate'; handle?: string; startAngle?: number; startRotation?: number } | null>(null)
+  const suppressClickRef = useRef(false)
   const currentPage = pages[page - 1]
   const hasMarkup = state.marks.length > 0
 
@@ -153,6 +154,7 @@ export function PdfEditor() {
   }
 
   const addMark = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) { suppressClickRef.current = false; return }
     if (!currentPage || tool === 'eraser') return
     if (tool === 'select') { setState(current => ({ ...current, selected: null })); return }
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -231,6 +233,7 @@ export function PdfEditor() {
     if (!drag) return
     setHistory(items => [...items.slice(-39), drag.base])
     setFuture([])
+    suppressClickRef.current = true
     dragRef.current = null
   }
   const removeSelected = () => { if (state.selected) update({ marks: state.marks.filter(mark => mark.id !== state.selected), selected: null }) }

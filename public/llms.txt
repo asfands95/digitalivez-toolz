@@ -25,6 +25,13 @@ Digitalivez Tools offers practical planning calculators, business document build
 - [Website and SEO tools](https://tools.digitalivez.com/website-tools): Generate schema markup, robots rules, XML sitemaps, and llms.txt files.
 - [Marketing tools](https://tools.digitalivez.com/marketing-tools): Create campaign URLs and QR codes.
 - [QR Code Generator](https://tools.digitalivez.com/marketing-tools/qr-code-generator): Create static QR codes for links, Wi-Fi, contact details, messages, phone numbers, and locations.
+- [UTM Link Builder](https://tools.digitalivez.com/marketing-tools/utm-builder): Build campaign URLs with source, medium, and campaign parameters.
+- [Video Trimmer](https://tools.digitalivez.com/video-tools/video-trimmer): Trim supported video files locally in a desktop browser.
+- [AI Image Upscaler](https://tools.digitalivez.com/image-tools/image-upscaler): Upscale supported images locally in the browser.
+- [AI Video Upscaler](https://tools.digitalivez.com/video-tools/video-upscaler): Upscale supported video frames locally in a desktop browser.
+- [Robots.txt Generator](https://tools.digitalivez.com/website-tools/robots-txt-generator): Generate crawler instructions from user-provided rules.
+- [Sitemap XML Generator](https://tools.digitalivez.com/website-tools/sitemap-xml-generator): Generate an XML sitemap from user-provided page URLs.
+- [LLMs.txt Generator](https://tools.digitalivez.com/website-tools/llms-txt-generator): Create an AI-readable site index from user-provided content and links.
 
 ## Important pages
 

@@ -8,7 +8,7 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       { userAgent: '*', allow: '/', disallow: ['/api/'] },
-      { userAgent: ['GPTBot', 'ClaudeBot', 'Google-Extended', 'PerplexityBot', 'Applebot-Extended'], allow: '/' },
+      { userAgent: ['GPTBot', 'ClaudeBot', 'Google-Extended', 'PerplexityBot', 'Applebot-Extended'], allow: '/', disallow: ['/api/'] },
     ],
     sitemap: new URL('/sitemap.xml', siteUrl).toString(),
     host: siteUrl,
