@@ -26,17 +26,18 @@ export const metadata: Metadata = {
   applicationName: 'Digitalivez Tools',
   generator: 'Next.js',
   icons: {
-    icon: '/favicon.png',
-    apple: '/apple-icon.png',
+    icon: [
+      { url: '/digitalivez-favicon-32.png', type: 'image/png', sizes: '32x32' },
+      { url: '/digitalivez-favicon.png', type: 'image/png', sizes: '512x512' },
+      { url: '/digitalivez-favicon.ico', type: 'image/x-icon' },
+    ],
+    apple: [{ url: '/apple-icon.png', type: 'image/png', sizes: '180x180' }],
   },
 }
 
 export const viewport: Viewport = {
   colorScheme: 'light dark',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: 'white' },
-    { media: '(prefers-color-scheme: dark)', color: 'black' },
-  ],
+  themeColor: '#0b1f4a',
 }
 
 export default function RootLayout({
