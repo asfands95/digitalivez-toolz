@@ -13,15 +13,16 @@ const legacyConsentCookie = 'digitalivez_analytics_consent'
 const cookieSettingsEvent = 'digitalivez:open-cookie-settings'
 
 function readConsent(): ConsentChoice {
-  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${consentCookie}=(accepted|rejected)(?:;|$)`))
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)(?:${consentCookie}|${legacyConsentCookie})=(accepted|rejected)(?:;|$)`))
   const value = match?.[1]
   return value === 'accepted' ? 'accepted' : value === 'rejected' ? 'rejected' : 'unset'
 }
 
 function saveConsent(choice: Exclude<ConsentChoice, 'unset' | 'loading'>) {
   const secure = window.location.protocol === 'https:' ? '; Secure' : ''
-  document.cookie = `${consentCookie}=${choice}; Max-Age=${60 * 60 * 24 * 180}; Path=/; SameSite=Lax${secure}`
-  document.cookie = `${legacyConsentCookie}=; Max-Age=0; Path=/; SameSite=Lax${secure}`
+  const domain = window.location.hostname.endsWith('digitalivez.com') ? '; Domain=.digitalivez.com' : ''
+  document.cookie = `${consentCookie}=${choice}; Max-Age=${60 * 60 * 24 * 180}; Path=/; SameSite=Lax${domain}${secure}`
+  document.cookie = `${legacyConsentCookie}=${choice}; Max-Age=${60 * 60 * 24 * 180}; Path=/; SameSite=Lax${domain}${secure}`
 }
 
 export function CookieConsent() {
