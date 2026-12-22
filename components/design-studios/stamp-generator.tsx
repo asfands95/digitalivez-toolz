@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Download, Expand, FileImage, FileJson, FileText, ImagePlus, Layers3, Minus, Plus, Redo2, RotateCcw, Save, Search, Shield, Undo2, Upload, X } from 'lucide-react'
 import { PDFDocument } from 'pdf-lib'
 import { listBrands, listProjects, removeProject, saveBrand, saveProject, type StudioProject } from './storage'
@@ -51,7 +51,6 @@ const fonts = ['Georgia, serif', 'Arial, sans-serif', 'Impact, sans-serif', 'Cou
 const categories = ['All', 'Business', 'Office', 'Professional', 'Personal']
 const makeId = () => globalThis.crypto?.randomUUID?.() ?? `project-${Date.now()}`
 
-function escapeXml(value: string) { return value.replace(/[<>&'"]/g, character => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[character]!) }
 function downloadBlob(blob: Blob, filename: string) { const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; document.body.append(anchor); anchor.click(); anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1500) }
 function serializeStampSvg(element: SVGSVGElement) { const clone = element.cloneNode(true) as SVGSVGElement; clone.removeAttribute('style'); clone.querySelectorAll('[data-editor-control]').forEach(control => control.remove()); return new XMLSerializer().serializeToString(clone) }
 function safeSvgData(svgText: string): string {
@@ -86,53 +85,100 @@ function shapePath(shape: StampShape) {
   return 'M200 50 A190 190 0 1 1 199.9 50 Z'
 }
 
-const shapeTextWidths: Record<StampShape, number> = { circle: 280, oval: 230, rectangle: 260, rounded: 250, hexagon: 210, octagon: 220, square: 220 }
-
-function measureTextWidth(text: string, font: string, fontSize: number, letterSpacing = 0) {
-  const fallback = text.length * fontSize * 0.62 + Math.max(0, text.length - 1) * letterSpacing
-  if (typeof document === 'undefined') return fallback
-  const context = document.createElement('canvas').getContext('2d')
-  if (!context) return fallback
-  context.font = `700 ${fontSize}px ${font}`
-  return context.measureText(text).width + Math.max(0, text.length - 1) * letterSpacing
+const shapeBounds: Record<StampShape, { left: number; top: number; right: number; bottom: number }> = {
+  circle: { left: 10, top: 50, right: 390, bottom: 430 },
+  oval: { left: 58, top: 75, right: 342, bottom: 405 },
+  rectangle: { left: 52, top: 95, right: 348, bottom: 385 },
+  rounded: { left: 50, top: 80, right: 350, bottom: 400 },
+  hexagon: { left: 70, top: 78, right: 330, bottom: 402 },
+  octagon: { left: 62, top: 62, right: 338, bottom: 418 },
+  square: { left: 70, top: 110, right: 330, bottom: 370 },
 }
 
-function maxStampTextWidth(design: StampDesign, position: 'arc' | 'line' | 'center' | 'extra') {
-  const shapeWidth = position === 'center' ? Math.min(250, shapeTextWidths[design.shape]) : shapeTextWidths[design.shape]
-  if (position === 'arc') {
-    const effectiveRadius = design.curvature * Math.min(1, design.width / design.height)
-    return Math.max(8, Math.min(Math.PI * effectiveRadius * 0.82, shapeWidth * design.width / design.height))
+// Conservative, deterministic text measurement (same on server and client, so
+// auto-fit never causes hydration differences). Character-class widths are
+// deliberately a little wide so fitted text keeps clear of borders.
+function measureTextWidth(text: string, font: string, fontSize: number, letterSpacing = 0) {
+  const fontFactor = font.startsWith('Impact') || font.startsWith('Arial Narrow') ? 0.82 : font.startsWith('Courier') ? 0.92 : font.startsWith('Verdana') ? 1.08 : 1
+  let units = 0
+  for (const character of text) {
+    if (character === ' ') units += 0.34
+    else if ('WM@%'.includes(character)) units += 0.98
+    else if ('IJijl.,:;!|\'()[]'.includes(character)) units += 0.36
+    else if (character >= '0' && character <= '9') units += 0.64
+    else if (character >= 'A' && character <= 'Z') units += 0.74
+    else if (character >= 'a' && character <= 'z') units += 0.56
+    else units += 0.66
   }
-  return Math.max(8, shapeWidth * design.width / design.height)
+  const glyphWidth = font.startsWith('Courier') ? text.length * 0.6 * fontSize : units * fontSize * fontFactor
+  return glyphWidth * 1.04 + Math.max(0, text.length - 1) * letterSpacing
+}
+
+type FittedText = { size: number; spacing: number; fits: boolean }
+
+// Shrink font size and letter spacing together until the line fits its
+// allotted width, instead of letting it overlap borders or neighbouring rows.
+function fitStampText(text: string, font: string, baseSize: number, baseSpacing: number, maxWidth: number): FittedText {
+  if (!text) return { size: baseSize, spacing: baseSpacing, fits: true }
+  const measured = measureTextWidth(text, font, baseSize, baseSpacing)
+  if (measured <= maxWidth) return { size: baseSize, spacing: baseSpacing, fits: true }
+  const scale = maxWidth / measured
+  const size = baseSize * scale
+  return { size: Math.max(6.5, size), spacing: baseSpacing * scale, fits: size >= 6.5 }
+}
+
+function stampLayout(design: StampDesign) {
+  const bounds = shapeBounds[design.shape]
+  const innerScale = design.innerRing ? 0.86 : 1
+  const area = {
+    left: 200 + (bounds.left - 200) * innerScale + (design.innerRing ? 0 : 16),
+    right: 200 + (bounds.right - 200) * innerScale - (design.innerRing ? 0 : 16),
+    top: 240 + (bounds.top - 240) * innerScale + (design.innerRing ? 0 : 14),
+    bottom: 240 + (bounds.bottom - 240) * innerScale - (design.innerRing ? 0 : 14),
+  }
+  const areaWidth = area.right - area.left
+  const aspect = design.width / design.height
+  const curveScale = Math.min(1, aspect)
+  const roundShape = design.shape === 'circle' || design.shape === 'oval'
+  const sideInset = design.shape === 'hexagon' ? 30 : design.shape === 'octagon' ? 26 : 16
+  const radius = Math.max(48, Math.min(design.curvature, areaWidth / 2 - sideInset, 240 - area.top - 18, area.bottom - 240 - 18)) * curveScale
+  const maxArcAngle = roundShape ? 2.4 : 1.85
+  const arcMaxWidth = radius * maxArcAngle * aspect
+  const straightMaxWidth = areaWidth * (roundShape || design.shape === 'hexagon' || design.shape === 'octagon' ? 0.74 : 0.88) * aspect
+  const top = fitStampText(design.top, design.font, design.fontSize * 0.55, design.topMode === 'curved' ? 2.6 : 1.4, design.topMode === 'curved' ? arcMaxWidth : straightMaxWidth)
+  const bottom = fitStampText(design.bottom, design.font, design.fontSize * 0.42, design.bottomMode === 'curved' ? 2.2 : 1.4, design.bottomMode === 'curved' ? arcMaxWidth : straightMaxWidth)
+  const centerY = design.logo ? 262 : 248
+  const bottomStraightY = Math.max(292, Math.min(330, area.bottom - 8))
+  const extraY = design.bottomMode === 'curved' ? 310 : Math.min(302, bottomStraightY - bottom.size - 14)
+  const centerCap = design.extra ? Math.max(14, extraY - centerY - 14) : design.fontSize
+  const center = fitStampText(design.center, design.font, Math.min(design.fontSize, centerCap), 1.4, areaWidth * 0.86 * aspect)
+  const extra = fitStampText(design.extra, design.font, Math.max(12, design.fontSize * 0.34), 1.6, areaWidth * (design.bottomMode === 'curved' ? 0.62 : 0.86) * aspect)
+  const topApex = area.top + top.size + 6
+  const bottomApex = area.bottom - 6
+  const topStraightY = Math.min(190, Math.max(160, area.top + top.size + 8))
+  return { area, areaWidth, radius, top, bottom, center, extra, topApex, bottomApex, topStraightY, bottomStraightY, centerY, extraY }
 }
 
 function stampOverflowWarnings(design: StampDesign) {
-  const rows = [
-    ['Top text', design.top, design.fontSize * 0.55, design.topMode === 'curved' ? 2.6 : 1.4, design.topMode === 'curved' ? 'arc' : 'line'],
-    ['Bottom text', design.bottom, design.fontSize * 0.42, design.bottomMode === 'curved' ? 2.2 : 1.4, design.bottomMode === 'curved' ? 'arc' : 'line'],
-    ['Center text', design.center, design.fontSize, 1.4, 'center'],
-    ['Small text', design.extra, Math.max(12, design.fontSize * 0.34), 1.6, 'extra'],
-  ] as const
-  return rows.filter(([, text, size, tracking, position]) => text && measureTextWidth(text, design.font, size, tracking) > maxStampTextWidth(design, position)).map(([label]) => label)
+  const layout = stampLayout(design)
+  const rows: Array<[string, FittedText]> = [['Top text', layout.top], ['Bottom text', layout.bottom], ['Center text', layout.center], ['Small text', layout.extra]]
+  return rows.filter(([, fitted]) => !fitted.fits).map(([label]) => label)
 }
 
 function StampArtwork({ design, svgRef, onCurvatureChange, expanded = false }: { design: StampDesign; svgRef: React.RefObject<SVGSVGElement | null>; onCurvatureChange: (value: number) => void; expanded?: boolean }) {
   const frame = shapePath(design.shape)
-  const curveScale = Math.min(1, design.width / design.height)
-  const radius = Math.min(150, Math.max(60, design.curvature)) * curveScale
-  const topApex = 106
-  const bottomApex = 354
+  const layout = stampLayout(design)
+  const { radius, topApex, bottomApex } = layout
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const topArcId = `stamp-top-arc-${uid}`
+  const bottomArcId = `stamp-bottom-arc-${uid}`
+  const distressId = `stamp-distress-${uid}`
   const handleOffset = radius * 0.65
   const handleY = design.topMode === 'curved' ? topApex + radius * (1 - Math.sqrt(1 - 0.65 ** 2)) - 22 : bottomApex - radius * (1 - Math.sqrt(1 - 0.65 ** 2)) + 22
   const textScaleX = design.height / design.width
-  const straightLineWidth = maxStampTextWidth(design, 'line')
-  const topBaseline = topApex + radius
-  const bottomBaseline = bottomApex - radius
-  const topPath = design.topMode === 'curved' ? `M ${200 - radius} ${topBaseline} A ${radius} ${radius} 0 0 1 ${200 + radius} ${topBaseline}` : `M ${200 - straightLineWidth / 2} 160 H ${200 + straightLineWidth / 2}`
-  const bottomPath = design.bottomMode === 'curved' ? `M ${200 - radius} ${bottomBaseline} A ${radius} ${radius} 0 0 0 ${200 + radius} ${bottomBaseline}` : `M ${200 - straightLineWidth / 2} 330 H ${200 + straightLineWidth / 2}`
-  const topSize = design.fontSize * 0.55
-  const bottomSize = design.fontSize * 0.42
-  const extraSize = Math.max(12, design.fontSize * 0.34)
+  const straightHalfWidth = layout.areaWidth * 0.44
+  const topPath = design.topMode === 'curved' ? `M ${200 - radius} ${topApex + radius} A ${radius} ${radius} 0 0 1 ${200 + radius} ${topApex + radius}` : `M ${200 - straightHalfWidth} ${layout.topStraightY} H ${200 + straightHalfWidth}`
+  const bottomPath = design.bottomMode === 'curved' ? `M ${200 - radius} ${bottomApex - radius} A ${radius} ${radius} 0 0 0 ${200 + radius} ${bottomApex - radius}` : `M ${200 - straightHalfWidth} ${layout.bottomStraightY} H ${200 + straightHalfWidth}`
 
   function updateCurvatureFromPointer(event: React.PointerEvent<SVGGElement>) {
     const svg = event.currentTarget.ownerSVGElement
@@ -143,29 +189,31 @@ function StampArtwork({ design, svgRef, onCurvatureChange, expanded = false }: {
     point.y = event.clientY
     const local = point.matrixTransform(matrix.inverse())
     const curveOffset = 1 - Math.sqrt(1 - 0.65 ** 2)
-    const adjusted = design.topMode === 'curved' ? (local.y + 22 - topApex) / curveOffset / curveScale : (bottomApex + 22 - local.y) / curveOffset / curveScale
+    const adjusted = design.topMode === 'curved' ? (local.y + 22 - topApex) / curveOffset : (bottomApex + 22 - local.y) / curveOffset
     onCurvatureChange(Math.min(150, Math.max(60, Math.round(adjusted))))
   }
 
   return <svg ref={svgRef} className="stamp-artwork" xmlns="http://www.w3.org/2000/svg" viewBox="0 30 400 400" preserveAspectRatio="none" width={`${design.width}mm`} height={`${design.height}mm`} style={expanded ? { width: 'min(78vw, 760px)', height: 'auto', maxHeight: '74vh', aspectRatio: `${design.width} / ${design.height}` } : { width: `${design.width * 6.5}px`, height: `${design.height * 6.5}px`, aspectRatio: `${design.width} / ${design.height}` }} role="group" aria-label={`${design.center || design.top || 'Custom'} stamp design`}>
     <defs>
-      <path id="stamp-top-arc" d={topPath} />
-      <path id="stamp-bottom-arc" d={bottomPath} />
-      {design.distressed && <filter id="stamp-distress"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="8"/><feComposite operator="in" in2="SourceGraphic"/><feBlend in="SourceGraphic" mode="multiply"/></filter>}
+      <path id={topArcId} d={topPath} />
+      <path id={bottomArcId} d={bottomPath} />
+      {design.distressed && <filter id={distressId}><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="8"/><feComposite operator="in" in2="SourceGraphic"/><feBlend in="SourceGraphic" mode="multiply"/></filter>}
     </defs>
     {design.transparent ? null : <rect x="0" y="30" width="400" height="400" fill={design.background} />}
-    <g transform={design.mirrored ? 'translate(400 0) scale(-1 1)' : undefined} fill="none" stroke={design.ink} strokeWidth={design.border} strokeLinejoin="round" filter={design.distressed ? 'url(#stamp-distress)' : undefined}>
-      <path d={frame} />
-      {design.innerRing && <path d={design.shape === 'circle' ? 'M200 78 A162 162 0 1 1 199.9 78 Z' : design.shape === 'oval' ? 'M84 240 C84 151 152 101 200 101 C248 101 316 151 316 240 C316 329 248 379 200 379 C152 379 84 329 84 240 Z' : 'M92 132 H308 V348 H92 Z'} strokeWidth={Math.max(1, design.border * 0.52)} />}
-      {design.logo ? <image href={design.logo} x="168" y="172" width="64" height="54" preserveAspectRatio="xMidYMid meet" /> : null}
+    <g transform={design.mirrored ? 'translate(400 0) scale(-1 1)' : undefined} filter={design.distressed ? `url(#${distressId})` : undefined}>
+      <g fill="none" stroke={design.ink} strokeWidth={design.border} strokeLinejoin="round">
+        <path d={frame} />
+        {design.innerRing && <path d={frame} transform="translate(200 240) scale(0.86) translate(-200 -240)" strokeWidth={Math.max(1, design.border * 0.52)} />}
+        {design.logo ? <image href={design.logo} x="170" y="168" width="60" height="48" preserveAspectRatio="xMidYMid meet" /> : null}
+      </g>
+      <g transform={`translate(200 0) scale(${textScaleX} 1) translate(-200 0)`} fill={design.ink} textAnchor="middle" fontFamily={design.font} fontWeight="700">
+        {design.top && <text fontSize={layout.top.size} letterSpacing={layout.top.spacing}><textPath href={`#${topArcId}`} startOffset="50%">{design.top}</textPath></text>}
+        {design.bottom && <text fontSize={layout.bottom.size} letterSpacing={layout.bottom.spacing}><textPath href={`#${bottomArcId}`} startOffset="50%">{design.bottom}</textPath></text>}
+        {design.center && <text x="200" y={layout.centerY} fontSize={layout.center.size} letterSpacing={layout.center.spacing}>{design.center}</text>}
+        {design.extra && <text x="200" y={layout.extraY} fontSize={layout.extra.size} letterSpacing={layout.extra.spacing}>{design.extra}</text>}
+      </g>
     </g>
-    <g transform={`translate(200 0) scale(${textScaleX} 1) translate(-200 0)`} fill={design.ink} textAnchor="middle" fontFamily={design.font} fontWeight="700" filter={design.distressed ? 'url(#stamp-distress)' : undefined}>
-      {design.top && <text fontSize={topSize} letterSpacing={design.topMode === 'curved' ? 2.6 : 1.4}><textPath href="#stamp-top-arc" startOffset="50%">{escapeXml(design.top)}</textPath></text>}
-      {design.bottom && <text fontSize={bottomSize} letterSpacing={design.bottomMode === 'curved' ? 2.2 : 1.4}><textPath href="#stamp-bottom-arc" startOffset="50%">{escapeXml(design.bottom)}</textPath></text>}
-      <text x="200" y={design.logo ? 275 : 250} fontSize={design.fontSize} letterSpacing="1.4">{escapeXml(design.center)}</text>
-      {design.extra && <text x="200" y="305" fontSize={extraSize} letterSpacing="1.6">{escapeXml(design.extra)}</text>}
-    </g>
-    {!expanded && (design.topMode === 'curved' || design.bottomMode === 'curved') && <g data-editor-control="curvature" role="slider" aria-label="Curvature adjustment handle" aria-valuemin={60} aria-valuemax={150} aria-valuenow={design.curvature} tabIndex={0} style={{ cursor: 'ns-resize', touchAction: 'none' }} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId) }} onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) updateCurvatureFromPointer(event) }} onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }} onKeyDown={event => { if (['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(event.key)) { event.preventDefault(); onCurvatureChange(Math.min(120, Math.max(60, design.curvature + (event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 2 : -2)))) } }}>
+    {!expanded && (design.topMode === 'curved' || design.bottomMode === 'curved') && <g data-editor-control="curvature" role="slider" aria-label="Curvature adjustment handle" aria-valuemin={60} aria-valuemax={150} aria-valuenow={design.curvature} tabIndex={0} style={{ cursor: 'ns-resize', touchAction: 'none' }} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId) }} onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) updateCurvatureFromPointer(event) }} onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }} onKeyDown={event => { if (['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(event.key)) { event.preventDefault(); onCurvatureChange(Math.min(150, Math.max(60, design.curvature + (event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 2 : -2)))) } }}>
       <circle cx={200 + handleOffset} cy={handleY} r="10" fill="white" stroke="#2563eb" strokeWidth="3" />
       <circle cx={200 + handleOffset} cy={handleY} r="3" fill="#2563eb" />
     </g>}
@@ -355,7 +403,7 @@ export function StampGenerator() {
     <div className="studio-shell">
       <aside className={`studio-panel studio-template-panel ${tab === 'templates' ? 'is-mobile-active' : ''}`} aria-label="Stamp templates"><div className="studio-panel-heading"><div><span className="studio-kicker">START WITH A STYLE</span><h2>Templates <small>{templates.length}</small></h2></div><button className="studio-mobile-close" type="button" aria-label="Close templates" onClick={() => setTab('preview')}><X/></button></div><label className="studio-search"><Search size={15}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Find a stamp" aria-label="Search stamp templates" /></label><div className="studio-filter-row" aria-label="Template category">{categories.map(category => <button type="button" key={category} className={activeCategory === category ? 'is-active' : ''} onClick={() => setActiveCategory(category)}>{category}</button>)}</div><div className="stamp-template-list">{filteredTemplates.map((template, index) => <button type="button" className={`stamp-template-card ${design.template === template.id ? 'is-selected' : ''}`} key={template.id} onClick={() => applyTemplate(template)}><span className={`stamp-mini-preview mini-${template.shape}`} style={{ color: design.ink }}><span>{template.center || template.top || 'CUSTOM'}</span></span><span><strong>{template.name}</strong><small>{template.group} · {index + 1} of {filteredTemplates.length}</small></span><ChevronDown className="template-chevron" size={15}/></button>)}</div><div className="studio-panel-foot"><button type="button" className="studio-text-button" onClick={() => updateDesign({ ...initialDesign, template: 'blank', top: '', center: '', bottom: '', extra: '' })}><Plus size={14}/> Start with blank stamp</button></div></aside>
       <main className="studio-canvas-column"><div className="studio-canvas-toolbar"><div className="studio-canvas-label"><span className="studio-live-dot"/> Live preview <span className="studio-separator">/</span> {design.width} × {design.height} mm</div><div className="studio-zoom-controls"><button type="button" aria-label="Zoom out" onClick={() => setZoom(value => Math.max(65, value - 10))}><Minus/></button><span>{zoom}%</span><button type="button" aria-label="Zoom in" onClick={() => setZoom(value => Math.min(130, value + 10))}><Plus/></button><button type="button" aria-label="Expand to full preview" title="Expand preview" onClick={() => setFullPreview(true)}><Expand/></button></div></div><div className="stamp-canvas-wrap"><div className={`stamp-canvas ${design.transparent ? 'is-transparent' : ''}`} style={{ transform: `scale(${zoom / 100})`, backgroundColor: design.transparent ? undefined : design.background }}>{!fullPreview && <StampArtwork design={design} svgRef={svgRef} onCurvatureChange={value => updateDesign({ curvature: value })}/>}</div></div><div className="studio-canvas-footer"><span>{design.shape.charAt(0).toUpperCase() + design.shape.slice(1)} stamp <span>·</span> {design.mirrored ? 'Mirrored production artwork' : 'Readable artwork'}</span><button type="button" className="studio-text-button" onClick={() => updateDesign({ transparent: !design.transparent })}>{design.transparent ? 'Preview on paper' : 'Show transparency'}</button></div><div className="studio-status" role="status">{status}</div></main>
-      <aside className={`studio-panel studio-controls-panel ${tab === 'design' ? 'is-mobile-active' : ''}`} aria-label="Stamp design controls"><div className="studio-panel-heading"><div><span className="studio-kicker">MAKE IT YOURS</span><h2>Design settings</h2></div><button className="studio-mobile-close" type="button" aria-label="Close design settings" onClick={() => setTab('preview')}><X/></button></div><section className="studio-control-group"><div className="studio-control-title"><span>Stamp details</span><Layers3 size={15}/></div>{control('Top text', design.top, value => updateDesign({ top: value }))}{control('Center text', design.center, value => updateDesign({ center: value }))}{control('Bottom text', design.bottom, value => updateDesign({ bottom: value }))}{control('Small text line', design.extra, value => updateDesign({ extra: value }))}<div className="stamp-text-modes"><div><span>Top text path</span><div className="stamp-text-mode" role="group" aria-label="Top text path"><button type="button" aria-pressed={design.topMode === 'straight'} onClick={() => updateDesign({ topMode: 'straight' })}>Straight</button><button type="button" aria-pressed={design.topMode === 'curved'} onClick={() => updateDesign({ topMode: 'curved' })}>Curved</button></div></div><div><span>Bottom text path</span><div className="stamp-text-mode" role="group" aria-label="Bottom text path"><button type="button" aria-pressed={design.bottomMode === 'straight'} onClick={() => updateDesign({ bottomMode: 'straight' })}>Straight</button><button type="button" aria-pressed={design.bottomMode === 'curved'} onClick={() => updateDesign({ bottomMode: 'curved' })}>Curved</button></div></div></div>{(design.topMode === 'curved' || design.bottomMode === 'curved') && <label className="studio-field stamp-curvature-control"><span>Curve radius <b>{design.curvature}</b></span><input type="range" min="60" max="150" step="1" value={design.curvature} aria-label="Curve radius" onChange={event => updateDesign({ curvature: Number(event.target.value) })}/><small>Adjusts path curvature only. Drag the blue handle in the preview.</small></label>}{stampOverflowWarnings(design).length > 0 && <p className="stamp-fit-warning" role="status">Text exceeds its available path: {stampOverflowWarnings(design).join(', ')}. Font size and spacing are preserved; edit text, font size, or radius to resolve.</p>}</section><section className="studio-control-group"><div className="studio-control-title"><span>Shape &amp; border</span></div><label className="studio-field"><span>Shape</span><select value={design.shape} onChange={event => updateDesign({ shape: event.target.value as StampShape })}>{['circle','oval','square','rectangle','rounded','hexagon','octagon'].map(shape => <option key={shape} value={shape}>{shape[0].toUpperCase()+shape.slice(1)}</option>)}</select></label><div className="studio-two-fields">{dimensionControl('width')}{dimensionControl('height')}</div><label className="studio-check"><input type="checkbox" checked={aspectLocked} onChange={event => setAspectLocked(event.target.checked)}/> Lock aspect ratio</label><label className="studio-field"><span>Border weight <b>{design.border}px</b></span><input type="range" min="1" max="12" value={design.border} onChange={event => updateDesign({ border: Number(event.target.value) })}/></label><label className="studio-check"><input type="checkbox" checked={design.innerRing} onChange={event => updateDesign({ innerRing: event.target.checked })}/> Add inner border</label></section><section className="studio-control-group"><div className="studio-control-title"><span>Ink &amp; type</span></div><div className="studio-color-row"><label><span>Ink color</span><input type="color" value={design.ink} onChange={event => updateDesign({ ink: event.target.value })}/></label><label><span>Paper color</span><input type="color" value={design.background} onChange={event => updateDesign({ background: event.target.value })}/></label></div><label className="studio-field"><span>Typeface</span><select value={design.font} onChange={event => updateDesign({ font: event.target.value })}>{fonts.map(font => <option key={font} value={font}>{font.split(',')[0]}</option>)}</select></label><label className="studio-field"><span>Letter size <b>{design.fontSize}px</b></span><input type="range" min="18" max="42" value={design.fontSize} onChange={event => updateDesign({ fontSize: Number(event.target.value) })}/></label><label className="studio-check"><input type="checkbox" checked={design.distressed} onChange={event => updateDesign({ distressed: event.target.checked })}/> Light worn-ink texture</label></section><section className="studio-control-group"><div className="studio-control-title"><span>Logo or mark</span></div><input ref={logoRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={event => void loadLogo(event)}/><div className="studio-upload-row"><button className="studio-secondary studio-upload-button" type="button" onClick={() => logoRef.current?.click()}><ImagePlus size={15}/>{design.logo ? 'Replace logo' : 'Add a logo'}</button>{design.logo && <button className="studio-icon-button" type="button" aria-label="Remove logo" onClick={() => updateDesign({ logo: '' })}><X/></button>}<span>PNG, JPG, WebP or SVG</span></div></section><section className="studio-control-group"><div className="studio-control-title"><span>Production &amp; files</span></div><label className="studio-check"><input type="checkbox" checked={design.mirrored} onChange={event => updateDesign({ mirrored: event.target.checked })}/> Mirror for rubber die</label><p className="studio-help">Mirrored artwork is for making a stamp die. The downloaded artwork will read in reverse.</p><div className="studio-export-grid"><button type="button" onClick={() => void exportPng()}><FileImage/>PNG <small>300 DPI</small></button><button type="button" onClick={() => void exportSvg()}><FileText/>SVG <small>Vector</small></button><button type="button" onClick={() => void exportPdf()}><FileText/>PDF <small>Print size</small></button><button type="button" onClick={exportProject}><FileJson/>Project <small>Editable JSON</small></button></div><input ref={importRef} type="file" accept="application/json,.json" className="sr-only" onChange={event => void importProject(event)}/><button type="button" className="studio-text-button studio-import-button" onClick={() => importRef.current?.click()}><Upload size={14}/> Open project file</button></section><section className="studio-control-group"><div className="studio-control-title"><span>Shared brand kit</span><small>Available in both tools</small></div><label className="studio-field"><span>Profile name</span><input value={brandName} onChange={event => setBrandName(event.target.value)}/></label><button type="button" className="studio-secondary studio-wide-button" onClick={() => void saveBrandProfile()}><Save size={14}/> Save brand profile</button><div className="studio-brand-list">{brands.map(brand => <button type="button" key={brand.id} onClick={() => applyBrandProfile(brand)}><span className="brand-swatch" style={{ background: brand.primary }}/><span>{brand.name}</span><ChevronDown size={14}/></button>)}{brands.length === 0 && <p className="studio-help">Save a profile to reuse its colors and details in the Letterhead Maker.</p>}</div></section><section className="studio-control-group studio-saved-projects"><div className="studio-control-title"><span>Saved projects</span><small>On this device</small></div><div className="studio-saved-project-list">{projects.filter(project => project.id !== 'stamp-autosave').map(project => <div className="studio-saved-project" key={project.id}><button type="button" onClick={() => void reopenProject(project)}>{project.name}</button><button type="button" aria-label={`Delete ${project.name}`} onClick={() => void deleteProject(project)}><X size={14}/></button></div>)}{projects.filter(project => project.id !== 'stamp-autosave').length === 0 && <p className="studio-help">Save a named version to reopen it here later.</p>}</div></section><button type="button" className="studio-reset-button" onClick={() => { if (window.confirm('Reset this stamp design?')) { updateDesign(initialDesign); setStatus('Stamp design reset.') } }}><RotateCcw size={14}/> Reset design</button></aside>
+      <aside className={`studio-panel studio-controls-panel ${tab === 'design' ? 'is-mobile-active' : ''}`} aria-label="Stamp design controls"><div className="studio-panel-heading"><div><span className="studio-kicker">MAKE IT YOURS</span><h2>Design settings</h2></div><button className="studio-mobile-close" type="button" aria-label="Close design settings" onClick={() => setTab('preview')}><X/></button></div><section className="studio-control-group"><div className="studio-control-title"><span>Stamp details</span><Layers3 size={15}/></div>{control('Top text', design.top, value => updateDesign({ top: value }))}{control('Center text', design.center, value => updateDesign({ center: value }))}{control('Bottom text', design.bottom, value => updateDesign({ bottom: value }))}{control('Small text line', design.extra, value => updateDesign({ extra: value }))}<div className="stamp-text-modes"><div><span>Top text path</span><div className="stamp-text-mode" role="group" aria-label="Top text path"><button type="button" aria-pressed={design.topMode === 'straight'} onClick={() => updateDesign({ topMode: 'straight' })}>Straight</button><button type="button" aria-pressed={design.topMode === 'curved'} onClick={() => updateDesign({ topMode: 'curved' })}>Curved</button></div></div><div><span>Bottom text path</span><div className="stamp-text-mode" role="group" aria-label="Bottom text path"><button type="button" aria-pressed={design.bottomMode === 'straight'} onClick={() => updateDesign({ bottomMode: 'straight' })}>Straight</button><button type="button" aria-pressed={design.bottomMode === 'curved'} onClick={() => updateDesign({ bottomMode: 'curved' })}>Curved</button></div></div></div>{(design.topMode === 'curved' || design.bottomMode === 'curved') && <label className="studio-field stamp-curvature-control"><span>Curve radius <b>{design.curvature}</b></span><input type="range" min="60" max="150" step="1" value={design.curvature} aria-label="Curve radius" onChange={event => updateDesign({ curvature: Number(event.target.value) })}/><small>Adjusts path curvature only. Drag the blue handle in the preview.</small></label>}{stampOverflowWarnings(design).length > 0 && <p className="stamp-fit-warning" role="status">Text is very long and was shrunk to its minimum readable size: {stampOverflowWarnings(design).join(', ')}. Shorten it for a cleaner stamp.</p>}</section><section className="studio-control-group"><div className="studio-control-title"><span>Shape &amp; border</span></div><label className="studio-field"><span>Shape</span><select value={design.shape} onChange={event => updateDesign({ shape: event.target.value as StampShape })}>{['circle','oval','square','rectangle','rounded','hexagon','octagon'].map(shape => <option key={shape} value={shape}>{shape[0].toUpperCase()+shape.slice(1)}</option>)}</select></label><div className="studio-two-fields">{dimensionControl('width')}{dimensionControl('height')}</div><label className="studio-check"><input type="checkbox" checked={aspectLocked} onChange={event => setAspectLocked(event.target.checked)}/> Lock aspect ratio</label><label className="studio-field"><span>Border weight <b>{design.border}px</b></span><input type="range" min="1" max="12" value={design.border} onChange={event => updateDesign({ border: Number(event.target.value) })}/></label><label className="studio-check"><input type="checkbox" checked={design.innerRing} onChange={event => updateDesign({ innerRing: event.target.checked })}/> Add inner border</label></section><section className="studio-control-group"><div className="studio-control-title"><span>Ink &amp; type</span></div><div className="studio-color-row"><label><span>Ink color</span><input type="color" value={design.ink} onChange={event => updateDesign({ ink: event.target.value })}/></label><label><span>Paper color</span><input type="color" value={design.background} onChange={event => updateDesign({ background: event.target.value })}/></label></div><label className="studio-field"><span>Typeface</span><select value={design.font} onChange={event => updateDesign({ font: event.target.value })}>{fonts.map(font => <option key={font} value={font}>{font.split(',')[0]}</option>)}</select></label><label className="studio-field"><span>Letter size <b>{design.fontSize}px</b></span><input type="range" min="18" max="42" value={design.fontSize} onChange={event => updateDesign({ fontSize: Number(event.target.value) })}/></label><label className="studio-check"><input type="checkbox" checked={design.distressed} onChange={event => updateDesign({ distressed: event.target.checked })}/> Light worn-ink texture</label></section><section className="studio-control-group"><div className="studio-control-title"><span>Logo or mark</span></div><input ref={logoRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={event => void loadLogo(event)}/><div className="studio-upload-row"><button className="studio-secondary studio-upload-button" type="button" onClick={() => logoRef.current?.click()}><ImagePlus size={15}/>{design.logo ? 'Replace logo' : 'Add a logo'}</button>{design.logo && <button className="studio-icon-button" type="button" aria-label="Remove logo" onClick={() => updateDesign({ logo: '' })}><X/></button>}<span>PNG, JPG, WebP or SVG</span></div></section><section className="studio-control-group"><div className="studio-control-title"><span>Production &amp; files</span></div><label className="studio-check"><input type="checkbox" checked={design.mirrored} onChange={event => updateDesign({ mirrored: event.target.checked })}/> Mirror for rubber die</label><p className="studio-help">Mirrored artwork is for making a stamp die. The downloaded artwork will read in reverse.</p><div className="studio-export-grid"><button type="button" onClick={() => void exportPng()}><FileImage/>PNG <small>300 DPI</small></button><button type="button" onClick={() => void exportSvg()}><FileText/>SVG <small>Vector</small></button><button type="button" onClick={() => void exportPdf()}><FileText/>PDF <small>Print size</small></button><button type="button" onClick={exportProject}><FileJson/>Project <small>Editable JSON</small></button></div><input ref={importRef} type="file" accept="application/json,.json" className="sr-only" onChange={event => void importProject(event)}/><button type="button" className="studio-text-button studio-import-button" onClick={() => importRef.current?.click()}><Upload size={14}/> Open project file</button></section><section className="studio-control-group"><div className="studio-control-title"><span>Shared brand kit</span><small>Available in both tools</small></div><label className="studio-field"><span>Profile name</span><input value={brandName} onChange={event => setBrandName(event.target.value)}/></label><button type="button" className="studio-secondary studio-wide-button" onClick={() => void saveBrandProfile()}><Save size={14}/> Save brand profile</button><div className="studio-brand-list">{brands.map(brand => <button type="button" key={brand.id} onClick={() => applyBrandProfile(brand)}><span className="brand-swatch" style={{ background: brand.primary }}/><span>{brand.name}</span><ChevronDown size={14}/></button>)}{brands.length === 0 && <p className="studio-help">Save a profile to reuse its colors and details in the Letterhead Maker.</p>}</div></section><section className="studio-control-group studio-saved-projects"><div className="studio-control-title"><span>Saved projects</span><small>On this device</small></div><div className="studio-saved-project-list">{projects.filter(project => project.id !== 'stamp-autosave').map(project => <div className="studio-saved-project" key={project.id}><button type="button" onClick={() => void reopenProject(project)}>{project.name}</button><button type="button" aria-label={`Delete ${project.name}`} onClick={() => void deleteProject(project)}><X size={14}/></button></div>)}{projects.filter(project => project.id !== 'stamp-autosave').length === 0 && <p className="studio-help">Save a named version to reopen it here later.</p>}</div></section><button type="button" className="studio-reset-button" onClick={() => { if (window.confirm('Reset this stamp design?')) { updateDesign(initialDesign); setStatus('Stamp design reset.') } }}><RotateCcw size={14}/> Reset design</button></aside>
     </div>
     {fullPreview && <div className={`stamp-full-preview preview-${previewBackground}`} role="dialog" aria-modal="true" aria-label="Full-window stamp preview"><div className="stamp-full-toolbar"><label>Preview background<select aria-label="Preview background" value={previewBackground} onChange={event => setPreviewBackground(event.target.value as typeof previewBackground)}><option value="checkerboard">Transparency checkerboard</option><option value="white">White paper</option><option value="contrast">Neutral contrast</option></select></label><div><button type="button" className="studio-secondary" onClick={() => setZoom(100)}>Fit to window</button><button type="button" className="studio-secondary" aria-label="Zoom out" onClick={() => setZoom(value => Math.max(65, value - 10))}><Minus/></button><span>{zoom}%</span><button type="button" className="studio-secondary" aria-label="Zoom in" onClick={() => setZoom(value => Math.min(180, value + 10))}><Plus/></button><button type="button" className="studio-secondary" onClick={() => setZoom(100)}>Reset zoom</button><button type="button" className="studio-icon-button" aria-label="Close full preview" onClick={() => setFullPreview(false)}><X/></button></div></div><div className="stamp-full-art" style={{ transform: `scale(${zoom / 100})` }}><StampArtwork design={design} svgRef={svgRef} onCurvatureChange={value => updateDesign({ curvature: value })} expanded/></div><p>Press Escape to return to the editor</p></div>}
     <div className="studio-privacy-note"><Check size={15}/> Your design and uploaded images stay in this browser. No account or upload required.</div>
