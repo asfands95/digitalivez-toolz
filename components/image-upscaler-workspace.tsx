@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, Download, ImagePlus, LoaderCircle, Minus, Plus, RotateCcw, ShieldCheck, Sparkles, X } from 'lucide-react'
-import { cancelUpscale, createUpscalerWorker, runUpscale } from '@/components/upscaler-worker-client'
+import { cancelUpscale, createUpscalerWorker, runUpscale, warmUpscaler } from '@/components/upscaler-worker-client'
 
 type ImageInfo = { width: number; height: number }
 type OutputFormat = 'image/png' | 'image/jpeg' | 'image/webp'
@@ -99,6 +99,9 @@ export function ImageUpscalerWorkspace() {
       setCompare(50)
       setZoom(1)
       setStatus('Image ready. Select an enlargement factor and start AI processing.')
+      // Preload the model/runtime now so Enhance starts inference immediately.
+      workerRef.current ??= createUpscalerWorker()
+      warmUpscaler(workerRef.current)
     } catch {
       setError('This image could not be decoded. It may be damaged or use a format this browser does not support.')
     }
