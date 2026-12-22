@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, Download, ImagePlus, LoaderCircle, Minus, Plus, RotateCcw, ShieldCheck, Sparkles, X } from 'lucide-react'
-import { cancelUpscale, createUpscalerWorker, runUpscale, warmUpscaler } from '@/components/upscaler-worker-client'
+import { cancelUpscale, createUpscalerWorker, deviceHints, runUpscale, warmUpscaler } from '@/components/upscaler-worker-client'
 
 type ImageInfo = { width: number; height: number }
 type OutputFormat = 'image/png' | 'image/jpeg' | 'image/webp'
@@ -10,6 +10,15 @@ type OutputFormat = 'image/png' | 'image/jpeg' | 'image/webp'
 const MAX_FILE_SIZE = 25 * 1024 * 1024
 const MAX_INPUT_PIXELS = 6_000_000
 const MAX_OUTPUT_PIXELS = 24_000_000
+// Mobile caps: iOS Safari limits one canvas to ~16.7MP on older devices and
+// per-tab memory is far below desktop; exceeding it yields blank output or a
+// tab reload instead of an error. Low-memory phones get a tighter budget.
+function pixelCaps() {
+  const device = deviceHints()
+  if (device.lowMemory) return { input: 3_000_000, output: 12_000_000, mobile: true }
+  if (device.mobile) return { input: 4_000_000, output: 16_000_000, mobile: true }
+  return { input: MAX_INPUT_PIXELS, output: MAX_OUTPUT_PIXELS, mobile: false }
+}
 const OUTPUT_FORMATS: { value: OutputFormat; label: string; extension: string }[] = [
   { value: 'image/png', label: 'PNG', extension: 'png' },
   { value: 'image/jpeg', label: 'JPG', extension: 'jpg' },
@@ -85,8 +94,9 @@ export function ImageUpscalerWorkspace() {
       const decoded = await createImageBitmap(nextFile)
       const dimensions = { width: decoded.width, height: decoded.height }
       decoded.close()
-      if (dimensions.width * dimensions.height > MAX_INPUT_PIXELS) {
-        setError('This image has more than 6 megapixels. Reduce its dimensions before using the browser-based model.')
+      const caps = pixelCaps()
+      if (dimensions.width * dimensions.height > caps.input) {
+        setError(`This image has more than ${caps.input / 1_000_000} megapixels${caps.mobile ? ' for safe processing on this phone' : ''}. Reduce its dimensions${caps.mobile ? ', or use a desktop browser for larger images' : ''}.`)
         return
       }
       if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current)
@@ -99,9 +109,13 @@ export function ImageUpscalerWorkspace() {
       setCompare(50)
       setZoom(1)
       setStatus('Image ready. Select an enlargement factor and start AI processing.')
-      // Preload the model/runtime now so Enhance starts inference immediately.
-      workerRef.current ??= createUpscalerWorker()
-      warmUpscaler(workerRef.current)
+      // Preload the model/runtime now so Enhance starts inference immediately,
+      // unless the user asked the browser to save data (metered mobile).
+      const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+      if (!connection?.saveData) {
+        workerRef.current ??= createUpscalerWorker()
+        warmUpscaler(workerRef.current)
+      }
     } catch {
       setError('This image could not be decoded. It may be damaged or use a format this browser does not support.')
     }
@@ -123,12 +137,12 @@ export function ImageUpscalerWorkspace() {
     clearResult()
   }
 
-  const supportedFactor = (value: 2 | 4) => Boolean(info && info.width * info.height * value * value <= MAX_OUTPUT_PIXELS)
+  const supportedFactor = (value: 2 | 4) => Boolean(info && info.width * info.height * value * value <= pixelCaps().output)
 
   const startUpscaling = async () => {
     if (!file || !info || processing) return
     if (!supportedFactor(factor)) {
-      setError(`The ${factor}× output would exceed the 24-megapixel safety limit. Choose 2× or a smaller source image.`)
+      setError(`The ${factor}× output would exceed the ${pixelCaps().output / 1_000_000}-megapixel safety limit for this device. Choose 2× or a smaller source image.`)
       return
     }
 
@@ -154,7 +168,14 @@ export function ImageUpscalerWorkspace() {
         }
         if (progress.type === 'progress') {
           setTileProgress({ completed: progress.completed, total: progress.total })
-          setStatus(`Enhancing image tiles ${progress.completed} of ${progress.total}…`)
+          // Rough ETA from average tile time so phone users (slower path)
+          // know whether to wait; first tile includes model warm-up, so
+          // only show it from the second tile on.
+          const elapsedSec = (performance.now() - started) / 1000
+          const eta = progress.completed >= 2 && progress.completed < progress.total
+            ? ` · about ${Math.max(1, Math.round((elapsedSec / progress.completed) * (progress.total - progress.completed)))} sec left`
+            : ''
+          setStatus(`Enhancing image tiles ${progress.completed} of ${progress.total}…${eta} Keep this tab open.`)
         }
       })
       bitmap = null
@@ -242,7 +263,7 @@ export function ImageUpscalerWorkspace() {
           {!resultUrl && <div className="upscale-settings">
             <fieldset className="upscale-factor-field"><legend>Upscaling factor</legend><div className="upscale-choice-row">
               {([2, 4] as const).map(value => <button key={value} type="button" className={`upscale-choice${factor === value ? ' is-selected' : ''}`} aria-pressed={factor === value} disabled={!supportedFactor(value) || processing} onClick={() => setFactor(value)}><strong>{value}×</strong><span>{value === 4 ? 'Native model output' : 'Model output, downsampled'}</span></button>)}
-            </div><small>Output safety limit: 24 megapixels. Large originals may only support 2×.</small></fieldset>
+            </div><small>Output safety limit: {pixelCaps().output / 1_000_000} megapixels on this device. Large originals may only support 2×.</small></fieldset>
             <div className="upscale-format-field"><label htmlFor="image-output-format">Download format</label><select id="image-output-format" value={format} onChange={event => setFormat(event.target.value as OutputFormat)} disabled={processing}>{OUTPUT_FORMATS.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}</select>
               {format !== 'image/png' && <label className="upscale-quality" htmlFor="image-output-quality">Output compression quality <span>{Math.round(quality * 100)}%</span><input id="image-output-quality" type="range" min="60" max="100" value={Math.round(quality * 100)} onChange={event => setQuality(Number(event.target.value) / 100)} disabled={processing} /></label>}
               <small>The model has one fixed enhancement configuration; this is not a cosmetic quality selector. PNG keeps transparency.</small>

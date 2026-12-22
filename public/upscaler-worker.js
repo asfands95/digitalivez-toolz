@@ -6,6 +6,11 @@ const RUNTIME_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${VERSION}/di
 // 384px tiles process 1.13x in 9 calls. Same model, same overlap context.
 const TILE_SIZE_GPU = 384
 const TILE_SIZE_CPU = 256
+// Mobile/low-memory: smaller tiles cut peak activation + output buffers
+// roughly in half, trading a little overlap duplication for not crashing
+// the tab. Desktop sizes above are unchanged.
+const TILE_SIZE_GPU_MOBILE = 256
+const TILE_SIZE_CPU_MOBILE = 192
 const OVERLAP = 16
 const cancelledJobs = new Set()
 let session = null
@@ -134,11 +139,14 @@ async function infer(input, width, height, id) {
   }
 }
 
-async function upscale({ id, image, factor }) {
+async function upscale({ id, image, factor, device }) {
   try {
     await initialize(id)
     if (cancelled(id)) throw new Error('Processing cancelled.')
-    const tileSize = backend === 'webgpu' ? TILE_SIZE_GPU : TILE_SIZE_CPU
+    const constrained = Boolean(device?.mobile || device?.lowMemory)
+    const tileSize = backend === 'webgpu'
+      ? (constrained ? TILE_SIZE_GPU_MOBILE : TILE_SIZE_GPU)
+      : (constrained ? TILE_SIZE_CPU_MOBILE : TILE_SIZE_CPU)
     const outputWidth = image.width * factor
     const outputHeight = image.height * factor
     const outputCanvas = new OffscreenCanvas(outputWidth, outputHeight)
@@ -271,7 +279,11 @@ async function upscale({ id, image, factor }) {
     const result = outputCanvas.transferToImageBitmap()
     send({ type: 'result', id, image: result, width: outputWidth, height: outputHeight, backend, integrity: { expectedTiles: total, completedTiles: completed, coveredTiles }, tileAudit }, [result])
   } catch (error) {
-    send({ type: 'error', id, message: error instanceof Error ? error.message : 'The AI model could not process this image.', cancelled: cancelled(id) })
+    const raw = error instanceof Error ? error.message : 'The AI model could not process this image.'
+    const message = /memory|allocation|out of|RangeError|canvas/i.test(raw) && !cancelled(id)
+      ? 'This device ran out of memory for an image this size. Try 2× instead of 4×, or a smaller source image.'
+      : raw
+    send({ type: 'error', id, message, cancelled: cancelled(id) })
   } finally {
     cancelledJobs.delete(id)
     image.close()

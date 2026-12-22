@@ -12,8 +12,24 @@ type WorkerResponse =
 
 export type UpscaleResult = { image: ImageBitmap; width: number; height: number; backend: 'webgpu' | 'wasm' }
 
+export type DeviceHints = { mobile: boolean; lowMemory: boolean; deviceMemoryGB: number | null }
+
+// Phones have far less per-tab memory than desktops and iOS Safari caps a
+// single canvas near 16.7MP on older devices. Detect conservatively so the
+// worker can use smaller tiles and the UI can apply safer size caps.
+export function deviceHints(): DeviceHints {
+  if (typeof navigator === 'undefined') return { mobile: false, lowMemory: false, deviceMemoryGB: null }
+  const nav = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } }
+  const deviceMemoryGB = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : null
+  const mobile = nav.userAgentData?.mobile === true
+    || /Android|iPhone|iPad|iPod/i.test(nav.userAgent)
+    || (nav.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 820)
+  const lowMemory = (deviceMemoryGB !== null && deviceMemoryGB <= 4) || (mobile && (nav.hardwareConcurrency || 8) <= 4)
+  return { mobile, lowMemory, deviceMemoryGB }
+}
+
 export function createUpscalerWorker() {
-  return new Worker('/upscaler-worker.js?v=3', { type: 'module', name: 'digitalivez-local-upscaler' })
+  return new Worker('/upscaler-worker.js?v=4', { type: 'module', name: 'digitalivez-local-upscaler' })
 }
 
 export function runUpscale(
@@ -45,7 +61,7 @@ export function runUpscale(
     }
     worker.addEventListener('message', handleMessage)
     worker.addEventListener('error', handleError, { once: true })
-    worker.postMessage({ type: 'upscale', id, image, factor }, [image])
+    worker.postMessage({ type: 'upscale', id, image, factor, device: deviceHints() }, [image])
   })
 }
 
