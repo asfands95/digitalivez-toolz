@@ -1,5 +1,5 @@
 const VERSION = '1.31.1'
-const MODEL_URL = 'https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/main/realesr-general-x4v3.onnx'
+const MODEL_URL = 'https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx'
 const RUNTIME_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${VERSION}/dist/`
 // Larger tiles = far less duplicated overlap work and fewer inference calls.
 // 1024x1024: 128px tiles process 1.49x the pixels in 64 calls;
