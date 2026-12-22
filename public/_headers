@@ -3,4 +3,22 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=63072000
   X-Frame-Options: SAMEORIGIN
-  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Permissions-Policy: camera=(), microphone=(), geolocation()
+
+# Cross-origin isolation on the AI upscaler pages only: enables
+# SharedArrayBuffer so ONNX Runtime Web can use multi-threaded WASM
+# when WebGPU is unavailable. credentialless keeps cross-origin
+# scripts/images loading without CORP headers.
+# The worker script needs COEP too: a dedicated worker is only
+# cross-origin isolated (SharedArrayBuffer available) when its own
+# response carries it, matching the page.
+/image-tools/image-upscaler*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+
+/video-tools/video-upscaler*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+
+/upscaler-worker.js
+  Cross-Origin-Embedder-Policy: credentialless

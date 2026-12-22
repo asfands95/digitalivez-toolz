@@ -49,6 +49,10 @@ export function runUpscale(
   })
 }
 
+export function warmUpscaler(worker: Worker) {
+  worker.postMessage({ type: 'warmup' })
+}
+
 export function cancelUpscale(worker: Worker | null, id: string | null) {
   if (worker && id) worker.postMessage({ type: 'cancel', id })
 }
