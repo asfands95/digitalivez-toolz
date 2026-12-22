@@ -7,10 +7,10 @@ import { FloatingActions } from '@/components/floating-actions'
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://tools.digitalivez.com'),
-  title: { default: 'Free Business Calculators, PDF & Image Tools | Digitalivez Tools', template: '%s | Digitalivez Tools' },
+  title: { default: 'Free Business Tools & Calculators | Digitalivez', template: '%s | Digitalivez Tools' },
   description: 'Free business calculators, browser-based PDF tools, and image tools for freelancers, small businesses, and independent professionals. Smarter tools. Better business decisions.',
   openGraph: {
-    title: 'Free Business Calculators, PDF & Image Tools | Digitalivez Tools',
+    title: 'Free Business Tools & Calculators | Digitalivez',
     description: 'Free calculators, PDF utilities, and image tools for small businesses and independent professionals.',
     url: 'https://tools.digitalivez.com/',
     siteName: 'Digitalivez Tools',
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Free Business Calculators, PDF & Image Tools | Digitalivez Tools',
+    title: 'Free Business Tools & Calculators | Digitalivez',
     description: 'Free calculators, PDF utilities, and image tools for small businesses and independent professionals.',
     images: ['/og-image.png'],
   },
