@@ -56,12 +56,12 @@ function serializeStampSvg(element: SVGSVGElement) { const clone = element.clone
 function safeSvgData(svgText: string): string {
   const parsed = new DOMParser().parseFromString(svgText, 'image/svg+xml')
   if (parsed.querySelector('parsererror') || parsed.documentElement.localName !== 'svg') throw new Error('Choose a valid SVG image.')
-  parsed.querySelectorAll('script,foreignObject,iframe,object,embed,style,link').forEach(element => element.remove())
+  parsed.querySelectorAll('script,foreignObject,iframe,object,embed,style,link,animate,set,a,form,button,input,audio,video,handler,listener,meta,base').forEach(element => element.remove())
   parsed.querySelectorAll('*').forEach(element => {
     for (const attribute of [...element.attributes]) {
       const name = attribute.name.toLowerCase()
       const value = attribute.value.trim()
-      if (name.startsWith('on') || name === 'style' || (['href', 'xlink:href'].includes(name) && !value.startsWith('#') && !/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z\d+/=]+$/i.test(value))) element.removeAttribute(attribute.name)
+      if (name.startsWith('on') || name === 'style' || ['src','action','formaction','poster','ping'].includes(name) || (['href', 'xlink:href'].includes(name) && !value.startsWith('#') && !/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z\d+/=]+$/i.test(value))) element.removeAttribute(attribute.name)
     }
   })
   return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(new XMLSerializer().serializeToString(parsed.documentElement))))}`
@@ -74,6 +74,8 @@ function safeLogoData(value: unknown) {
   if (/^data:image\/(?:png|jpeg|webp);base64,[a-z\d+/=]+$/i.test(value)) return value
   throw new Error('Project contains an unsupported logo image.')
 }
+
+function safeStoredLogo(value: unknown) { try { return safeLogoData(value) } catch { return '' } }
 
 function shapePath(shape: StampShape) {
   if (shape === 'hexagon') return 'M140 78 L260 78 L330 240 L260 402 L140 402 L70 240 Z'
@@ -247,7 +249,7 @@ export function StampGenerator() {
 
   useEffect(() => {
     setHydrated(true)
-    void Promise.all([listProjects('stamp'), listBrands<BrandKit>()]).then(([items, savedBrands]) => { setProjects(items); setBrands(savedBrands); const draft = items.find(item => item.id === 'stamp-autosave'); if (draft) { const saved = draft.payload as Partial<StampDesign>; setDesign({ ...initialDesign, ...saved, topMode: saved.topMode ?? saved.textMode ?? initialDesign.topMode, bottomMode: saved.bottomMode ?? saved.textMode ?? initialDesign.bottomMode }) } }).catch(() => setStatus('Browser storage is unavailable; download a project file to keep a copy.'))
+    void Promise.all([listProjects('stamp'), listBrands<BrandKit>()]).then(([items, savedBrands]) => { setProjects(items); setBrands(savedBrands); const draft = items.find(item => item.id === 'stamp-autosave'); if (draft) { const saved = draft.payload as Partial<StampDesign>; setDesign({ ...initialDesign, ...saved, logo: safeStoredLogo(saved.logo), topMode: saved.topMode ?? saved.textMode ?? initialDesign.topMode, bottomMode: saved.bottomMode ?? saved.textMode ?? initialDesign.bottomMode }) } }).catch(() => setStatus('Browser storage is unavailable; download a project file to keep a copy.'))
   }, [])
 
   useEffect(() => {
@@ -366,10 +368,10 @@ export function StampGenerator() {
     } catch { setStatus('Could not save to browser storage. Download the project JSON instead.') }
   }
 
-  async function reopenProject(project: StudioProject) { const saved = project.payload as Partial<StampDesign>; setDesign({ ...initialDesign, ...saved, topMode: saved.topMode ?? saved.textMode ?? initialDesign.topMode, bottomMode: saved.bottomMode ?? saved.textMode ?? initialDesign.bottomMode }); setProjectName(project.name); setStatus(`Opened “${project.name}”.`) }
+  async function reopenProject(project: StudioProject) { const saved = project.payload as Partial<StampDesign>; setDesign({ ...initialDesign, ...saved, logo: safeStoredLogo(saved.logo), topMode: saved.topMode ?? saved.textMode ?? initialDesign.topMode, bottomMode: saved.bottomMode ?? saved.textMode ?? initialDesign.bottomMode }); setProjectName(project.name); setStatus(`Opened “${project.name}”.`) }
   async function deleteProject(project: StudioProject) { try { await removeProject(project.id); setProjects(await listProjects('stamp')); setStatus(`“${project.name}” deleted.`) } catch { setStatus('Could not delete this saved project.') } }
   async function saveBrandProfile() { try { const brand = { id: makeId(), name: brandName.trim() || design.center || 'My brand', company: design.center, tagline: design.top, email: '', phone: '', website: '', address: design.bottom, primary: design.ink, accent: design.ink, logo: design.logo, updatedAt: new Date().toISOString() }; await saveBrand(brand); setBrands(await listBrands<BrandKit>()); setStatus(`Brand profile “${brand.name}” saved for both design tools.`) } catch { setStatus('Could not save a shared brand profile in browser storage.') } }
-  function applyBrandProfile(brand: BrandKit) { updateDesign({ center: brand.company, top: brand.tagline, bottom: brand.address, ink: brand.primary, logo: brand.logo }); setStatus(`Brand profile “${brand.name}” applied.`) }
+  function applyBrandProfile(brand: BrandKit) { updateDesign({ center: brand.company, top: brand.tagline, bottom: brand.address, ink: /^#[\da-f]{6}$/i.test(brand.primary) ? brand.primary : design.ink, logo: safeStoredLogo(brand.logo) }); setStatus(`Brand profile “${brand.name}” applied.`) }
   function changeDimension(axis: 'width' | 'height', value: string) {
     if (axis === 'width') setWidthInput(value)
     else setHeightInput(value)

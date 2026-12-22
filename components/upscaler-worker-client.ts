@@ -29,7 +29,7 @@ export function deviceHints(): DeviceHints {
 }
 
 export function createUpscalerWorker() {
-  return new Worker('/upscaler-worker.js?v=4', { type: 'module', name: 'digitalivez-local-upscaler' })
+  return new Worker('/upscaler-worker.js?v=5', { type: 'module', name: 'digitalivez-local-upscaler' })
 }
 
 export function runUpscale(
