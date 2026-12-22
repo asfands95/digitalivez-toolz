@@ -13,7 +13,7 @@ type WorkerResponse =
 export type UpscaleResult = { image: ImageBitmap; width: number; height: number; backend: 'webgpu' | 'wasm' }
 
 export function createUpscalerWorker() {
-  return new Worker('/upscaler-worker.js', { type: 'module', name: 'digitalivez-local-upscaler' })
+  return new Worker('/upscaler-worker.js?v=3', { type: 'module', name: 'digitalivez-local-upscaler' })
 }
 
 export function runUpscale(
