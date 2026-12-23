@@ -7,6 +7,7 @@ import Link from 'next/link'
 import type { Tool } from '@/lib/tools'
 import { currencies } from '@/lib/tools'
 import { UtmBuilder } from '@/components/utm-builder'
+import { ZakatCalculator } from '@/components/zakat-calculator'
 import { WatermarkPositioner } from '@/components/watermark-positioner'
 const BrowserFileWorkspace = dynamic(() => import('@/components/browser-file-workspace').then(module => module.BrowserFileWorkspace), { ssr: false, loading: () => <div className="file-tool-loading" role="status">Loading local file tools…</div> })
 
@@ -46,6 +47,7 @@ export function ToolWorkspace({tool}:{tool:Tool}){
  const copy=async(text:string)=>{try{await navigator.clipboard.writeText(text);setCopied(true);setTimeout(()=>setCopied(false),1600)}catch{setCopied(false)}}
  if(tool.category==='PDF Tools'||tool.category==='Image Tools')return <BrowserFileWorkspace tool={tool}/>
  if(tool.route==='/calculators/break-even-calculator')return <BreakEvenCalculator/>
+ if(tool.route==='/calculators/zakat-calculator')return <ZakatCalculator/>
  if(tool.category==='Business Documents')return <DocumentBuilder tool={tool} currency={currency} setCurrency={setCurrency} fmt={fmt}/>
  if(tool.category==='Marketing Tools')return <UtmBuilder/>
  const currencyTool=!duration
