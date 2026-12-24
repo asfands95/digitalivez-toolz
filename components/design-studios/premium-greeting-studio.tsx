@@ -529,6 +529,23 @@ function makeCanvas(w: number, h: number) {
   c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h))
   return c
 }
+function drawArtworkWithBleed(
+  target: CanvasRenderingContext2D,
+  artwork: HTMLCanvasElement,
+  x: number, y: number,
+  bleedLeft: number, bleedTop: number, bleedRight: number, bleedBottom: number
+) {
+  const w = artwork.width, h = artwork.height
+  target.drawImage(artwork, x, y)
+  if (bleedTop > 0) target.drawImage(artwork, 0, 0, w, 1, x, y - bleedTop, w, bleedTop)
+  if (bleedBottom > 0) target.drawImage(artwork, 0, h - 1, w, 1, x, y + h, w, bleedBottom)
+  if (bleedLeft > 0) target.drawImage(artwork, 0, 0, 1, h, x - bleedLeft, y, bleedLeft, h)
+  if (bleedRight > 0) target.drawImage(artwork, w - 1, 0, 1, h, x + w, y, bleedRight, h)
+  if (bleedLeft > 0 && bleedTop > 0) target.drawImage(artwork, 0, 0, 1, 1, x - bleedLeft, y - bleedTop, bleedLeft, bleedTop)
+  if (bleedRight > 0 && bleedTop > 0) target.drawImage(artwork, w - 1, 0, 1, 1, x + w, y - bleedTop, bleedRight, bleedTop)
+  if (bleedLeft > 0 && bleedBottom > 0) target.drawImage(artwork, 0, h - 1, 1, 1, x - bleedLeft, y + h, bleedLeft, bleedBottom)
+  if (bleedRight > 0 && bleedBottom > 0) target.drawImage(artwork, w - 1, h - 1, 1, 1, x + w, y + h, bleedRight, bleedBottom)
+}
 function downloadBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -559,36 +576,42 @@ function drawTriSheet(
   const panels = inside ? TRI_INSIDE : TRI_OUTSIDE
   const paper = PRINT_SIZES[project.print.paper]
   const paperWidth = isLandscapePaper(project.print.paper) ? paper.w : paper.h
-  const bleedPx = Math.round(w * (project.print.bleed / 25.4) / (paperWidth + project.print.bleed * 2 / 25.4))
-  const availableW = w - bleedPx * 2
+  const paperHeight = isLandscapePaper(project.print.paper) ? paper.h : paper.w
+  const bleedIn = project.print.bleed / 25.4
+  const bleedX = Math.round(w * bleedIn / (paperWidth + bleedIn * 2))
+  const bleedY = Math.round(h * bleedIn / (paperHeight + bleedIn * 2))
+  const availableW = w - bleedX * 2
+  const trimH = h - bleedY * 2
   const panelW = availableW / 3
   const tuckW = panelW * 0.965
   const expandedW = (availableW - tuckW) / 2
   const widths = inside ? [panelW, panelW, panelW] : [tuckW, expandedW, expandedW]
-  let x = bleedPx
+  let x = bleedX
   panels.forEach((face, index) => {
     const pw = widths[index]
-    ctx.save()
-    ctx.beginPath(); ctx.rect(x, bleedPx, pw, h - bleedPx * 2); ctx.clip()
-    drawDesign(ctx, pw, h - bleedPx * 2, project.faces[face], occasion, fonts, images, 0, project.brand, face)
-    ctx.restore()
+    const artwork = makeCanvas(pw, trimH)
+    const panelCtx = artwork.getContext('2d')
+    if (!panelCtx) return
+    drawDesign(panelCtx, pw, trimH, project.faces[face], occasion, fonts, images, 0, project.brand, face)
+    drawArtworkWithBleed(ctx, artwork, x, bleedY, index === 0 ? bleedX : 0, bleedY, index === 2 ? bleedX : 0, bleedY)
     x += pw
   })
   if (guides) {
     ctx.save()
     ctx.strokeStyle = 'rgba(20,30,40,.72)'; ctx.lineWidth = Math.max(1, w / 1800); ctx.setLineDash([w * 0.006, w * 0.004])
     ctx.beginPath()
-    ctx.moveTo(bleedPx + widths[0], bleedPx * 0.4); ctx.lineTo(bleedPx + widths[0], h - bleedPx * 0.4)
-    ctx.moveTo(bleedPx + widths[0] + widths[1], bleedPx * 0.4); ctx.lineTo(bleedPx + widths[0] + widths[1], h - bleedPx * 0.4)
+    ctx.moveTo(bleedX + widths[0], bleedY * 0.4); ctx.lineTo(bleedX + widths[0], h - bleedY * 0.4)
+    ctx.moveTo(bleedX + widths[0] + widths[1], bleedY * 0.4); ctx.lineTo(bleedX + widths[0] + widths[1], h - bleedY * 0.4)
     ctx.stroke()
     ctx.setLineDash([])
     ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, w / 1200)
-    ctx.strokeRect(bleedPx, bleedPx, availableW, h - bleedPx * 2)
-    const safe = Math.max(bleedPx + 4, Math.round(w * (project.print.safeMargin / 25.4) / paperWidth))
+    ctx.strokeRect(bleedX, bleedY, availableW, trimH)
+    const safeX = Math.max(bleedX + 4, Math.round(w * (project.print.safeMargin / 25.4) / paperWidth))
+    const safeY = Math.max(bleedY + 4, Math.round(h * (project.print.safeMargin / 25.4) / paperHeight))
     ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = Math.max(1, w / 2500); ctx.setLineDash([w * 0.003, w * 0.004])
-    let panelX = bleedPx
+    let panelX = bleedX
     widths.forEach(pw => {
-      ctx.strokeRect(panelX + safe, bleedPx + safe, pw - safe * 2, h - bleedPx * 2 - safe * 2)
+      ctx.strokeRect(panelX + safeX, bleedY + safeY, pw - safeX * 2, trimH - safeY * 2)
       panelX += pw
     })
     ctx.restore()
@@ -886,7 +909,13 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     }
     const print = cardPrintDimensions(project)
     const w = Math.round((print.w + bleed * 2) * dpi), h = Math.round((print.h + bleed * 2) * dpi)
-    const canvas = makeFaceCanvas(project, face, occasion, fonts, imagesRef.current, w, h)
+    const bleedPxX = Math.round(w * bleed / (print.w + bleed * 2))
+    const bleedPxY = Math.round(h * bleed / (print.h + bleed * 2))
+    const artwork = makeFaceCanvas(project, face, occasion, fonts, imagesRef.current, w - bleedPxX * 2, h - bleedPxY * 2)
+    const canvas = makeCanvas(w, h)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Canvas rendering is not supported in this browser.')
+    drawArtworkWithBleed(ctx, artwork, bleedPxX, bleedPxY, bleedPxX, bleedPxY, bleedPxX, bleedPxY)
     return canvasBlob(canvas, type)
   }
   const exportImage = async (type: 'image/png' | 'image/jpeg' = 'image/png') => {
