@@ -152,7 +152,7 @@ const OCCASION_THEME: Record<Occasion, { name: string; eyebrow: string; headline
     accent: '#d7b76f', headlineColor: '#fff0c7', textColor: '#f6f0e3', key: 'eid'
   },
 }
-const TEMPLATE_PRESETS = [
+const TEMPLATE_PRESETS: { id: string; name: string; note: string; a: string; b: string; accent: string; title: string; text: string; pattern: string; occasions?: Occasion[] }[] = [
   { id: 'nocturne', name: 'Nocturne Luxe', note: 'Deep tones · warm gold', a: '#102a32', b: '#07151e', accent: '#d8b96f', title: '#fff0c9', text: '#f1e9db', pattern: 'glow' },
   { id: 'heritage', name: 'Heritage', note: 'Rich · timeless · ornate', a: '#183f34', b: '#071f20', accent: '#c8a45c', title: '#f9e8bd', text: '#f6edda', pattern: 'ornate' },
   { id: 'pearl', name: 'Pearl Atelier', note: 'Ivory · restrained · refined', a: '#f8f1e4', b: '#e9dfce', accent: '#9c7842', title: '#24463f', text: '#4c514b', pattern: 'pearl' },
@@ -164,8 +164,27 @@ const TEMPLATE_PRESETS = [
   { id: 'sunrise', name: 'Golden Hour', note: 'Warm · luminous · joyful', a: '#783f35', b: '#291e2b', accent: '#f4ca7b', title: '#fff2d5', text: '#f8e6d0', pattern: 'glow' },
   { id: 'frost', name: 'Winter Frost', note: 'Ice · silver · soft', a: '#c6d8e3', b: '#e9eef0', accent: '#728fa2', title: '#243c50', text: '#40596a', pattern: 'stars' },
   { id: 'celebration', name: 'Celebration', note: 'Bright · festive · lively', a: '#5c2546', b: '#20152f', accent: '#efc36d', title: '#fff2d5', text: '#f4e5e8', pattern: 'confetti' },
+  { id: 'mughal-arch', name: 'Mughal Garden Arch', note: 'Carved arch · floral filigree', a: '#f3e7ce', b: '#d9c29b', accent: '#8d6637', title: '#24473d', text: '#415348', pattern: 'arch', occasions: ['ramzan', 'eid'] },
+  { id: 'arabesque', name: 'Royal Arabesque', note: 'Emerald · intricate scrollwork', a: '#0d4b3c', b: '#05251f', accent: '#dfbd72', title: '#fff0cb', text: '#f4e9d4', pattern: 'arabesque', occasions: ['ramzan', 'eid'] },
+  { id: 'lantern-parade', name: 'Lantern Parade', note: 'Night sky · hanging fanous', a: '#10294a', b: '#071525', accent: '#e7b65d', title: '#ffedc4', text: '#e5eaf2', pattern: 'lanterns', occasions: ['ramzan', 'eid'] },
+  { id: 'crescent-mosaic', name: 'Crescent Mosaic', note: 'Midnight blue · tiled geometry', a: '#172a57', b: '#09152d', accent: '#d8b66d', title: '#fff0c9', text: '#e8e9f0', pattern: 'crescent', occasions: ['ramzan', 'eid'] },
+  { id: 'chand-raat', name: 'Chand Raat Garden', note: 'Moonlit · botanical · festive', a: '#164c48', b: '#081f2c', accent: '#e9c47a', title: '#fff1d0', text: '#e7eee8', pattern: 'moon-garden', occasions: ['eid'] },
+  { id: 'holly-wreath', name: 'Holly & Evergreen', note: 'Traditional wreath · winter green', a: '#123b32', b: '#071c20', accent: '#d9b875', title: '#fff0d0', text: '#f0e8d9', pattern: 'wreath', occasions: ['christmas'] },
+  { id: 'poinsettia', name: 'Poinsettia Noel', note: 'Velvet red · winter florals', a: '#6c1f31', b: '#25121f', accent: '#e8c17b', title: '#fff0dd', text: '#f4e0dd', pattern: 'poinsettia', occasions: ['christmas'] },
+  { id: 'victorian-noel', name: 'Victorian Christmas', note: 'Engraved border · gold detail', a: '#172e39', b: '#091a25', accent: '#d9b777', title: '#fff0cd', text: '#e9e4d9', pattern: 'victorian', occasions: ['christmas'] },
+  { id: 'heirloom-ornaments', name: 'Heirloom Ornaments', note: 'Hanging baubles · ribbon detail', a: '#183a38', b: '#0a1b25', accent: '#e0b967', title: '#fff0d2', text: '#eee6da', pattern: 'ornaments', occasions: ['christmas'] },
+  { id: 'winter-holly', name: 'Winter Holly & Pine', note: 'Botanical corners · pearl frost', a: '#dbe5df', b: '#aebfb7', accent: '#557464', title: '#203b35', text: '#43564e', pattern: 'holly', occasions: ['christmas'] },
   { id: 'blank', name: 'Blank Canvas', note: 'Your palette · your rules', a: '#f9f8f4', b: '#e9e7e1', accent: '#b59a65', title: '#253b36', text: '#40504c', pattern: 'minimal' },
 ]
+function templateGlyph(pattern: string) {
+  const glyphs: Record<string, string> = {
+    arch: '⌂', arabesque: '❀', lanterns: '🏮', crescent: '☾', 'moon-garden': '✦',
+    wreath: '❧', poinsettia: '✿', victorian: '❖', ornaments: '◉', holly: '❦',
+    geometry: '✥', ornate: '❖', bloom: '✿', botanical: '❀', stars: '✧', confetti: '✦', glow: '✧', pearl: '❋', minimal: '○',
+  }
+  return glyphs[pattern] || '✧'
+}
+
 const EMOJI_STICKERS: { name: string; cat: string; emoji: string }[] = [
   { name: 'Golden crescent', cat: 'Celestial', emoji: '🌙' }, { name: 'Star', cat: 'Celestial', emoji: '✦' },
   { name: 'Sparkles', cat: 'Celestial', emoji: '✨' }, { name: 'Moon and stars', cat: 'Celestial', emoji: '☪' },
