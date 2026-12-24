@@ -440,7 +440,7 @@ function drawDesign(
     ctx.fillText(line, x, currentY, maxWidth)
     currentY += actualSize * d.lineSpacing * (isRTL(line) ? 1.5 : 1.26)
   }
-  if (d.sender.trim()) {
+  if (d.sender.trim() && !(brand?.enabled && (face === 'back' || face === 'insideRight'))) {
     ctx.direction = isRTL(d.sender) ? 'rtl' : 'ltr'
     ctx.font = '500 ' + (unit * 0.032) + 'px ' + fontName(d.fontId, fonts, d.sender)
     ctx.fillStyle = defaultTitle
@@ -604,11 +604,12 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const currentSheet = sheetInside ? TRI_INSIDE : TRI_OUTSIDE
   const availableGreetings = useMemo(() => {
     const all = GREETINGS[occasion]
-    const eidKind = project.faces.front.headline.toLowerCase().includes('adha') ? 'adha' : 'fitr'
+    const eidKind = design.headline.toLowerCase().includes('adha') ? 'adha' : 'fitr'
     if (occasion !== 'eid') return all
     return all.filter(item => !item.kind || item.kind === eidKind)
   }, [occasion, project.faces.front.headline])
   const filteredGreetings = availableGreetings.filter(item => greetingCategory === 'All' || item.category === greetingCategory)
+  const isAdha = occasion === 'eid' && design.headline.toLowerCase().includes('adha')
   const stickerCategories = ['All', ...Array.from(new Set([...EMOJI_STICKERS.map(s => s.cat), ...stickerList.map(s => s.cat)]))]
   const filteredStickers = [
     ...EMOJI_STICKERS.filter(s => stickerCategory === 'All' || s.cat === stickerCategory).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())),
@@ -1139,6 +1140,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           </div>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             <button type="button" className={primaryButton} disabled={busy} onClick={() => exportImage('image/png')}><Download size={15} /> Download PNG</button>
+            <button type="button" className={smallButton} disabled={busy} onClick={() => exportImage('image/jpeg')}><FileImage size={15} /> JPEG</button>
             <button type="button" className={smallButton} disabled={busy} onClick={exportPdf}><FileText size={15} /> Print-ready PDF</button>
             <button type="button" className={smallButton} disabled={busy} onClick={shareDesign}><Share2 size={15} /> Share</button>
             <button type="button" className={smallButton} disabled={busy} onClick={exportBundle}><FolderOpen size={15} /> Complete bundle</button>
@@ -1198,6 +1200,32 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 </div>
               </div>
               <div className="border-t border-[#e5e5de] pt-4">
+                <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Typography & composition</p><span className="text-[9px] text-[#9a8456]">Fine control</span></div>
+                <label className={labelClass}>Typeface</label>
+                <select className={inputClass} value={design.fontId} onChange={e => patchDesign({ fontId: e.target.value }, true)}>
+                  {FONTS.map(font => <option key={font.id} value={font.id}>{font.name}</option>)}
+                </select>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <label className="text-[10px] text-[#7c8980]">Headline colour<input type="color" aria-label="Headline colour" className="mt-1 h-10 w-full cursor-pointer rounded-lg border border-[#d9ded8] bg-white p-1" value={design.headlineColor} onChange={e => patchDesign({ headlineColor: e.target.value })} /></label>
+                  <label className="text-[10px] text-[#7c8980]">Body colour<input type="color" aria-label="Body text colour" className="mt-1 h-10 w-full cursor-pointer rounded-lg border border-[#d9ded8] bg-white p-1" value={design.textColor} onChange={e => patchDesign({ textColor: e.target.value })} /></label>
+                </div>
+                <div className="mt-3">
+                  <p className={labelClass}>Text alignment</p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {([{id:'left',Icon:AlignLeft},{id:'center',Icon:AlignCenter},{id:'right',Icon:AlignRight}] as const).map(item => <button key={item.id} type="button" aria-label={item.id + ' align'} aria-pressed={design.align === item.id} onClick={() => patchDesign({ align: item.id }, true)} className={'flex min-h-10 items-center justify-center rounded-lg border ' + (design.align === item.id ? 'border-[#a88e5a] bg-[#eee8d9] text-[#5d4b2e]' : 'border-[#e1e2da] bg-white text-[#758178]')}><item.Icon size={16}/></button>)}
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" aria-pressed={design.bold} onClick={() => patchDesign({ bold: !design.bold }, true)} className={'min-h-10 flex-1 rounded-lg border text-xs font-semibold ' + (design.bold ? 'border-[#a88e5a] bg-[#eee8d9] text-[#5d4b2e]' : 'border-[#e1e2da] bg-white text-[#758178]')}><Bold className="mr-1 inline" size={14}/> Bold</button>
+                  <button type="button" aria-pressed={design.italic} onClick={() => patchDesign({ italic: !design.italic }, true)} className={'min-h-10 flex-1 rounded-lg border text-xs font-semibold ' + (design.italic ? 'border-[#a88e5a] bg-[#eee8d9] text-[#5d4b2e]' : 'border-[#e1e2da] bg-white text-[#758178]')}><Italic className="mr-1 inline" size={14}/> Italic</button>
+                  <button type="button" aria-pressed={design.shadow} onClick={() => patchDesign({ shadow: !design.shadow }, true)} className={'min-h-10 flex-1 rounded-lg border text-xs font-semibold ' + (design.shadow ? 'border-[#a88e5a] bg-[#eee8d9] text-[#5d4b2e]' : 'border-[#e1e2da] bg-white text-[#758178]')}>Shadow</button>
+                  <button type="button" aria-pressed={design.outline} onClick={() => patchDesign({ outline: !design.outline }, true)} className={'min-h-10 flex-1 rounded-lg border text-xs font-semibold ' + (design.outline ? 'border-[#a88e5a] bg-[#eee8d9] text-[#5d4b2e]' : 'border-[#e1e2da] bg-white text-[#758178]')}>Outline</button>
+                </div>
+                <label className="mt-3 block text-[10px] text-[#718078]">Headline size · {Math.round(design.headlineScale * 100)}%<input type="range" min="65" max="145" value={Math.round(design.headlineScale * 100)} onChange={e => patchDesign({ headlineScale: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]"/></label>
+                <label className="mt-3 block text-[10px] text-[#718078]">Message size · {Math.round(design.messageScale * 100)}%<input type="range" min="65" max="140" value={Math.round(design.messageScale * 100)} onChange={e => patchDesign({ messageScale: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]"/></label>
+                <label className="mt-3 block text-[10px] text-[#718078]">Line spacing · {design.lineSpacing.toFixed(2)}<input type="range" min="0.9" max="1.8" step="0.05" value={design.lineSpacing} onChange={e => patchDesign({ lineSpacing: Number(e.target.value) })} className="mt-1 w-full accent-[#315c4d]"/></label>
+              </div>
+              <div className="border-t border-[#e5e5de] pt-4">
                 <label className={labelClass}>Watermark</label>
                 <input className={inputClass} value={design.watermark} onChange={e => patchDesign({ watermark: e.target.value })} placeholder="Your brand, signature or URL" />
                 <label className="mt-2 flex min-h-10 items-center gap-2 text-xs text-[#66736b]"><input type="checkbox" checked={design.watermarkOn} onChange={e => patchDesign({ watermarkOn: e.target.checked })} className="h-4 w-4 accent-[#315c4d]" /> Show watermark</label>
@@ -1206,6 +1234,13 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             </>}
 
             {tab === 'content' && <>
+              {occasion === 'eid' && <div className="rounded-xl border border-[#e4e1d7] bg-[#f1eee5] p-3">
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#7f765f]">Eid occasion</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button type="button" aria-pressed={!isAdha} onClick={() => patchDesign({ headline: 'Eid-ul-Fitr Mubarak' }, true)} className={'min-h-10 rounded-lg text-xs font-semibold ' + (!isAdha ? 'bg-[#284b40] text-white' : 'bg-white text-[#68766d]')}>Eid-ul-Fitr</button>
+                  <button type="button" aria-pressed={isAdha} onClick={() => patchDesign({ headline: 'Eid-ul-Adha Mubarak' }, true)} className={'min-h-10 rounded-lg text-xs font-semibold ' + (isAdha ? 'bg-[#284b40] text-white' : 'bg-white text-[#68766d]')}>Eid-ul-Adha</button>
+                </div>
+              </div>}
               <div className="flex items-start justify-between gap-3 rounded-xl border border-[#e3e3da] bg-white p-3">
                 <div><p className="text-xs font-bold text-[#2d4138]">{faceName(project.activeFace)}</p><p className="mt-1 text-[10px] text-[#879188]">{FACE_META[project.activeFace].sub}</p></div>
                 <span className="rounded-full bg-[#edf2ec] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#527060]">Editing this side</span>
