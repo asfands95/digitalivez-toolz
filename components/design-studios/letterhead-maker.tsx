@@ -552,4 +552,4 @@ export function LetterheadMaker() {
     <div className="studio-privacy-note"><Check size={15}/> Letter details and uploaded logos remain in this browser. No account or upload required.</div>
     <div ref={setQrHolder} className="studio-qr-renderer" aria-hidden="true"/>
   </section>
-
+}
