@@ -881,6 +881,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] })
   const dragRef = useRef<{ face: FaceKey; id: string; x: number; y: number; startX: number; startY: number; project: Project } | null>(null)
   const design = project.faces[project.activeFace]
+  const availableTemplates = TEMPLATE_PRESETS.filter(item => !item.occasions || item.occasions.includes(occasion))
   const currentSize = CARD_SIZES[project.size]
   const selectedPaper = PRINT_SIZES[project.print.paper]
   const triFoldAspect = isLandscapePaper(project.print.paper) ? selectedPaper.w / selectedPaper.h : selectedPaper.h / selectedPaper.w
@@ -1483,12 +1484,14 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           <div className="min-h-[500px] flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
             {tab === 'design' && <>
               <div>
-                <div className="mb-2 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#748078]">Art direction</p><span className="text-[10px] text-[#a28d60]">12 curated looks</span></div>
+                <div className="mb-2 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#748078]">Art direction</p><span className="text-[10px] text-[#a28d60]">{availableTemplates.length} curated looks</span></div>
                 <div className="grid grid-cols-2 gap-2">
-                  {TEMPLATE_PRESETS.map(t => <button key={t.id} type="button" onClick={() => applyTemplate(t.id)} aria-pressed={design.template === t.id}
+                  {availableTemplates.map(t => <button key={t.id} type="button" onClick={() => applyTemplate(t.id)} aria-pressed={design.template === t.id}
                     className={'group overflow-hidden rounded-xl border p-2 text-left transition ' + (design.template === t.id ? 'border-[#ad925e] bg-white shadow-md ring-1 ring-[#ad925e]/35' : 'border-[#e1e2da] bg-white/65 hover:border-[#c2b58f]')}>
-                    <span className="flex h-14 items-center justify-center rounded-lg" style={{ background: 'radial-gradient(circle at 50% 30%,' + t.accent + '45,transparent 42%),linear-gradient(135deg,' + t.a + ',' + t.b + ')' }}>
-                      <span className="font-serif text-[13px]" style={{ color: t.title }}>Aa</span>
+                    <span className="relative flex h-16 items-center justify-center overflow-hidden rounded-lg" style={{ background: 'radial-gradient(circle at 50% 30%,' + t.accent + '55,transparent 46%),linear-gradient(135deg,' + t.a + ',' + t.b + ')' }}>
+                      <span className="absolute left-[12%] top-1/2 -translate-y-1/2 font-serif text-[21px] opacity-80" style={{ color: t.accent }}>{templateGlyph(t.pattern)}</span>
+                      <span className="font-serif text-[15px]" style={{ color: t.title }}>Aa</span>
+                      <span className="absolute bottom-1 right-[12%] font-serif text-[17px] opacity-80" style={{ color: t.accent }}>{templateGlyph(t.pattern)}</span>
                     </span>
                     <span className="mt-2 block text-[11px] font-bold text-[#2c4038]">{t.name}</span>
                     <span className="mt-0.5 block text-[9px] text-[#8b968d]">{t.note}</span>
