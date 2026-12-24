@@ -495,14 +495,14 @@ function drawDesign(
       const details = [brand.website, brand.email, brand.phone, brand.address].filter(Boolean)
       const detailsX = brand.qrEnabled ? w * 0.37 : w * 0.5
       const detailsWidth = brand.qrEnabled ? w * 0.55 : w * 0.68
-      ctx.font = '500 ' + (unit * 0.018) + 'px ' + (fonts.sans || 'Arial')
+      ctx.font = '500 ' + (unit * 0.0155) + 'px ' + (fonts.sans || 'Arial')
       ctx.fillStyle = dark ? 'rgba(255,255,255,.76)' : 'rgba(30,50,43,.78)'
       ctx.textAlign = 'center'
-      details.slice(0, 3).forEach((detail, index) => ctx.fillText(detail, detailsX, h * (0.72 + index * 0.035), detailsWidth))
+      details.slice(0, 4).forEach((detail, index) => ctx.fillText(detail, detailsX, h * (0.715 + index * 0.025), detailsWidth))
       if (brand.cta.trim()) {
-        ctx.font = '700 ' + (unit * 0.021) + 'px ' + (fonts.sans || 'Arial')
+        ctx.font = '700 ' + (unit * 0.019) + 'px ' + (fonts.sans || 'Arial')
         ctx.fillStyle = d.accent
-        ctx.fillText(brand.cta, detailsX, h * 0.84, detailsWidth)
+        ctx.fillText(brand.cta, detailsX, h * 0.83, detailsWidth)
       }
     }
     if (brand.qrEnabled && (face === 'back' || face === 'insideRight')) {
@@ -940,7 +940,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const exportProject = () => {
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' })
     downloadBlob(blob, 'digitalivez-' + occasion + '-studio-project.json')
-    setStatus('Editable studio project saved as JSON. Import it later to continue editing.')
+    setStatus('Editable studio project saved as JSON. Use Load project to reopen it whenever you need to continue editing.')
   }
   const importProject = (file?: File) => {
     if (!file) return
@@ -1083,6 +1083,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       setStatus('Your greeting is ready to share.')
     } catch { setStatus('Sharing was cancelled or is not supported here. Use Download PNG instead.') }
   }
+  const shareCaption = encodeURIComponent(design.headline + ' — ' + design.message + ' · Made with Digitalivez')
+  const sharePage = encodeURIComponent('https://tools.digitalivez.com/design-tools/' + occasion + '-card-maker')
+  const shareSubject = encodeURIComponent(theme.name + ' greeting from Digitalivez')
   const clearProject = () => {
     if (!window.confirm('Start a new project? Your current design will be replaced.')) return
     historyRef.current = { past: [], future: [] }
@@ -1127,6 +1130,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
             <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
             <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={exportProject}><FileJson size={15} /> Save project</button>
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10"><Upload size={15} /> Load project<input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }} /></label>
             <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#d9bd7b] px-4 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => setTab('print')}><Printer size={15} /> Print studio</button>
           </div>
         </div>
@@ -1190,10 +1194,17 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             <button type="button" className={primaryButton} disabled={busy} onClick={() => exportImage('image/png')}><Download size={15} /> Download PNG</button>
             <button type="button" className={smallButton} disabled={busy} onClick={() => exportImage('image/jpeg')}><FileImage size={15} /> JPEG</button>
             <button type="button" className={smallButton} disabled={busy} onClick={exportPdf}><FileText size={15} /> Print-ready PDF</button>
-            <button type="button" className={smallButton} disabled={busy} onClick={shareDesign}><Share2 size={15} /> Share</button>
+            <button type="button" className={smallButton} disabled={busy} onClick={shareDesign}><Share2 size={15} /> Share image</button>
             <button type="button" className={smallButton} disabled={busy} onClick={exportBundle}><FolderOpen size={15} /> Complete bundle</button>
           </div>
-          <p className="mt-2 text-center text-[10px] leading-relaxed text-white/35">Artwork is rendered locally in your browser. Your photos and business details are not uploaded.</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://wa.me/?text=' + shareCaption + '%20' + sharePage} target="_blank" rel="noreferrer">WhatsApp</a>
+            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://t.me/share/url?url=' + sharePage + '&text=' + shareCaption} target="_blank" rel="noreferrer">Telegram</a>
+            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://twitter.com/intent/tweet?text=' + shareCaption + '&url=' + sharePage} target="_blank" rel="noreferrer">X</a>
+            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://www.facebook.com/sharer/sharer.php?u=' + sharePage} target="_blank" rel="noreferrer">Facebook</a>
+            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'mailto:?subject=' + shareSubject + '&body=' + shareCaption + '%0A' + sharePage}>Email</a>
+          </div>
+          <p className="mt-2 text-center text-[10px] leading-relaxed text-white/35">Share image uses your device's native share sheet where available. Social links share the greeting text and studio URL. Artwork is rendered locally in your browser; photos and business details are not uploaded.</p>
           {status && <div role="status" aria-live="polite" className="mt-3 rounded-xl border border-[#d5b870]/20 bg-[#d5b870]/10 px-3.5 py-2.5 text-xs text-[#f3e5c7]">{busy && <LoaderCircle className="mr-2 inline animate-spin" size={13} />}{status}</div>}
         </div>
 
@@ -1384,7 +1395,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={exportBundle}><FolderOpen size={14} /> Export full production bundle</button>
               <div className="rounded-xl border border-[#e2e4dd] bg-[#eff2ec] p-3.5">
                 <button type="button" className="flex w-full items-center justify-between text-left text-xs font-bold text-[#40554a]" onClick={() => setShowPrintHelp(!showPrintHelp)}>Print shop hand-off notes <ChevronDown size={14} className={showPrintHelp ? 'rotate-180' : ''} /></button>
-                {showPrintHelp && <div className="mt-2 space-y-2 text-[10px] leading-relaxed text-[#78847b]"><p><strong>Two-sided card:</strong> PDF page 1 is the front; page 2 is the reverse. Confirm duplex flip direction with your printer before a full run.</p><p><strong>Tri-fold:</strong> PDF page 1 is the outside (fold-in flap, back cover, front cover from left to right). Page 2 is the inside spread. Ask your printer to check panel creep and fold allowance on a proof.</p><p><strong>Colour:</strong> Export is RGB. A print shop may convert to its CMYK profile. Request a physical proof for brand-critical colours.</p><p><strong>Bleed:</strong> The PDF includes the selected outer bleed and crop marks. Safe-area slider is a design reminder, not an automated content-repositioning lock.</p></div>}
+                {showPrintHelp && <div className="mt-2 space-y-2 text-[10px] leading-relaxed text-[#78847b]"><p><strong>Two-sided card:</strong> PDF page 1 is the front; page 2 is the reverse. The flip-edge selector is guidance for the print dialog; confirm the correct duplex setting with your printer before a full run.</p><p><strong>Tri-fold:</strong> PDF page 1 is the outside (fold-in flap, back cover, front cover from left to right). Page 2 is the inside spread. Ask your printer to check panel creep and fold allowance on a proof.</p><p><strong>Colour:</strong> Export is RGB. A print shop may convert to its CMYK profile. Request a physical proof for brand-critical colours.</p><p><strong>Bleed:</strong> The PDF extends outside artwork edges into the selected bleed area and includes crop marks. Safe-area guides are a visual reminder, not an automatic content-repositioning lock.</p></div>}
               </div>
               <div className="grid grid-cols-2 gap-2 border-t border-[#e5e5de] pt-4">
                 <button type="button" className={smallButton} disabled={busy} onClick={exportGif}><Sparkles size={14} /> Animated GIF</button>
