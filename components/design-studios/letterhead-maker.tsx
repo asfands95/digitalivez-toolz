@@ -457,7 +457,7 @@ export function LetterheadMaker() {
       <div className="studio-canvas-toolbar">
         <div className="studio-canvas-label"><span className="studio-live-dot"/> {design.mode === 'letter' ? 'Letter preview' : 'Stationery preview'} <span className="studio-separator">/</span> {design.page}{design.landscape ? ' · Landscape' : ' · Portrait'}</div>
         <div className="studio-zoom-controls">
-          <button type="button" className="studio-secondary studio-full-preview-trigger" onClick={openFullscreenPreview} aria-label="Open full-screen letterhead preview" title="Full preview"><Expand size={14}/> Full preview</button>
+          <button type="button" className="studio-secondary studio-full-preview-trigger" onClick={openFullscreenPreview} aria-label="Open full-screen letterhead preview" title="Full preview"><Expand size={14}/></button>
           <button type="button" aria-label="Zoom out" onClick={() => setZoom(value => Math.max(65, value - 10))}><ArrowDown/></button>
           <span>{zoom}%</span>
           <button type="button" aria-label="Zoom in" onClick={() => setZoom(value => Math.min(125, value + 10))}><ArrowUp/></button>
