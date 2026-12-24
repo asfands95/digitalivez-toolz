@@ -335,19 +335,27 @@ function wrapMixedLines(
   fontForDirection: (direction: 'ltr' | 'rtl') => string
 ): ScriptLine[] {
   const result: ScriptLine[] = []
-  const tokens = text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
-  let line = '', direction: 'ltr' | 'rtl' = 'ltr'
-  const flush = () => { if (line) result.push({ text: line, direction }); line = '' }
-  for (const token of tokens) {
-    const nextDirection = isRTL(token) ? 'rtl' : 'ltr'
-    if (line && nextDirection !== direction) flush()
-    direction = nextDirection
-    ctx.font = fontForDirection(direction)
-    const candidate = line ? line + ' ' + token : token
-    if (line && ctx.measureText(candidate).width > maxWidth) flush()
-    line = line ? line + ' ' + token : token
+  const paragraphs = text.replace(/\r/g, '').split('\n')
+  for (const paragraph of paragraphs) {
+    const tokens = paragraph.trim().split(/\s+/).filter(Boolean)
+    if (!tokens.length) {
+      result.push({ text: '', direction: 'ltr' })
+      continue
+    }
+    let line = '', direction: 'ltr' | 'rtl' = 'ltr'
+    const flush = () => { if (line) result.push({ text: line, direction }); line = '' }
+    for (const token of tokens) {
+      const nextDirection = isRTL(token) ? 'rtl' : 'ltr'
+      if (line && nextDirection !== direction) flush()
+      direction = nextDirection
+      ctx.font = fontForDirection(direction)
+      const candidate = line ? line + ' ' + token : token
+      if (line && ctx.measureText(candidate).width > maxWidth) flush()
+      line = line ? line + ' ' + token : token
+    }
+    flush()
   }
-  flush()
+  while (result.length && result[result.length - 1].text === '') result.pop()
   return result
 }
 function drawDesign(
