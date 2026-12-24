@@ -7,11 +7,11 @@ import JSZip from 'jszip'
 import {
   AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowLeftRight, BadgeCheck,
   Bold, Check, ChevronDown, CircleHelp, Cloud, Copy, Download, Eye, FileImage,
-  FileJson, FileText, FlipHorizontal, FolderOpen, Globe, ImagePlus, Italic,
+  FileJson, FileText, FlipHorizontal, FolderOpen, Globe, ImagePlus, Italic, Expand, Minus,
   Layers3, LayoutTemplate, Link2, LoaderCircle, Mail, Move, PanelBottom,
   PanelTop, Palette, Phone, Plus, Printer, QrCode, Redo2, RotateCcw, RotateCw,
   Save, Search, Settings2, Share2, ShieldCheck, SlidersHorizontal, Sparkles,
-  Star, Trash2, Type, Undo2, Upload, WandSparkles, ExternalLink, X
+  Star, Trash2, Type, Undo2, Upload, WandSparkles, X
 } from 'lucide-react'
 import { encodeGif } from './gif-encoder'
 
@@ -866,6 +866,10 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const [project, setProject] = useState<Project>(() => createProject(occasion))
   const [tab, setTab] = useState<'design' | 'content' | 'elements' | 'brand' | 'print'>('design')
   const [preview, setPreview] = useState(false)
+  const [fullPreview, setFullPreview] = useState(false)
+  const [fullPreviewImage, setFullPreviewImage] = useState('')
+  const [fullPreviewBackground, setFullPreviewBackground] = useState<'checkerboard' | 'white' | 'contrast'>('contrast')
+  const [fullPreviewZoom, setFullPreviewZoom] = useState(100)
   const [animate, setAnimate] = useState(false)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -880,6 +884,13 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const imagesRef = useRef(new Map<string, HTMLImageElement>())
   const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] })
   const dragRef = useRef<{ face: FaceKey; id: string; x: number; y: number; startX: number; startY: number; project: Project } | null>(null)
+
+  useEffect(() => {
+    if (!fullPreview) return
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setFullPreview(false) }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [fullPreview])
   const design = project.faces[project.activeFace]
   const availableTemplates = TEMPLATE_PRESETS.filter(item => !item.occasions || item.occasions.includes(occasion))
   const currentSize = CARD_SIZES[project.size]
@@ -1380,68 +1391,17 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const lightCard = cardLuminance > 0.54
   const previewStageColor = lightCard ? '#202d27' : '#e9eeea'
   const previewEdgeColor = lightCard ? 'rgba(255,255,255,.52)' : 'rgba(24,42,33,.35)'
-  const openPreviewInNewTab = () => {
+  const openFullPreview = () => {
     const canvas = canvasRef.current
     if (!canvas) { setStatus('The preview is not ready yet. Try again in a moment.'); return }
-    let imageData = ''
-    try { imageData = canvas.toDataURL('image/png') } catch { setStatus('The current artwork could not be captured for preview.'); return }
-    const previewWindow = window.open('', '_blank')
-    if (!previewWindow) { setStatus('Allow pop-ups for this site to open the full preview in a new tab.'); return }
-    const page = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Greeting card preview · Digitalivez</title>
-<style>
-:root{color-scheme:dark;--auto-background:${previewStageColor};--auto-edge:${previewEdgeColor};font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-*{box-sizing:border-box}
-html,body{min-height:100%;margin:0}
-body{background:#101915;color:#f7f5ee}
-.toolbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 20px;background:#101915;border-bottom:1px solid #ffffff20}
-.brand{font-size:12px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:#e7d3a1}
-.toolbar p{margin:4px 0 0;color:#a7b2aa;font-size:11px}
-.actions{display:flex;gap:7px;flex-wrap:wrap}
-button{min-height:36px;padding:7px 12px;border:1px solid #ffffff30;border-radius:9px;background:#ffffff0b;color:#f7f5ee;font:600 11px/1.2 system-ui,sans-serif;cursor:pointer}
-button.is-active{border-color:#d9bd7b;background:#d9bd7b;color:#1b2922}
-main{display:grid;min-height:calc(100vh - 74px);place-items:center;padding:26px;transition:background .18s ease}
-body[data-surface="auto"] main{background:var(--auto-background)}
-body[data-surface="light"] main{background:#edf1ed}
-body[data-surface="dark"] main{background:#1e2924}
-body[data-surface="checker"] main{background-color:#eef1ee;background-image:conic-gradient(#d8ded9 25%,#f5f7f4 0 50%,#d8ded9 0 75%,#f5f7f4 0);background-size:26px 26px}
-.preview-frame{display:grid;place-items:center;max-width:100%;padding:10px;border:1px solid var(--auto-edge);border-radius:4px;background:transparent;box-shadow:0 28px 75px #0005}
-body[data-surface="light"] .preview-frame,body[data-surface="checker"] .preview-frame{border-color:#26382e66}
-body[data-surface="dark"] .preview-frame{border-color:#ffffff80}
-.preview-frame img{display:block;max-width:min(94vw,1500px);max-height:calc(100vh - 150px);width:auto;height:auto;object-fit:contain}
-@media(max-width:640px){.toolbar{padding:11px 13px}.actions{width:100%}button{flex:1}main{min-height:calc(100vh - 120px);padding:12px}.preview-frame{padding:5px}}
-</style>
-</head>
-<body data-surface="auto">
-<header class="toolbar">
-  <div><div class="brand">Digitalivez · Greeting preview</div><p>Full-size artwork · Choose a contrast-safe viewing surface</p></div>
-  <nav class="actions" aria-label="Preview background">
-    <button class="is-active" type="button" data-surface="auto" aria-pressed="true">Auto contrast</button>
-    <button type="button" data-surface="light" aria-pressed="false">Light</button>
-    <button type="button" data-surface="dark" aria-pressed="false">Dark</button>
-    <button type="button" data-surface="checker" aria-pressed="false">Checkerboard</button>
-  </nav>
-</header>
-<main><div class="preview-frame"><img src="${imageData}" alt="Greeting card artwork preview"></div></main>
-<script>
-(function(){
-  var buttons=Array.prototype.slice.call(document.querySelectorAll('[data-surface]'));
-  buttons.forEach(function(button){button.addEventListener('click',function(){
-    document.body.setAttribute('data-surface',button.getAttribute('data-surface'));
-    buttons.forEach(function(item){var active=item===button;item.classList.toggle('is-active',active);item.setAttribute('aria-pressed',String(active));});
-  });});
-})();
-</script>
-</body>
-</html>`
-    previewWindow.document.open()
-    previewWindow.document.write(page)
-    previewWindow.document.close()
-    setStatus('Full-size preview opened in a new tab.')
+    try {
+      setFullPreviewImage(canvas.toDataURL('image/png'))
+      setFullPreviewBackground(lightCard ? 'contrast' : 'white')
+      setFullPreviewZoom(100)
+      setFullPreview(true)
+    } catch {
+      setStatus('The current artwork could not be captured for full preview.')
+    }
   }
 
   return (
@@ -1511,7 +1471,7 @@ body[data-surface="dark"] .preview-frame{border-color:#ffffff80}
             </div>
             <div className="flex items-center gap-1.5">
               <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[.05] px-3 text-[11px] font-semibold text-white/75 hover:bg-white/10" onClick={() => { setPreview(!preview); setSelectedLayer(null) }}><Eye size={14} /> {preview ? 'Exit preview' : 'Clean preview'}</button>
-              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[.05] px-3 text-[11px] font-semibold text-white/75 hover:bg-white/10" onClick={openPreviewInNewTab}><ExternalLink size={14} /> New tab preview</button>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#d7bd7b]/45 bg-[#d7bd7b]/10 px-3 text-[11px] font-semibold text-[#f1ddb0] hover:bg-[#d7bd7b]/20" onClick={openFullPreview}><Expand size={14} /> Full preview</button>
               <button type="button" className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-[11px] font-semibold ' + (animate ? 'border-[#cbb47c] bg-[#cbb47c] text-[#172820]' : 'border-white/10 bg-white/[.05] text-white/75')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
             </div>
           </div>
@@ -1750,6 +1710,29 @@ body[data-surface="dark"] .preview-frame{border-color:#ffffff80}
         </aside>
       </div>
 
+      {fullPreview && <div className={`stamp-full-preview preview-${fullPreviewBackground}`} role="dialog" aria-modal="true" aria-label="Full-screen greeting card preview">
+        <div className="stamp-full-toolbar">
+          <label>Preview background
+            <select aria-label="Preview background" value={fullPreviewBackground} onChange={event => setFullPreviewBackground(event.target.value as typeof fullPreviewBackground)}>
+              <option value="checkerboard">Transparency checkerboard</option>
+              <option value="white">White paper</option>
+              <option value="contrast">Neutral contrast</option>
+            </select>
+          </label>
+          <div>
+            <button type="button" className="studio-secondary" onClick={() => setFullPreviewZoom(100)}>Fit to window</button>
+            <button type="button" className="studio-secondary" aria-label="Zoom out" onClick={() => setFullPreviewZoom(value => Math.max(50, value - 10))}><Minus/></button>
+            <span>{fullPreviewZoom}%</span>
+            <button type="button" className="studio-secondary" aria-label="Zoom in" onClick={() => setFullPreviewZoom(value => Math.min(180, value + 10))}><Plus/></button>
+            <button type="button" className="studio-secondary" onClick={() => setFullPreviewZoom(100)}>Reset zoom</button>
+            <button type="button" className="studio-icon-button" aria-label="Close full preview" onClick={() => setFullPreview(false)}><X/></button>
+          </div>
+        </div>
+        <div className="stamp-full-art greeting-full-art" style={{ transform: `scale(${fullPreviewZoom / 100})` }}>
+          <img src={fullPreviewImage} alt={theme.name + ' greeting card full preview'} />
+        </div>
+        <p>Press Escape to return to the editor</p>
+      </div>}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0c1e19] px-4 py-3 text-[9px] text-white/40 sm:px-6">
         <span>Digitalivez Creative Studio · Designed for personal greetings and business print</span>
         <span className="flex items-center gap-1.5"><ShieldCheck size={12} /> Local editing · 300 DPI print export · Editable project file</span>
