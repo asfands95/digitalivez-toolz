@@ -788,6 +788,14 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     if (logo) imageFromUrl(logo, imagesRef.current, '__brand-logo', () => drawPreview())
   }, [project.brand.logo])
   useEffect(() => {
+    const allFaces = Object.values(project.faces) as Design[]
+    for (const face of allFaces) {
+      for (const layer of face.layers) {
+        if (layer.src) imageFromUrl(layer.src, imagesRef.current, layer.id, () => drawPreview())
+      }
+    }
+  }, [project.faces])
+  useEffect(() => {
     if (!project.brand.qrEnabled || !project.brand.website) { setQrData(''); return }
     let live = true
     const build = async () => {
