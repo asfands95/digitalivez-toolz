@@ -329,22 +329,26 @@ function drawThemeDecor(ctx: CanvasRenderingContext2D, w: number, h: number, occ
   }
   ctx.restore()
 }
-function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, font: string): string[] {
-  const paragraphs = text.split(/\r?\n/)
-  const out: string[] = []
-  ctx.font = font
-  for (const p of paragraphs) {
-    if (!p.trim()) { out.push(''); continue }
-    const words = p.split(/\s+/)
-    let line = ''
-    for (const word of words) {
-      const test = line ? line + ' ' + word : word
-      if (line && ctx.measureText(test).width > maxWidth) { out.push(line); line = word }
-      else line = test
-    }
-    if (line) out.push(line)
+type ScriptLine = { text: string; direction: 'ltr' | 'rtl' }
+function wrapMixedLines(
+  ctx: CanvasRenderingContext2D, text: string, maxWidth: number,
+  fontForDirection: (direction: 'ltr' | 'rtl') => string
+): ScriptLine[] {
+  const result: ScriptLine[] = []
+  const tokens = text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+  let line = '', direction: 'ltr' | 'rtl' = 'ltr'
+  const flush = () => { if (line) result.push({ text: line, direction }); line = '' }
+  for (const token of tokens) {
+    const nextDirection = isRTL(token) ? 'rtl' : 'ltr'
+    if (line && nextDirection !== direction) flush()
+    direction = nextDirection
+    ctx.font = fontForDirection(direction)
+    const candidate = line ? line + ' ' + token : token
+    if (line && ctx.measureText(candidate).width > maxWidth) flush()
+    line = line ? line + ' ' + token : token
   }
-  return out
+  flush()
+  return result
 }
 function drawDesign(
   ctx: CanvasRenderingContext2D, w: number, h: number, d: Design, occasion: Occasion,
@@ -417,28 +421,31 @@ function drawDesign(
   ctx.strokeStyle = d.accent; ctx.lineWidth = Math.max(1, unit * 0.002)
   ctx.beginPath(); ctx.moveTo(w * 0.36, dividerY); ctx.lineTo(w * 0.46, dividerY); ctx.moveTo(w * 0.54, dividerY); ctx.lineTo(w * 0.64, dividerY); ctx.stroke()
   ctx.fillStyle = d.accent; ctx.beginPath(); ctx.arc(w * 0.5, dividerY, unit * 0.009, 0, Math.PI * 2); ctx.fill()
-  const messageIsRTL = isRTL(d.message)
-  const familyForMessage = fonts[RTL_FONTS.includes(d.fontId) && messageIsRTL ? d.fontId : messageIsRTL ? 'nastaliq' : 'body'] || 'Georgia, serif'
-  let msgSize = bodyBase
-  const msgStyle = (d.bold ? '700 ' : '') + (d.italic && !messageIsRTL ? 'italic ' : '')
-  const messageFont = msgStyle + msgSize + 'px ' + familyForMessage
-  ctx.direction = messageIsRTL ? 'rtl' : 'ltr'
-  let lines = wrapLines(ctx, d.message, maxWidth, messageFont)
-  const startY = h * 0.51
-  const maxHeight = h * 0.29
-  const lineHeight = msgSize * d.lineSpacing * (messageIsRTL ? 1.5 : 1.26)
-  let actualSize = msgSize
-  while (lines.length * actualSize * d.lineSpacing * (messageIsRTL ? 1.5 : 1.26) > maxHeight && actualSize > unit * 0.018) {
-    actualSize *= 0.92
-    lines = wrapLines(ctx, d.message, maxWidth, msgStyle + actualSize + 'px ' + familyForMessage)
+  const messageSizeFor = (direction: 'ltr' | 'rtl', scale: number) => unit * (direction === 'rtl' ? 0.041 : 0.035) * scale
+  const familyForDirection = (direction: 'ltr' | 'rtl') => direction === 'rtl'
+    ? (fonts[RTL_FONTS.includes(d.fontId) ? d.fontId : 'nastaliq'] || 'serif')
+    : (fonts.body || 'Georgia, serif')
+  const msgStyle = (d.bold ? '700 ' : '') + (d.italic ? 'italic ' : '')
+  const availableHeight = brand?.enabled && (face === 'back' || face === 'insideRight') ? h * 0.18 : h * 0.29
+  const messageTop = h * 0.51
+  let fittedSize = unit * 0.035 * d.messageScale
+  const fontFor = (direction: 'ltr' | 'rtl', scale: number) => msgStyle + messageSizeFor(direction, scale) + 'px ' + familyForDirection(direction)
+  let messageLines = wrapMixedLines(ctx, d.message, maxWidth, direction => fontFor(direction, fittedSize / (unit * 0.035)))
+  const lineHeight = (line: ScriptLine, scale: number) => messageSizeFor(line.direction, scale) * d.lineSpacing * (line.direction === 'rtl' ? 1.48 : 1.24)
+  const messageHeight = (items: ScriptLine[], scale: number) => items.reduce((total, item) => total + lineHeight(item, scale), 0)
+  for (let attempt = 0; attempt < 14 && messageHeight(messageLines, fittedSize / (unit * 0.035)) > availableHeight && fittedSize > unit * 0.019; attempt++) {
+    fittedSize *= 0.91
+    messageLines = wrapMixedLines(ctx, d.message, maxWidth, direction => fontFor(direction, fittedSize / (unit * 0.035)))
   }
-  ctx.font = msgStyle + actualSize + 'px ' + familyForMessage
-  ctx.fillStyle = defaultBody
-  let currentY = startY
-  for (const line of lines.slice(0, 11)) {
-    ctx.direction = isRTL(line) ? 'rtl' : 'ltr'
-    ctx.fillText(line, x, currentY, maxWidth)
-    currentY += actualSize * d.lineSpacing * (isRTL(line) ? 1.5 : 1.26)
+  let currentY = messageTop
+  for (const line of messageLines.slice(0, 12)) {
+    const scale = fittedSize / (unit * 0.035)
+    const size = messageSizeFor(line.direction, scale)
+    ctx.direction = line.direction
+    ctx.font = fontFor(line.direction, scale)
+    ctx.fillStyle = defaultBody
+    ctx.fillText(line.text, x, currentY, maxWidth)
+    currentY += lineHeight(line, scale)
   }
   if (d.sender.trim() && !(brand?.enabled && (face === 'back' || face === 'insideRight'))) {
     ctx.direction = isRTL(d.sender) ? 'rtl' : 'ltr'
@@ -551,35 +558,41 @@ function drawTriSheet(
   const paper = PRINT_SIZES[project.print.paper]
   const paperWidth = isLandscapePaper(project.print.paper) ? paper.w : paper.h
   const bleedPx = Math.round(w * (project.print.bleed / 25.4) / (paperWidth + project.print.bleed * 2 / 25.4))
-  const panelW = (w - bleedPx * 2) / 3
+  const availableW = w - bleedPx * 2
+  const panelW = availableW / 3
   const tuckW = panelW * 0.965
+  const expandedW = (availableW - tuckW) / 2
+  const widths = inside ? [panelW, panelW, panelW] : [tuckW, expandedW, expandedW]
   let x = bleedPx
   panels.forEach((face, index) => {
-    const pw = index === 0 && !inside ? tuckW : panelW
+    const pw = widths[index]
     ctx.save()
     ctx.beginPath(); ctx.rect(x, bleedPx, pw, h - bleedPx * 2); ctx.clip()
     drawDesign(ctx, pw, h - bleedPx * 2, project.faces[face], occasion, fonts, images, 0, project.brand, face)
     ctx.restore()
     x += pw
-    if (index === 0 && !inside) x += panelW - tuckW
   })
   if (guides) {
     ctx.save()
-    ctx.strokeStyle = 'rgba(20,30,40,.65)'; ctx.lineWidth = Math.max(1, w / 1800); ctx.setLineDash([w * 0.006, w * 0.004])
-    const a = bleedPx + (inside ? panelW : tuckW)
-    const b = bleedPx + panelW * 2
-    ctx.beginPath(); ctx.moveTo(a, bleedPx * 0.4); ctx.lineTo(a, h - bleedPx * 0.4); ctx.moveTo(b, bleedPx * 0.4); ctx.lineTo(b, h - bleedPx * 0.4); ctx.stroke()
+    ctx.strokeStyle = 'rgba(20,30,40,.72)'; ctx.lineWidth = Math.max(1, w / 1800); ctx.setLineDash([w * 0.006, w * 0.004])
+    ctx.beginPath()
+    ctx.moveTo(bleedPx + widths[0], bleedPx * 0.4); ctx.lineTo(bleedPx + widths[0], h - bleedPx * 0.4)
+    ctx.moveTo(bleedPx + widths[0] + widths[1], bleedPx * 0.4); ctx.lineTo(bleedPx + widths[0] + widths[1], h - bleedPx * 0.4)
+    ctx.stroke()
     ctx.setLineDash([])
     ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, w / 1200)
-    ctx.strokeRect(bleedPx, bleedPx, w - bleedPx * 2, h - bleedPx * 2)
-    const safe = Math.max(bleedPx + 4, Math.round(w * (project.print.safeMargin / 25.4) / PRINT_SIZES[project.print.paper].w))
-    ctx.strokeStyle = 'rgba(255,255,255,.52)'; ctx.lineWidth = Math.max(1, w / 2500); ctx.setLineDash([w * 0.003, w * 0.004])
-    for (let i = 0; i < 3; i++) ctx.strokeRect(bleedPx + panelW * i + safe, bleedPx + safe, panelW - safe * 2, h - bleedPx * 2 - safe * 2)
+    ctx.strokeRect(bleedPx, bleedPx, availableW, h - bleedPx * 2)
+    const safe = Math.max(bleedPx + 4, Math.round(w * (project.print.safeMargin / 25.4) / paperWidth))
+    ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = Math.max(1, w / 2500); ctx.setLineDash([w * 0.003, w * 0.004])
+    let panelX = bleedPx
+    widths.forEach(pw => {
+      ctx.strokeRect(panelX + safe, bleedPx + safe, pw - safe * 2, h - bleedPx * 2 - safe * 2)
+      panelX += pw
+    })
     ctx.restore()
   }
   return c
 }
-
 export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion; fonts: StudioFonts }) {
   const theme = OCCASION_THEME[occasion]
   const storageKey = 'digitalivez-premium-studio-' + occasion + '-v1'
