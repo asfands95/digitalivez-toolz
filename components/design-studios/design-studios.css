@@ -549,3 +549,21 @@
     min-height:0;overflow:auto;overscroll-behavior:contain;
   }
 }
+
+
+/* Letterhead preview readability refinement: give the paper more of the viewport. */
+@media(min-width:901px){
+  .design-studio.letterhead-studio{
+    height:clamp(620px,calc(100dvh - 100px),1000px);
+    min-height:620px;
+    max-height:1000px;
+  }
+  .design-studio.letterhead-studio .letterhead-floating-panel{
+    width:min(310px,34%);
+  }
+  .design-studio.letterhead-studio .letterhead-preview-workspace .letter-page-stage,
+  .design-studio.letterhead-studio .letterhead-preview-workspace .letter-page-stage.has-floating-panel{
+    padding-top:10px!important;
+    padding-bottom:10px!important;
+  }
+}
