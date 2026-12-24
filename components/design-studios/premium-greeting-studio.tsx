@@ -1115,7 +1115,10 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }
   const switchMode = (mode: StudioMode) => {
     historyRef.current.past.push(snapshot())
-    setProject(old => ({ ...old, mode, activeFace: mode === 'card' ? 'front' : 'front' }))
+    setProject(old => ({
+      ...old, mode, activeFace: 'front',
+      print: { ...old.print, paper: mode === 'trifold' && old.print.paper === '5x7' ? 'a4' : old.print.paper },
+    }))
     setSelectedLayer(null)
     setStatus(mode === 'trifold' ? 'Tri-fold studio opened. Select any of the six panels to edit it independently.' : 'Two-sided card studio opened.')
   }
