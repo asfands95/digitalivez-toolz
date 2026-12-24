@@ -112,3 +112,31 @@ body{font-size:17px;line-height:1.7}
 .zakat-result{margin-top:0}
 .zakat-disclaimer{margin:0;color:#647482;font-size:12px;line-height:1.6}
 @media(max-width:640px){.zakat-nisab-option{display:flex;margin-right:0}.zakat-breakdown-row{align-items:flex-start;flex-direction:column;gap:2px}.zakat-breakdown-row strong{white-space:normal}}
+
+
+/* Greeting studios lead their pages; keep instructions below the editor. */
+.design-studio-first{
+  max-width:1540px;
+  padding-top:8px;
+}
+.design-studio-first>.breadcrumbs,
+.design-studio-first>.tool-page-head,
+.design-studio-first>.studio-seo-guide{
+  width:100%;
+  max-width:1108px;
+  margin-left:auto;
+  margin-right:auto;
+}
+.design-studio-first>.breadcrumbs{margin-top:24px}
+.design-studio-first>.studio-seo-guide{padding-top:24px}
+.design-studio-first .tool-page-head{margin-top:18px;margin-bottom:20px}
+.premium-greeting-studio{margin:0 auto 14px!important}
+@media(max-width:800px){
+  .design-studio-first{padding-top:6px}
+  .premium-greeting-studio{border-radius:20px!important}
+}
+@media(max-width:520px){
+  .design-studio-first{padding-top:4px}
+  .design-studio-first>.breadcrumbs{margin-top:18px}
+  .premium-greeting-studio{margin-bottom:10px!important}
+}
