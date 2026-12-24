@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, ChevronRight, Download, Expand, FileImage, FileJson, FileText, ImagePlus, Mail, MapPin, Minus, Palette, Phone, Plus, Save, Search, Trash2, Upload, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronRight, Download, Expand, Minimize2, FileImage, FileJson, FileText, ImagePlus, Mail, MapPin, Minus, Palette, Phone, Plus, Save, Search, Trash2, Upload, X } from 'lucide-react'
 import { PDFDocument, rgb } from 'pdf-lib'
 import JSZip from 'jszip'
 import { WatermarkPositioner } from '@/components/watermark-positioner'
@@ -310,6 +310,7 @@ export function LetterheadMaker() {
   const [previewBackground, setPreviewBackground] = useState<'checkerboard' | 'white' | 'contrast'>('contrast')
   const [previewZoom, setPreviewZoom] = useState(100)
   const [activePanel, setActivePanel] = useState<'templates' | 'identity' | 'assets' | 'style' | 'layout' | 'letter' | 'export' | null>(null)
+  const [mobilePanelExpanded, setMobilePanelExpanded] = useState(false)
   const [selectedOverlay, setSelectedOverlay] = useState<'logo' | 'watermark' | null>(null)
   const [hydrated, setHydrated] = useState(false)
   const [qrPreview, setQrPreview] = useState('')
@@ -475,13 +476,13 @@ export function LetterheadMaker() {
 
       <div className="letterhead-preview-workspace">
         <div className={activePanel ? "letter-page-stage has-floating-panel" : "letter-page-stage"}><div className="letter-page" onPointerDownCapture={event => { if (!(event.target as HTMLElement).closest('.watermark-positioner')) setSelectedOverlay(null) }} style={{ transform: `scale(${zoom / 100})`, aspectRatio: String(pageAspectRatio(design)) }}><img src={dataUrlFromSvg(previewSvg)} alt={`${design.company || 'Company'} letterhead preview`} />{selectedOverlay && <div className="letterhead-alignment-guides" aria-hidden="true"><span className={`letterhead-guide-x${Math.abs((selectedOverlay === 'logo' ? design.logoX : design.watermarkX) - 50) <= 2.5 ? ' is-active' : ''}`}/><span className={`letterhead-guide-y${Math.abs((selectedOverlay === 'logo' ? design.logoY : design.watermarkY) - 50) <= 2.5 ? ' is-active' : ''}`}/></div>}{design.logo && <WatermarkPositioner x={design.logoX} y={design.logoY} rotation={design.logoRotation} snapToGrid={design.snapToGrid} scale={{ x: design.logoScale, y: design.logoScale }} onMove={(logoX, logoY) => update({ logoX, logoY })} onRotate={logoRotation => update({ logoRotation })} onScale={next => update({ logoScale: Math.abs(next.x - design.logoScale) > 0.001 ? next.x : next.y })} label="company logo" selected={selectedOverlay === 'logo'} onSelect={() => setSelectedOverlay('logo')}><img className="letter-logo-handle" src={design.logo} alt="" draggable={false} /></WatermarkPositioner>}{(design.watermark || design.watermarkImage) && <WatermarkPositioner x={design.watermarkX} y={design.watermarkY} rotation={design.watermarkRotation} snapToGrid={design.snapToGrid} scale={{ x: design.watermarkScale, y: design.watermarkScale }} onMove={(watermarkX, watermarkY) => update({ watermarkX, watermarkY })} onRotate={watermarkRotation => update({ watermarkRotation })} onScale={next => update({ watermarkScale: Math.abs(next.x - design.watermarkScale) > 0.001 ? next.x : next.y })} label="watermark" selected={selectedOverlay === 'watermark'} onSelect={() => setSelectedOverlay('watermark')}>{design.watermarkType === 'image' ? <img className="letter-watermark-handle" src={design.watermarkImage} alt="" draggable={false} style={{ opacity: design.watermarkOpacity / 100 }} /> : <span className="letter-watermark-handle" style={{ opacity: design.watermarkOpacity / 100, fontSize: `${Math.min(4.7, design.watermark ? 78 / Math.max(1, estimateTextWidth(design.watermark, 1)) : 4.7)}cqw` }}>{design.watermark}</span>}</WatermarkPositioner>}</div></div>
-        {activePanel && <aside className="letterhead-floating-panel" aria-label="Selected letterhead controls">
+        {activePanel && <aside className={`letterhead-floating-panel${mobilePanelExpanded ? ' is-expanded' : ''}`} aria-label="Selected letterhead controls">
           <div className="letterhead-floating-heading">
             <div>
               <span className="studio-kicker">EDITING CONTROLS</span>
               <h2>{activePanel === 'templates' ? 'Choose a template' : activePanel === 'identity' ? 'Identity & contacts' : activePanel === 'assets' ? 'Logo & watermark' : activePanel === 'style' ? 'Colors & typography' : activePanel === 'layout' ? 'Page layout' : activePanel === 'letter' ? 'Letter content' : 'Export & saved work'}</h2>
             </div>
-            <button type="button" className="studio-icon-button" aria-label="Close controls" onClick={() => setActivePanel(null)}><X size={16}/></button>
+            <div className="letterhead-panel-actions"><button type="button" className="letterhead-sheet-toggle" aria-label={mobilePanelExpanded ? 'Shrink controls panel' : 'Expand controls panel'} title={mobilePanelExpanded ? 'Shrink panel' : 'Expand panel'} onClick={() => setMobilePanelExpanded(value => !value)}><span>{mobilePanelExpanded ? 'Compact' : 'Expand'}</span>{mobilePanelExpanded ? <Minimize2 size={14}/> : <Expand size={14}/>}</button><button type="button" className="studio-icon-button" aria-label="Close controls" onClick={() => { setActivePanel(null); setMobilePanelExpanded(false) }}><X size={16}/></button></div>
           </div>
           <div className="letterhead-floating-content">
             {activePanel === 'templates' && <div className="letterhead-template-picker">
