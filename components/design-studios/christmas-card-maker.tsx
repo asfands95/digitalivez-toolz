@@ -24,7 +24,6 @@ type CardState = {
   headlineScale: number; messageScale: number; lineSpacing: number
   shadow: boolean; outline: boolean; layers: Layer[]
   watermarkOn: boolean; watermarkText: string; watermarkPos: string; watermarkOpacity: number
-  musicId: string; musicVolume: number; musicMuted: boolean
 }
 
 const SIZES = [
@@ -38,6 +37,7 @@ const SIZES = [
 ]
 
 const TEMPLATES: Template[] = [
+  { id: 'blank', name: 'Blank Card — Start from Scratch', group: 'Blank · your own design', bg: ['#fffdf7', '#f7f5f0'], accent: '#c4a46c', headline: '#172b3c', text: '#334155', decor: 'none', frame: 'none', font: 'script' },
   { id: 'classic-red', name: 'Classic Red & Gold', group: 'Classic', bg: ['#7f1d1d', '#450a0a'], accent: '#fbbf24', headline: '#fef3c7', text: '#fee2e2', decor: 'tree', frame: 'gold', font: 'script' },
   { id: 'evergreen', name: 'Evergreen Forest', group: 'Classic', bg: ['#14532d', '#052e16'], accent: '#facc15', headline: '#fef9c3', text: '#dcfce7', decor: 'trees', frame: 'thin', font: 'serif' },
   { id: 'nordic', name: 'Nordic Minimal', group: 'Minimal', bg: ['#f8fafc', '#e2e8f0'], accent: '#b91c1c', headline: '#7f1d1d', text: '#334155', decor: 'minimal', frame: 'none', font: 'sans' },
@@ -103,7 +103,6 @@ const DEFAULT_STATE: CardState = {
   align: 'center', bold: false, italic: false, headlineScale: 1, messageScale: 1,
   lineSpacing: 1.35, shadow: true, outline: false, layers: [],
   watermarkOn: false, watermarkText: '', watermarkPos: 'bottom-right', watermarkOpacity: 0.55,
-  musicId: 'bells', musicVolume: 0.8, musicMuted: false,
 }
 
 // Deterministic pseudo-random for stable snow/decor
@@ -395,63 +394,8 @@ function drawSticker(ctx: CanvasRenderingContext2D, shape: string, w: number, h:
   ctx.restore()
 }
 
-// ---- Background music: original festive loops synthesized with WebAudio (no audio files, no copyrighted melodies) ----
-type MusicTrack = { id: string; name: string; desc: string; tempo: number; wave: OscillatorType; notes: number[]; bass: number[]; sparkle?: boolean }
-// Original compositions in C major pentatonic-ish scale (MIDI notes), 16 steps each
-const MUSIC_TRACKS: MusicTrack[] = [
-  { id: 'none', name: 'No music', desc: 'Silent live card', tempo: 112, wave: 'sine', notes: [], bass: [] },
-  { id: 'bells', name: 'Jingle Bells (original)', desc: 'Bright sleigh bells', tempo: 132, wave: 'triangle', sparkle: true,
-    notes: [72, 76, 79, 76, 74, 72, 74, 76, 72, 76, 79, 81, 79, 76, 74, 72], bass: [48, 55, 53, 55, 48, 55, 53, 55] },
-  { id: 'musicbox', name: 'Music Box', desc: 'Gentle music-box lullaby', tempo: 92, wave: 'sine', sparkle: true,
-    notes: [76, 79, 84, 79, 81, 79, 76, 74, 72, 76, 79, 76, 74, 71, 72, 0], bass: [48, 52, 53, 55, 48, 52, 55, 48] },
-  { id: 'piano', name: 'Cozy Piano', desc: 'Warm piano chords', tempo: 100, wave: 'triangle',
-    notes: [72, 0, 76, 0, 79, 0, 76, 0, 74, 0, 77, 0, 76, 0, 74, 0], bass: [45, 52, 50, 55, 48, 55, 53, 55] },
-  { id: 'choir', name: 'Choir Pad', desc: 'Soft choir-like pads', tempo: 76, wave: 'sine',
-    notes: [72, 76, 79, 84, 81, 79, 76, 79, 74, 77, 81, 79, 76, 74, 72, 0], bass: [48, 53, 50, 55, 48, 53, 55, 48] },
-  { id: 'snowfall', name: 'Snowfall Waltz', desc: 'Dreamy waltz sparkle', tempo: 108, wave: 'sine', sparkle: true,
-    notes: [79, 76, 72, 76, 81, 79, 76, 74, 79, 76, 72, 74, 76, 74, 72, 0], bass: [48, 55, 53, 55, 50, 57, 55, 48] },
-]
-const midiHz = (m: number) => 440 * Math.pow(2, (m - 69) / 12)
-
-// Schedules one loop of a track into `dest`. Returns stop function. Used for preview and video export.
-function scheduleMusic(ctx: BaseAudioContext, dest: AudioNode, track: MusicTrack, volume: number, durationSec: number, when = 0) {
-  const master = ctx.createGain(); master.gain.value = Math.max(0, Math.min(1, volume)) * 0.5
-  const comp = ctx.createDynamicsCompressor()
-  master.connect(comp); comp.connect(dest)
-  const start = ctx.currentTime + when
-  const step = 60 / track.tempo / 2 // eighth notes
-  const totalSteps = Math.ceil(durationSec / step)
-  const oscs: OscillatorNode[] = []
-  const note = (midi: number, t: number, dur: number, type: OscillatorType, gainPeak: number, detune = 0) => {
-    if (!midi) return
-    const o = ctx.createOscillator(); o.type = type; o.frequency.value = midiHz(midi); o.detune.value = detune
-    const g = ctx.createGain(); const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = track.id === 'choir' ? 1400 : 5200
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gainPeak, t + Math.min(0.03, dur * 0.2))
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-    o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05); oscs.push(o)
-  }
-  for (let i = 0; i < totalSteps; i++) {
-    const t = start + i * step
-    const fade = Math.min(1, (durationSec - i * step) / 0.6, (i * step) / 0.25 + 0.2)
-    if (fade <= 0) break
-    const melody = track.notes[i % track.notes.length]
-    const long = track.id === 'choir' || track.id === 'piano'
-    note(melody, t, step * (long ? 3.4 : 1.9), track.wave, 0.5 * fade)
-    if (track.id === 'choir' && melody) { note(melody + 4, t, step * 3.4, 'sine', 0.16 * fade, 4); note(melody + 7, t, step * 3.4, 'sine', 0.12 * fade, -4) }
-    if (track.sparkle && melody && i % 2 === 0) note(melody + 12, t + step * 0.5, step * 1.2, 'sine', 0.14 * fade)
-    if (i % 2 === 0) note(track.bass[(i / 2) % track.bass.length], t, step * 3.6, 'sine', 0.42 * fade)
-    // soft sleigh-bell tick on bells track
-    if (track.id === 'bells') {
-      const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 6200 + (i % 3) * 700
-      const g = ctx.createGain(); const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 5000
-      g.gain.setValueAtTime(0.05 * fade, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07)
-      o.connect(hp); hp.connect(g); g.connect(master); o.start(t); o.stop(t + 0.09); oscs.push(o)
-    }
-  }
-  return () => { try { master.gain.setTargetAtTime(0, ctx.currentTime, 0.05) } catch { /* noop */ } for (const o of oscs) { try { o.stop(ctx.currentTime + 0.25) } catch { /* noop */ } } }
-}
-
 function drawDecor(ctx: CanvasRenderingContext2D, t: Template, W: number, H: number, time: number) {
+  if (t.decor === 'none') return
   const u = Math.min(W, H)
   const rnd = seeded(7)
   // falling / static snow
@@ -651,8 +595,6 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [preview, setPreview] = useState(false)
   const [animate, setAnimate] = useState(false)
-  const [musicPlaying, setMusicPlaying] = useState(false)
-  const musicRef = useRef<{ ctx: AudioContext; stop: () => void } | null>(null)
   const [tab, setTab] = useState('templates')
   const [stickerLib, setStickerLib] = useState<StickerDef[] | null>(null)
   const [stickerCat, setStickerCat] = useState('All')
@@ -818,7 +760,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
 
   const applyTemplate = (t: Template) => patch({ templateId: t.id, headlineColor: t.headline, textColor: t.text, border: t.frame, fontId: t.font, useCustomBg: false, headline: t.id === 'new-year' ? 'Happy New Year' : state.headline === 'Happy New Year' ? 'Merry Christmas' : state.headline })
   const randomize = () => {
-    const t = TEMPLATES[Math.floor(Math.random() * TEMPLATES.length)]
+    const pool = TEMPLATES.filter(x => x.id !== 'blank'); const t = pool[Math.floor(Math.random() * pool.length)]
     const g = GREETINGS[Math.floor(Math.random() * GREETINGS.length)]
     applyTemplate(t); patch({ message: g.text })
   }
@@ -959,24 +901,6 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
       } else setStatus('Direct file sharing is not supported here. Download the PNG, or use a share link below.')
     } catch { /* user cancelled */ }
   }
-  const stopMusicPreview = useCallback(() => {
-    if (musicRef.current) { musicRef.current.stop(); void musicRef.current.ctx.close().catch(() => {}); musicRef.current = null }
-    setMusicPlaying(false)
-  }, [])
-  useEffect(() => () => { if (musicRef.current) { musicRef.current.stop(); void musicRef.current.ctx.close().catch(() => {}) } }, [])
-  const toggleMusicPreview = async () => {
-    if (musicPlaying) { stopMusicPreview(); return }
-    const track = MUSIC_TRACKS.find(t => t.id === state.musicId)
-    if (!track || track.id === 'none') { setStatus('Choose a music track first, then press Play preview.'); return }
-    try {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-      const actx = new AC(); await actx.resume()
-      const stop = scheduleMusic(actx, actx.destination, track, state.musicMuted ? 0 : state.musicVolume, 10)
-      musicRef.current = { ctx: actx, stop }; setMusicPlaying(true); setAnimate(true)
-      setStatus(`Playing “${track.name}” preview with live snow. This music is included in the Live MP4/WebM download.`)
-      window.setTimeout(() => { if (musicRef.current?.ctx === actx) stopMusicPreview() }, 10200)
-    } catch { setStatus('Music preview is not supported in this browser.') }
-  }
   const downloadLive = async () => {
     setBusy(true); setStatus('Recording your live card (5 seconds)…')
     try {
@@ -985,23 +909,11 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
       const W = Math.round(size.w * scale / 2) * 2, H = Math.round(size.h * scale / 2) * 2
       const c = document.createElement('canvas'); c.width = W; c.height = H
       const ctx = c.getContext('2d'); if (!ctx) return
-      stopMusicPreview()
       const canvasStream = (c as HTMLCanvasElement & { captureStream: (fps: number) => MediaStream }).captureStream(30)
-      const track = MUSIC_TRACKS.find(t => t.id === state.musicId)
-      const wantMusic = !!track && track.id !== 'none' && !state.musicMuted && state.musicVolume > 0
-      let actx: AudioContext | null = null; let stopMusic: (() => void) | null = null; let stream = canvasStream
-      if (wantMusic && track) {
-        try {
-          const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-          actx = new AC(); await actx.resume()
-          const dest = actx.createMediaStreamDestination()
-          stopMusic = scheduleMusic(actx, dest, track, state.musicVolume, 5.2)
-          stream = new MediaStream([...canvasStream.getVideoTracks(), ...dest.stream.getAudioTracks()])
-        } catch { actx = null; stream = canvasStream }
-      }
-      const mime = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(m => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m))
-      if (!mime) { if (stopMusic) stopMusic(); if (actx) void actx.close().catch(() => {}); setStatus('Live video export is not supported in this browser. Try the GIF export (silent).'); return }
-      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000, audioBitsPerSecond: 128_000 })
+      const stream = canvasStream
+      const mime = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m))
+      if (!mime) { setStatus('Live video export is not supported in this browser. Try the animated GIF export.'); return }
+      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000 })
       const chunks: Blob[] = []
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
       const done = new Promise<void>(res => { rec.onstop = () => res() })
@@ -1016,11 +928,9 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
         requestAnimationFrame(frame)
       })
       rec.stop(); await done
-      if (stopMusic) stopMusic(); if (actx) void actx.close().catch(() => {})
       const ext = mime.includes('mp4') ? 'mp4' : 'webm'
       downloadBlob(new Blob(chunks, { type: mime.split(';')[0] }), `christmas-card-live.${ext}`)
-      const musicNote = wantMusic && track ? ` with “${track.name}” background music` : ' (silent — choose a music track to add sound)'
-      setStatus(ext === 'mp4' ? `Live MP4 downloaded${musicNote} — share it on WhatsApp or social media.` : `Live WebM downloaded${musicNote} (your browser does not record MP4). It plays in browsers and most chat apps; use GIF for widest compatibility.`)
+      setStatus(ext === 'mp4' ? 'Live MP4 downloaded — share it on WhatsApp or social media.' : 'Live WebM downloaded (your browser does not record MP4). It plays in browsers and most chat apps; use GIF for widest compatibility.')
     } finally { setBusy(false) }
   }
   const downloadGif = async () => {
@@ -1038,36 +948,13 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
         if (i % 6 === 0) await new Promise(r => setTimeout(r, 0))
       }
       downloadBlob(encodeGif(W, H, frames), 'christmas-card.gif')
-      setStatus('Animated GIF downloaded (GIFs are silent — use Live MP4/WebM for background music). Great for WhatsApp, email and social posts.')
+      setStatus('Animated GIF downloaded. Great for WhatsApp, email and social posts.')
     } finally { setBusy(false) }
   }
 
   const shareText = encodeURIComponent(`${state.headline}! ${state.message} — Made with the free Digitalivez Christmas Card Maker`)
   const shareUrl = encodeURIComponent('https://tools.digitalivez.com/design-tools/christmas-card-maker')
   const tabs = [['templates', 'Templates'], ['text', 'Text'], ['photo', 'Stickers & Photo'], ['style', 'Style'], ['layers', 'Layers'], ['share', 'Download & Share']]
-  const selectedTrack = MUSIC_TRACKS.find(t => t.id === state.musicId)
-  // Music picker rendered BEFORE download buttons (under preview + top of Download & Share)
-  const musicPicker = (idSuffix: string) => (
-    <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-left">
-      <span className={labelCls}>🎵 Background music for live card — choose &amp; preview before downloading</span>
-      <div className="flex flex-wrap items-center gap-2">
-        <select id={`cc-music-${idSuffix}`} className={`${inputCls} min-w-[180px] flex-1`} value={state.musicId}
-          onChange={e => { stopMusicPreview(); patch({ musicId: e.target.value }) }} aria-label="Background music track">
-          {MUSIC_TRACKS.map(t => <option key={t.id} value={t.id}>{t.name} — {t.desc}</option>)}
-        </select>
-        <button type="button" className={musicPlaying ? primaryCls : btnCls} onClick={toggleMusicPreview}>{musicPlaying ? '■ Stop preview' : '▶ Play preview'}</button>
-        <button type="button" className={state.musicMuted ? primaryCls : btnCls} onClick={() => { stopMusicPreview(); patch({ musicMuted: !state.musicMuted }) }}>{state.musicMuted ? 'Unmute' : 'Mute'}</button>
-        <label className="flex min-w-[140px] flex-1 items-center gap-2 text-xs text-[#647482]">Volume
-          <input type="range" min={0} max={1} step={0.05} className="flex-1" value={state.musicVolume} aria-label="Music volume"
-            onChange={e => patch({ musicVolume: Number(e.target.value), musicMuted: false }, false)} />
-        </label>
-      </div>
-      <p className="mt-1 text-xs text-[#647482]">{selectedTrack && selectedTrack.id !== 'none' && !state.musicMuted
-        ? `“${selectedTrack.name}” will be included in your Live MP4/WebM download below.`
-        : 'No music selected — live card will be silent. Pick a track and press Play preview to hear it first.'} Animated GIF is always silent.</p>
-    </div>
-  )
-
   return (
     <div className="mx-auto w-full max-w-6xl">
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -1092,7 +979,6 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
             {preview ? 'Full preview — exactly what downloads and prints. No handles, no borders, no UI.' : 'Tap a photo or sticker to select it, drag to move, corner handle resizes, top handle rotates. Handles never appear in downloads.'}
           </p>
           {status && <p role="status" className="mt-2 rounded-lg bg-[#ecfdf5] px-3 py-2 text-sm text-[#065f46]">{status}</p>}
-          <div className="mt-3">{musicPicker('main')}</div>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             <button type="button" className={primaryCls} disabled={busy} onClick={() => downloadImage('image/png')}>Download PNG</button>
             <button type="button" className={btnCls} disabled={busy} onClick={downloadPdf}>Print PDF</button>
@@ -1119,6 +1005,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
                   {SIZES.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
                 <p className="mt-1 text-xs text-[#647482]">Story size fits WhatsApp Status and Instagram Stories. 5×7 and A6 are print sizes.</p>
+                {state.templateId === 'blank' && <p className="mt-2 rounded-lg bg-[#fffbeb] px-3 py-2 text-xs text-[#92400e]">Blank card: add your own background in Style, text in Text, and photo or stickers in Stickers &amp; Photo.</p>}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {TEMPLATES.map(t => (
@@ -1295,7 +1182,6 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
 
           {tab === 'share' && (
             <div className="space-y-3">
-              {musicPicker('share')}
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" className={primaryCls} disabled={busy} onClick={() => downloadImage('image/png')}>PNG (best quality)</button>
                 <button type="button" className={btnCls} disabled={busy} onClick={() => downloadImage('image/jpeg')}>JPG (smaller)</button>
