@@ -1484,7 +1484,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           </div>
           <div className="border-t border-[#e6e5de] px-4 py-3 text-[10px] leading-relaxed text-[#89938b]">Choose a design here, then fine-tune colours, typography, message and elements from the top navigation.</div>
         </aside>
-        <div className={"greeting-preview-column relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-5" + (activePanel && activePanel !== 'templates' ? " has-floating-panel" : "")}>
+        <div className={"greeting-preview-column relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-5" + (activePanel ? " has-floating-panel" : "")}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#cbb47c]">{project.mode === 'trifold' ? (sheetInside ? 'INSIDE SPREAD' : 'OUTSIDE SPREAD') : 'LIVE CANVAS'}</p>
