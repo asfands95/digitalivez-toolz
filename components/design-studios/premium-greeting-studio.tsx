@@ -1373,7 +1373,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const greetingsCategoryList = ['All', ...Array.from(new Set(availableGreetings.map(g => g.category)))]
   const linearChannel = (channel: number) => { const value = channel / 255; return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2) }
   const colorLuminance = (value: string) => {
-    const hex = /^#[\\da-f]{6}$/i.test(value) ? value.slice(1) : 'ffffff'
+    const hex = /^#[\da-f]{6}$/i.test(value) ? value.slice(1) : 'ffffff'
     return 0.2126 * linearChannel(parseInt(hex.slice(0, 2), 16)) + 0.7152 * linearChannel(parseInt(hex.slice(2, 4), 16)) + 0.0722 * linearChannel(parseInt(hex.slice(4, 6), 16))
   }
   const cardLuminance = (colorLuminance(design.backgroundA) + colorLuminance(design.backgroundB)) / 2
@@ -1402,7 +1402,7 @@ body{background:#101915;color:#f7f5ee}
 .brand{font-size:12px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:#e7d3a1}
 .toolbar p{margin:4px 0 0;color:#a7b2aa;font-size:11px}
 .actions{display:flex;gap:7px;flex-wrap:wrap}
-button{min-height:36px;padding:7px 12px;border:1px solid #ffffff30;border-radius:9px;background:#ffffff0b;color:#f7f5ee;font:600 11px inherit;cursor:pointer}
+button{min-height:36px;padding:7px 12px;border:1px solid #ffffff30;border-radius:9px;background:#ffffff0b;color:#f7f5ee;font:600 11px/1.2 system-ui,sans-serif;cursor:pointer}
 button.is-active{border-color:#d9bd7b;background:#d9bd7b;color:#1b2922}
 main{display:grid;min-height:calc(100vh - 74px);place-items:center;padding:26px;transition:background .18s ease}
 body[data-surface="auto"] main{background:var(--auto-background)}
