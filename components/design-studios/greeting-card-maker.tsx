@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { encodeGif } from './gif-encoder'
+import { PremiumGreetingStudio } from './premium-greeting-studio'
 
 export type CardFonts = Record<string, string>
 
@@ -686,10 +687,10 @@ const EID_CFG: CardConfig = {
 }
 
 export function RamzanCardMaker({ fonts }: { fonts: CardFonts }) {
-  return <GreetingCardMaker fonts={fonts} cfg={RAMZAN_CFG} />
+  return <PremiumGreetingStudio occasion="ramzan" fonts={fonts} />
 }
 export function EidCardMaker({ fonts }: { fonts: CardFonts }) {
-  return <GreetingCardMaker fonts={fonts} cfg={EID_CFG} />
+  return <PremiumGreetingStudio occasion="eid" fonts={fonts} />
 }
 
 const inputCls = 'w-full rounded-lg border border-[#d8e2de] bg-white px-3 py-2 text-sm text-[#172b3c]'
