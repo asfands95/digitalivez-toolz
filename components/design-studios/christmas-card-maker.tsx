@@ -90,7 +90,8 @@ const GREETINGS: { group: string; text: string }[] = [
   { group: 'New Year', text: 'May the New Year bring you closer to everything you have been hoping for.' },
 ]
 
-const STICKERS = ['tree', 'star', 'gift', 'snowman', 'bauble', 'bell', 'candle', 'holly', 'snowflake', 'reindeer']
+const STICKER_CATS = ['All', 'Characters', 'Decor', 'Text', 'Recent']
+type StickerDef = { id: string; name: string; cat: string; ar: number; src: string }
 const PALETTE = ['#ffffff', '#fef3c7', '#fbbf24', '#f59e0b', '#dc2626', '#7f1d1d', '#166534', '#14532d', '#172554', '#0ea5e9', '#831843', '#111827']
 
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -629,7 +630,9 @@ function drawLayer(ctx: CanvasRenderingContext2D, W: number, H: number, layer: L
       ctx.fillText('Your photo', w / 2, h / 2)
     }
   } else if (layer.kind === 'sticker' && layer.shape) {
-    drawSticker(ctx, layer.shape, w, h, layer.color || '#f59e0b')
+    const img = images.get(layer.id)
+    if (img && img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, w, h)
+    else if (['tree','star','gift','snowman','bauble','bell','candle','holly','snowflake','reindeer'].includes(layer.shape)) drawSticker(ctx, layer.shape, w, h, layer.color || '#f59e0b')
   } else if (layer.kind === 'text') {
     ctx.fillStyle = layer.color || '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     ctx.font = `${h * 0.6}px ${fonts.script || 'Georgia, serif'}`
@@ -651,6 +654,10 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
   const [musicPlaying, setMusicPlaying] = useState(false)
   const musicRef = useRef<{ ctx: AudioContext; stop: () => void } | null>(null)
   const [tab, setTab] = useState('templates')
+  const [stickerLib, setStickerLib] = useState<StickerDef[] | null>(null)
+  const [stickerCat, setStickerCat] = useState('All')
+  const [stickerQuery, setStickerQuery] = useState('')
+  const [recentStickers, setRecentStickers] = useState<string[]>([])
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -682,6 +689,14 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
       if (raw) { const parsed = JSON.parse(raw); if (parsed && parsed.templateId) setState({ ...DEFAULT_STATE, ...parsed }) }
     } catch { /* ignore */ }
   }, [])
+  useEffect(() => { try { setRecentStickers(JSON.parse(localStorage.getItem('digitalivez-christmas-recent-stickers') || '[]')) } catch { /* ignore */ } }, [])
+  const needsStickers = tab === 'photo' || state.layers.some(l => l.kind === 'sticker')
+  useEffect(() => {
+    if (!needsStickers || stickerLib) return
+    let live = true
+    import('./christmas-stickers').then(m => { if (live) setStickerLib(m.STICKER_DEFS) }).catch(() => { if (live) setStatus('Stickers could not load. Check your connection and reopen the Stickers tab.') })
+    return () => { live = false }
+  }, [needsStickers, stickerLib])
   // autosave
   useEffect(() => {
     const id = setTimeout(() => { try { localStorage.setItem('digitalivez-christmas-card', JSON.stringify(state)) } catch { /* photo too large */ } }, 600)
@@ -690,14 +705,16 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
   // preload layer images
   useEffect(() => {
     for (const layer of state.layers) {
-      if (layer.kind === 'photo' && layer.src && !imagesRef.current.has(layer.id)) {
+      const stickerSrc = layer.kind === 'sticker' ? stickerLib?.find(d => d.id === layer.shape)?.src : undefined
+      const src = layer.kind === 'photo' ? layer.src : stickerSrc
+      if (src && !imagesRef.current.has(layer.id)) {
         const img = new Image()
         img.onload = () => forceTick(x => x + 1)
-        img.src = layer.src
+        img.src = src
         imagesRef.current.set(layer.id, img)
       }
     }
-  }, [state.layers])
+  }, [state.layers, stickerLib])
 
   const renderTo = useCallback((canvas: HTMLCanvasElement, W: number, H: number, time = 0) => {
     const ctx = canvas.getContext('2d')
@@ -781,7 +798,11 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
       ...s, layers: s.layers.map(l => {
         if (l.id !== drag.id) return l
         if (drag.mode === 'move') return { ...l, x: Math.min(0.98, Math.max(-l.w + 0.05, drag.orig.x + dx)), y: Math.min(0.98, Math.max(-l.h + 0.05, drag.orig.y + dy)) }
-        if (drag.mode === 'resize') return { ...l, w: Math.max(0.05, drag.orig.w + dx), h: Math.max(0.04, drag.orig.h + dy) }
+        if (drag.mode === 'resize') {
+          const nw = Math.max(0.05, drag.orig.w + dx)
+          // stickers keep their proportions when resized
+          return l.kind === 'sticker' ? { ...l, w: nw, h: drag.orig.h * (nw / drag.orig.w) } : { ...l, w: nw, h: Math.max(0.04, drag.orig.h + dy) }
+        }
         const cx = drag.orig.x + drag.orig.w / 2, cy = drag.orig.y + drag.orig.h / 2
         const angle = Math.atan2(fy - cy, fx - cx) * 180 / Math.PI + 90
         return { ...l, rotation: Math.round(angle) }
@@ -830,10 +851,28 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
     }
     reader.readAsDataURL(file)
   }
-  const addSticker = (shape: string) => {
+  const addSticker = (def: StickerDef) => {
     const id = uid()
-    const layer: Layer = { id, kind: 'sticker', shape, x: 0.4, y: 0.38, w: 0.2, h: 0.2 * (size.w / size.h), rotation: 0, opacity: 1, color: '#f59e0b' }
+    const w = def.cat === 'Text' || def.ar > 1.25 ? 0.42 : 0.26
+    const h = (w * size.w) / size.h / def.ar
+    const layer: Layer = { id, kind: 'sticker', shape: def.id, x: (1 - w) / 2, y: Math.max(0.04, 0.42 - h / 2), w, h, rotation: 0, opacity: 1 }
+    const img = new Image(); img.onload = () => forceTick(x => x + 1); img.src = def.src; imagesRef.current.set(id, img)
     commit(s => ({ ...s, layers: [...s.layers, layer] })); setSelectedId(id)
+    setRecentStickers(prev => { const next = [def.id, ...prev.filter(x => x !== def.id)].slice(0, 8); try { localStorage.setItem('digitalivez-christmas-recent-stickers', JSON.stringify(next)) } catch { /* ignore */ } return next })
+    setStatus(`${def.name} sticker added — drag it into place, corner handle resizes.`)
+  }
+  const ensureStickerImages = async () => {
+    const stickerLayers = state.layers.filter(l => l.kind === 'sticker')
+    if (!stickerLayers.length) return
+    const lib = stickerLib || (await import('./christmas-stickers')).STICKER_DEFS
+    if (!stickerLib) setStickerLib(lib)
+    await Promise.all(stickerLayers.map(l => new Promise<void>(resolve => {
+      const existing = imagesRef.current.get(l.id)
+      if (existing && existing.complete && existing.naturalWidth) { resolve(); return }
+      const def = lib.find(d => d.id === l.shape)
+      if (!def) { resolve(); return }
+      const img = new Image(); img.onload = () => resolve(); img.onerror = () => resolve(); img.src = def.src; imagesRef.current.set(l.id, img)
+    })))
   }
   const addTextLayer = () => {
     const id = uid()
@@ -853,7 +892,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
 
   const ensureFonts = async () => { try { await document.fonts.ready } catch { /* noop */ } }
   const exportCanvas = async (time = 0, maxDim?: number) => {
-    await ensureFonts()
+    await ensureFonts(); await ensureStickerImages()
     const scale = maxDim ? Math.min(1, maxDim / Math.max(size.w, size.h)) : 1
     const c = document.createElement('canvas')
     renderTo(c, Math.round(size.w * scale), Math.round(size.h * scale), time)
@@ -1005,7 +1044,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
 
   const shareText = encodeURIComponent(`${state.headline}! ${state.message} — Made with the free Digitalivez Christmas Card Maker`)
   const shareUrl = encodeURIComponent('https://tools.digitalivez.com/design-tools/christmas-card-maker')
-  const tabs = [['templates', 'Templates'], ['text', 'Text'], ['photo', 'Photo & Stickers'], ['style', 'Style'], ['layers', 'Layers'], ['share', 'Download & Share']]
+  const tabs = [['templates', 'Templates'], ['text', 'Text'], ['photo', 'Stickers & Photo'], ['style', 'Style'], ['layers', 'Layers'], ['share', 'Download & Share']]
   const selectedTrack = MUSIC_TRACKS.find(t => t.id === state.musicId)
   // Music picker rendered BEFORE download buttons (under preview + top of Download & Share)
   const musicPicker = (idSuffix: string) => (
@@ -1117,15 +1156,38 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
           {tab === 'photo' && (
             <div className="space-y-4">
               <div>
+                <span className={labelCls}>Stickers — tap one to add it to your card</span>
+                <input type="search" className={inputCls} placeholder="Search stickers (Santa, gift, tree…)" aria-label="Search stickers"
+                  value={stickerQuery} onChange={e => setStickerQuery(e.target.value)} />
+                <div className="mt-2 flex flex-wrap gap-1" role="tablist" aria-label="Sticker categories">
+                  {STICKER_CATS.map(c => (
+                    <button key={c} type="button" role="tab" aria-selected={stickerCat === c}
+                      className={`min-h-[40px] rounded-full px-3.5 py-2 text-xs font-semibold ${stickerCat === c ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
+                      onClick={() => setStickerCat(c)}>{c}</button>
+                  ))}
+                </div>
+                {!stickerLib ? <p className="mt-3 rounded-lg bg-[#f8fafc] px-3 py-4 text-center text-sm text-[#647482]">Loading stickers…</p> : (
+                  <div className="mt-2 grid max-h-[420px] grid-cols-4 gap-2 overflow-y-auto pr-1">
+                    {stickerLib
+                      .filter(d => stickerCat === 'All' || (stickerCat === 'Recent' ? recentStickers.includes(d.id) : d.cat === stickerCat))
+                      .filter(d => !stickerQuery.trim() || d.name.toLowerCase().includes(stickerQuery.trim().toLowerCase()))
+                      .sort((a, b) => stickerCat === 'Recent' ? recentStickers.indexOf(a.id) - recentStickers.indexOf(b.id) : 0)
+                      .map(d => (
+                        <button key={d.id} type="button" title={`Add ${d.name} sticker`} aria-label={`Add ${d.name} sticker`}
+                          className="flex aspect-square min-h-[72px] items-center justify-center rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-1.5 transition hover:border-[#b91c1c] hover:bg-[#fff7ed] focus:outline-none focus:ring-2 focus:ring-[#b91c1c] active:scale-95"
+                          onClick={() => addSticker(d)}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={d.src} alt="" loading="lazy" className="max-h-full max-w-full object-contain" draggable={false} />
+                        </button>
+                      ))}
+                  </div>
+                )}
+                {stickerLib && stickerCat === 'Recent' && recentStickers.length === 0 && <p className="mt-2 text-xs text-[#647482]">No recent stickers yet — tap any sticker above and it will appear here next time.</p>}
+              </div>
+              <div>
                 <span className={labelCls}>Add your photo (stays on your device)</span>
                 <input type="file" accept="image/*" className={inputCls} aria-label="Upload photo"
                   onChange={e => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.target.value = '' }} />
-              </div>
-              <div>
-                <span className={labelCls}>Stickers</span>
-                <div className="flex flex-wrap gap-1">
-                  {STICKERS.map(s => <button key={s} type="button" className={btnCls} onClick={() => addSticker(s)}>{s[0].toUpperCase() + s.slice(1)}</button>)}
-                </div>
               </div>
               <button type="button" className={btnCls} onClick={addTextLayer}>Add extra text</button>
               {selected && (
@@ -1140,7 +1202,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
                   {selected.kind === 'text' && (
                     <div><label className={labelCls}>Text</label><input className={inputCls} value={selected.text || ''} onChange={e => updateLayer({ text: e.target.value })} /></div>
                   )}
-                  {(selected.kind === 'sticker' || selected.kind === 'text') && (
+                  {selected.kind === 'text' && (
                     <div><label className={labelCls}>Color</label><input type="color" className="h-10 w-full" value={selected.color || '#f59e0b'} onChange={e => updateLayer({ color: e.target.value })} /></div>
                   )}
                   <div><label className={labelCls}>Rotation {selected.rotation}°</label><input type="range" min={-180} max={180} className="w-full" value={selected.rotation} onChange={e => updateLayer({ rotation: Number(e.target.value) })} /></div>
@@ -1224,7 +1286,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
               {[...state.layers].reverse().map(l => (
                 <button key={l.id} type="button" onClick={() => setSelectedId(l.id)}
                   className={`block w-full rounded-lg px-3 py-2 text-left text-sm ${selectedId === l.id ? 'bg-[#fef3c7] font-semibold' : 'bg-[#f8fafc]'}`}>
-                  {l.kind === 'photo' ? 'Photo' : l.kind === 'sticker' ? `Sticker: ${l.shape}` : `Text: ${l.text}`}
+                  {l.kind === 'photo' ? 'Photo' : l.kind === 'sticker' ? `Sticker: ${stickerLib?.find(d => d.id === l.shape)?.name || l.shape}` : `Text: ${l.text}`}
                 </button>
               ))}
               <p className="text-xs text-[#647482]">Top of this list is the front-most layer. Select a layer, then use Bring forward / Send back in Photo &amp; Stickers.</p>
