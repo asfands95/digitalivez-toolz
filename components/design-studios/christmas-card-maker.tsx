@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { encodeGif } from './gif-encoder'
+import { PremiumGreetingStudio } from './premium-greeting-studio'
 
 export type CardFonts = Record<string, string>
 
