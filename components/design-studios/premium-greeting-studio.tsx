@@ -865,6 +865,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const storageKey = 'digitalivez-premium-studio-' + occasion + '-v1'
   const [project, setProject] = useState<Project>(() => createProject(occasion))
   const [tab, setTab] = useState<'design' | 'content' | 'elements' | 'brand' | 'print'>('design')
+  const [activePanel, setActivePanel] = useState<'templates' | 'design' | 'content' | 'elements' | 'brand' | 'print' | null>(null)
   const [preview, setPreview] = useState(false)
   const [fullPreview, setFullPreview] = useState(false)
   const [fullPreviewImage, setFullPreviewImage] = useState('')
@@ -891,6 +892,25 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [fullPreview])
+
+  useEffect(() => {
+    if (!activePanel) return
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest('.greeting-floating-panel, .greeting-tool-launchers')) return
+      setActivePanel(null)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setActivePanel(null)
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [activePanel])
   const design = project.faces[project.activeFace]
   const availableTemplates = TEMPLATE_PRESETS.filter(item => !item.occasions || item.occasions.includes(occasion))
   const currentSize = CARD_SIZES[project.size]
@@ -1370,8 +1390,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }
 
   const tabButton = (id: typeof tab, label: string, Icon: ComponentType<{ size?: number; className?: string }>) => (
-    <button key={id} type="button" onClick={() => setTab(id)} aria-pressed={tab === id}
-      className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (tab === id ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}>
+    <button key={id} type="button" onClick={() => { setTab(id); setActivePanel(current => current === id ? null : id) }} aria-expanded={activePanel === id} aria-pressed={activePanel === id}
+      className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (activePanel === id ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}>
       <Icon size={16} />{label}
     </button>
   )
@@ -1422,7 +1442,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
             <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={exportProject}><FileJson size={15} /> Save project</button>
             <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10"><Upload size={15} /> Load project<input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }} /></label>
-            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#d9bd7b] px-4 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => setTab('print')}><Printer size={15} /> Print studio</button>
+            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#d9bd7b] px-4 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => { setTab('print'); setActivePanel('print') }}><Printer size={15} /> Print studio</button>
           </div>
         </div>
         <div className="relative mt-5 flex flex-wrap items-center gap-2">
@@ -1434,7 +1454,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e5de] bg-[#f7f6f1] px-3 py-3 sm:px-5">
-        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
+        <div className="greeting-tool-launchers flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
+          <button type="button" onClick={() => setActivePanel(current => current === 'templates' ? null : 'templates')} aria-expanded={activePanel === 'templates'} aria-pressed={activePanel === 'templates'} className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (activePanel === 'templates' ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}><LayoutTemplate size={16}/> Templates</button>
           {tabButton('design', 'Design', Palette)}
           {tabButton('content', 'Content', Type)}
           {tabButton('elements', 'Elements', Layers3)}
@@ -1444,8 +1465,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         <span className="hidden shrink-0 text-[10px] font-semibold text-[#8b958d] sm:block">{project.mode === 'trifold' ? 'Six-panel brochure' : 'Two-sided greeting card'} · {faceName(project.activeFace)}</span>
       </div>
 
-      <div className="grid min-h-[760px] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_390px] xl:grid-cols-[240px_minmax(0,1fr)_390px]">
-        <aside className="min-w-0 border-b border-[#e4e3dc] bg-[#f7f6f1] text-[#24342f] lg:col-span-2 xl:col-span-1 xl:border-b-0 xl:border-r" aria-label="Template library">
+      <div className={"greeting-studio-workspace relative grid min-h-[760px] grid-cols-1" + (activePanel ? " has-floating-panel" : "")}>
+        <aside className={"greeting-floating-panel greeting-template-floating-panel " + (activePanel === 'templates' ? "is-open" : "is-closed") + " min-w-0 bg-[#f7f6f1] text-[#24342f]"} aria-label="Template library">
           <div className="flex items-center justify-between gap-3 border-b border-[#e6e5de] p-4">
             <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#9a8456]">START WITH A STYLE</p><p className="mt-1 text-base font-semibold text-[#21352e]">Template library <span className="ml-1 text-[10px] font-medium text-[#909991]">{availableTemplates.length} designs</span></p></div>
             <Sparkles size={18} className="shrink-0 text-[#a58b5a]" />
@@ -1463,7 +1484,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           </div>
           <div className="border-t border-[#e6e5de] px-4 py-3 text-[10px] leading-relaxed text-[#89938b]">Choose a design here, then fine-tune colours, typography, message and elements from the top navigation.</div>
         </aside>
-        <div className="relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-5">
+        <div className={"greeting-preview-column relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-5" + (activePanel && activePanel !== 'templates' ? " has-floating-panel" : "")}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#cbb47c]">{project.mode === 'trifold' ? (sheetInside ? 'INSIDE SPREAD' : 'OUTSIDE SPREAD') : 'LIVE CANVAS'}</p>
@@ -1475,7 +1496,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <button type="button" className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-[11px] font-semibold ' + (animate ? 'border-[#cbb47c] bg-[#cbb47c] text-[#172820]' : 'border-white/10 bg-white/[.05] text-white/75')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
             </div>
           </div>
-          <div className="relative flex min-h-[360px] flex-1 items-start justify-center overflow-hidden rounded-[24px] border px-3 pb-3 pt-3 sm:min-h-[480px] sm:px-5 sm:pb-5 sm:pt-4" style={{ backgroundColor: previewStageColor, borderColor: previewEdgeColor }}>
+          <div className="greeting-canvas-stage relative flex min-h-[360px] flex-1 items-start justify-center overflow-hidden rounded-[24px] border px-3 pb-3 pt-3 sm:min-h-[480px] sm:px-5 sm:pb-5 sm:pt-4" style={{ backgroundColor: previewStageColor, borderColor: previewEdgeColor }}>
             <div className="pointer-events-none absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(225,203,151,.35) .65px,transparent .65px)', backgroundSize: '22px 22px' }} />
             <div className="pointer-events-none absolute left-[12%] top-[15%] h-28 w-28 rounded-full bg-[#d9bd7b]/10 blur-3xl" />
             <div className="pointer-events-none absolute bottom-[9%] right-[14%] h-36 w-36 rounded-full bg-[#8fb6ac]/10 blur-3xl" />
@@ -1529,7 +1550,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           {status && <div role="status" aria-live="polite" className="mt-3 rounded-xl border border-[#d5b870]/20 bg-[#d5b870]/10 px-3.5 py-2.5 text-xs text-[#f3e5c7]">{busy && <LoaderCircle className="mr-2 inline animate-spin" size={13} />}{status}</div>}
         </div>
 
-        <aside className="flex min-w-0 flex-col border-t border-[#e4e3dc] bg-[#f7f6f1] text-[#24342f] lg:border-l lg:border-t-0">
+        <aside className={"greeting-floating-panel greeting-controls-floating-panel " + (activePanel && activePanel !== 'templates' ? "is-open" : "is-closed") + " flex min-w-0 flex-col border-t border-[#e4e3dc] bg-[#f7f6f1] text-[#24342f]"}>
           <div className="border-b border-[#e6e5de] p-4 sm:p-5">
             <div className="mb-3 flex items-center justify-between">
               <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#9a8456]">CREATIVE WORKSPACE</p><p className="mt-1 text-base font-semibold tracking-tight text-[#21352e]">Edit your design</p></div>
