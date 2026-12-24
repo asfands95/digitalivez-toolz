@@ -473,9 +473,9 @@ function drawDesign(
     ctx.fillText(brand.name, w * 0.5, h * 0.94, w * 0.72)
     if (brand.logo) {
       const logo = images.get('__brand-logo')
-      if (logo && logo.complete && logo.naturalWidth) {
-        const lw = unit * 0.11, lh = lw * logo.naturalHeight / logo.naturalWidth
-        ctx.drawImage(logo, w * 0.5 - lw / 2, h * 0.89 - lh / 2, lw, lh)
+      if (logo && logo.complete && logo.naturalWidth && (face === 'back' || face === 'insideRight')) {
+        const lw = unit * 0.1, lh = lw * logo.naturalHeight / logo.naturalWidth
+        ctx.drawImage(logo, w * 0.13 - lw / 2, h * 0.12 - lh / 2, lw, lh)
       }
     }
     if (brand.tagline.trim()) {
@@ -485,14 +485,16 @@ function drawDesign(
     }
     if (face === 'back' || face === 'insideRight') {
       const details = [brand.website, brand.email, brand.phone, brand.address].filter(Boolean)
+      const detailsX = brand.qrEnabled ? w * 0.37 : w * 0.5
+      const detailsWidth = brand.qrEnabled ? w * 0.55 : w * 0.68
       ctx.font = '500 ' + (unit * 0.018) + 'px ' + (fonts.sans || 'Arial')
       ctx.fillStyle = dark ? 'rgba(255,255,255,.76)' : 'rgba(30,50,43,.78)'
       ctx.textAlign = 'center'
-      details.slice(0, 3).forEach((detail, index) => ctx.fillText(detail, w * 0.5, h * (0.72 + index * 0.035), w * 0.68))
+      details.slice(0, 3).forEach((detail, index) => ctx.fillText(detail, detailsX, h * (0.72 + index * 0.035), detailsWidth))
       if (brand.cta.trim()) {
         ctx.font = '700 ' + (unit * 0.021) + 'px ' + (fonts.sans || 'Arial')
         ctx.fillStyle = d.accent
-        ctx.fillText(brand.cta, w * 0.5, h * 0.84, w * 0.68)
+        ctx.fillText(brand.cta, detailsX, h * 0.84, detailsWidth)
       }
     }
     if (brand.qrEnabled && (face === 'back' || face === 'insideRight')) {
@@ -806,6 +808,12 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       ctx.scale(dpr, dpr)
       const designCanvas = makeFaceCanvas(project, project.activeFace, occasion, fonts, imagesRef.current, Math.round(canvasW * scale), Math.round(canvasH * scale))
       ctx.drawImage(designCanvas, 0, 0)
+      const printDim = cardPrintDimensions(project)
+      const safePxX = designCanvas.width * project.print.safeMargin / (printDim.w * 25.4)
+      const safePxY = designCanvas.height * project.print.safeMargin / (printDim.h * 25.4)
+      ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.lineWidth = Math.max(1, designCanvas.width / 1300); ctx.setLineDash([designCanvas.width * 0.004, designCanvas.width * 0.004])
+      ctx.strokeRect(safePxX, safePxY, designCanvas.width - safePxX * 2, designCanvas.height - safePxY * 2)
+      ctx.restore()
     }
   }
   useEffect(() => {
@@ -1331,7 +1339,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <div><label className={labelClass}>Safe area · {project.print.safeMargin} mm</label><input type="range" min="2" max="12" step="1" className="w-full accent-[#315c4d]" value={project.print.safeMargin} onChange={e => patchPrint({ safeMargin: Number(e.target.value) })} /><p className="mt-1 text-[9px] text-[#89938b]">Keep text and logos inside this margin. Guide is shown in the studio; artwork exports clean.</p></div>
               <div className="space-y-2 rounded-xl border border-[#e1e3db] bg-white p-3">
                 <label className="flex min-h-9 items-center gap-2 text-xs text-[#65736a]"><input type="checkbox" className="h-4 w-4 accent-[#315c4d]" checked={project.print.cropMarks} onChange={e => patchPrint({ cropMarks: e.target.checked })} /> Add crop marks to PDF</label>
-                <label className="flex min-h-9 items-center gap-2 text-xs text-[#65736a]"><input type="checkbox" className="h-4 w-4 accent-[#315c4d]" checked={project.print.foldGuides} onChange={e => patchPrint({ foldGuides: e.target.checked })} /> Show fold guides in preview</label>
+                <label className="flex min-h-9 items-center gap-2 text-xs text-[#65736a]"><input type="checkbox" className="h-4 w-4 accent-[#315c4d]" checked={project.print.foldGuides} onChange={e => patchPrint({ foldGuides: e.target.checked })} /> Add fold guides to preview and PDF</label>
                 {project.mode === 'card' && <label className="flex min-h-9 items-center gap-2 text-xs text-[#65736a]"><input type="checkbox" className="h-4 w-4 accent-[#315c4d]" checked={project.print.includeBack} onChange={e => patchPrint({ includeBack: e.target.checked })} /> Include back side in PDF</label>}
                 {project.mode === 'card' && <div><label className={labelClass}>Duplex / flip orientation</label><select className={inputClass} value={project.print.duplex} onChange={e => patchPrint({ duplex: e.target.value as PrintOptions['duplex'] })}><option value="flip-short">Flip on short edge</option><option value="flip-long">Flip on long edge</option></select></div>}
               </div>
