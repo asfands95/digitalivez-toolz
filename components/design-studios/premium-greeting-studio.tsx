@@ -1373,7 +1373,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const greetingsCategoryList = ['All', ...Array.from(new Set(availableGreetings.map(g => g.category)))]
 
   return (
-    <section className="mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]">
+    <section className="premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]">
       <div className="relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_80%_-35%,rgba(211,177,105,.2),transparent_42%),linear-gradient(120deg,#102c27,#071814_62%,#101c2a)] px-4 py-5 text-white sm:px-7 sm:py-6">
         <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full border border-[#e4c77f1c] shadow-[0_0_120px_40px_rgba(212,177,105,.08)]" />
         <div className="relative flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -1401,8 +1401,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         </div>
       </div>
 
-      <div className="grid min-h-[780px] lg:grid-cols-[minmax(0,1fr)_430px]">
-        <div className="relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-6">
+      <div className="grid min-h-[640px] lg:grid-cols-[minmax(0,1fr)_430px]">
+        <div className="relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#cbb47c]">{project.mode === 'trifold' ? (sheetInside ? 'INSIDE SPREAD' : 'OUTSIDE SPREAD') : 'LIVE CANVAS'}</p>
@@ -1413,14 +1413,14 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <button type="button" className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-[11px] font-semibold ' + (animate ? 'border-[#cbb47c] bg-[#cbb47c] text-[#172820]' : 'border-white/10 bg-white/[.05] text-white/75')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
             </div>
           </div>
-          <div className="relative flex min-h-[380px] flex-1 items-center justify-center overflow-hidden rounded-[24px] border border-white/[.07] bg-[radial-gradient(ellipse_at_50%_52%,rgba(255,255,255,.075),transparent_58%),linear-gradient(135deg,rgba(255,255,255,.035),rgba(255,255,255,0))] p-3 sm:min-h-[560px] sm:p-7">
+          <div className="relative flex min-h-[300px] flex-1 items-start justify-center overflow-hidden rounded-[24px] border border-white/[.07] bg-[radial-gradient(ellipse_at_50%_52%,rgba(255,255,255,.075),transparent_58%),linear-gradient(135deg,rgba(255,255,255,.035),rgba(255,255,255,0))] px-3 pb-3 pt-3 sm:min-h-[420px] sm:px-5 sm:pb-5 sm:pt-4">
             <div className="pointer-events-none absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(225,203,151,.35) .65px,transparent .65px)', backgroundSize: '22px 22px' }} />
             <div className="pointer-events-none absolute left-[12%] top-[15%] h-28 w-28 rounded-full bg-[#d9bd7b]/10 blur-3xl" />
             <div className="pointer-events-none absolute bottom-[9%] right-[14%] h-36 w-36 rounded-full bg-[#8fb6ac]/10 blur-3xl" />
             <div className="relative z-10 max-h-full max-w-full rounded-[3px] shadow-[0_35px_70px_-24px_rgba(0,0,0,.88)] ring-1 ring-white/10" style={{ aspectRatio: displayAspect, width: project.mode === 'trifold' ? '100%' : 'auto', height: 'auto' }}>
               <canvas ref={canvasRef} role="img" aria-label={project.mode === 'trifold' ? 'Tri-fold outside or inside panel preview' : theme.name + ' card design preview'}
                 onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
-                className={'block max-h-[64vh] max-w-full touch-none ' + (project.mode === 'trifold' ? 'w-full' : 'h-auto w-auto')}
+                className={'block max-h-[58vh] max-w-full touch-none ' + (project.mode === 'trifold' ? 'w-full' : 'h-auto w-auto')}
                 style={{ aspectRatio: displayAspect, maxWidth: '100%', objectFit: 'contain' }} />
             </div>
             {!preview && project.mode === 'card' && <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/10 bg-black/30 px-3 py-1.5 text-[10px] text-white/55 backdrop-blur">Select a layer on the artwork, drag to reposition · edit exact values in Elements</p>}
