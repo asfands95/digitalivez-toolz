@@ -279,66 +279,278 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.beginPath()
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath()
 }
+function drawEightPointStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number) {
+  const inner = radius * 0.43
+  ctx.beginPath()
+  for (let i = 0; i < 16; i++) {
+    const angle = -Math.PI / 2 + i * Math.PI / 8
+    const r = i % 2 === 0 ? radius : inner
+    const x = cx + Math.cos(angle) * r
+    const y = cy + Math.sin(angle) * r
+    if (i === 0) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+  }
+  ctx.closePath()
+}
+function drawLeaf(ctx: CanvasRenderingContext2D, x: number, y: number, length: number, angle: number, color: string) {
+  ctx.save()
+  ctx.translate(x, y); ctx.rotate(angle)
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.quadraticCurveTo(length * 0.68, -length * 0.5, length, 0)
+  ctx.quadraticCurveTo(length * 0.62, length * 0.52, 0, 0)
+  ctx.fillStyle = color; ctx.fill()
+  ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = Math.max(1, length * 0.035)
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(length * 0.5, 0, length, 0); ctx.stroke()
+  ctx.restore()
+}
+function drawFlower(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, color: string, centre: string) {
+  ctx.save()
+  for (let i = 0; i < 8; i++) {
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(i * Math.PI / 4)
+    ctx.beginPath()
+    ctx.ellipse(0, -radius * 0.57, radius * 0.28, radius * 0.58, 0, 0, Math.PI * 2)
+    ctx.fillStyle = color; ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,.32)'; ctx.lineWidth = Math.max(1, radius * 0.025); ctx.stroke()
+    ctx.restore()
+  }
+  ctx.beginPath(); ctx.arc(cx, cy, radius * 0.2, 0, Math.PI * 2)
+  ctx.fillStyle = centre; ctx.fill()
+  ctx.restore()
+}
+function drawPointedArch(ctx: CanvasRenderingContext2D, cx: number, base: number, width: number, height: number) {
+  const left = cx - width / 2, right = cx + width / 2, shoulder = base - height * 0.66, tip = base - height
+  ctx.beginPath()
+  ctx.moveTo(left, base)
+  ctx.lineTo(left, shoulder)
+  ctx.quadraticCurveTo(left, tip + height * 0.12, cx, tip)
+  ctx.quadraticCurveTo(right, tip + height * 0.12, right, shoulder)
+  ctx.lineTo(right, base)
+}
+function drawLantern(ctx: CanvasRenderingContext2D, cx: number, top: number, size: number, accent: string) {
+  const bodyTop = top + size * 0.22, bodyBottom = top + size * 0.84
+  const glow = ctx.createRadialGradient(cx, top + size * 0.54, size * 0.06, cx, top + size * 0.54, size * 0.78)
+  glow.addColorStop(0, 'rgba(255,205,117,.26)'); glow.addColorStop(1, 'rgba(255,205,117,0)')
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, top + size * 0.54, size * 0.78, 0, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = accent; ctx.lineWidth = Math.max(1, size * 0.035)
+  ctx.beginPath(); ctx.moveTo(cx, top - size * 0.15); ctx.lineTo(cx, bodyTop); ctx.stroke()
+  ctx.beginPath(); ctx.moveTo(cx - size * 0.16, bodyTop); ctx.lineTo(cx + size * 0.16, bodyTop)
+  ctx.moveTo(cx - size * 0.12, bodyBottom); ctx.lineTo(cx + size * 0.12, bodyBottom); ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(cx - size * 0.13, bodyTop)
+  ctx.quadraticCurveTo(cx - size * 0.28, top + size * 0.47, cx - size * 0.12, bodyBottom)
+  ctx.lineTo(cx + size * 0.12, bodyBottom)
+  ctx.quadraticCurveTo(cx + size * 0.28, top + size * 0.47, cx + size * 0.13, bodyTop)
+  ctx.closePath()
+  ctx.fillStyle = 'rgba(244,190,98,.12)'; ctx.fill(); ctx.stroke()
+  ctx.strokeStyle = accent; ctx.lineWidth = Math.max(1, size * 0.022)
+  for (let i = 1; i <= 3; i++) {
+    const y = bodyTop + (bodyBottom - bodyTop) * i / 4
+    ctx.beginPath(); ctx.moveTo(cx - size * 0.15, y); ctx.lineTo(cx + size * 0.15, y); ctx.stroke()
+  }
+  ctx.beginPath(); ctx.moveTo(cx, bodyBottom); ctx.lineTo(cx, top + size * 1.03); ctx.stroke()
+  ctx.beginPath(); ctx.arc(cx, top + size * 1.05, size * 0.035, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill()
+}
+function drawPineBranch(ctx: CanvasRenderingContext2D, x: number, y: number, length: number, angle: number, color: string, accent: string) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle)
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, length * 0.025)
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(length * 0.48, length * 0.08, length, 0); ctx.stroke()
+  for (let i = 0; i < 8; i++) {
+    const px = length * (0.1 + i * 0.105)
+    const spread = length * (0.15 + (i % 3) * 0.018)
+    ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, length * 0.016)
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px - spread * 0.18, -spread); ctx.moveTo(px, 0); ctx.lineTo(px - spread * 0.18, spread); ctx.stroke()
+  }
+  for (let i = 0; i < 5; i++) {
+    const px = length * (0.25 + i * 0.14)
+    ctx.beginPath(); ctx.arc(px, (i % 2 ? 1 : -1) * length * 0.07, length * 0.025, 0, Math.PI * 2)
+    ctx.fillStyle = accent; ctx.fill()
+  }
+  ctx.restore()
+}
+function drawHollyCluster(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, green: string, berry: string) {
+  drawLeaf(ctx, x, y, size, -0.55, green)
+  drawLeaf(ctx, x, y, size * 0.9, 0.5, green)
+  drawLeaf(ctx, x, y, size * 0.86, 2.7, green)
+  ctx.fillStyle = berry
+  for (const [dx, dy] of [[0.08, -0.06], [0.18, 0.02], [0.1, 0.12]] as [number, number][]) {
+    ctx.beginPath(); ctx.arc(x + size * dx, y + size * dy, size * 0.075, 0, Math.PI * 2); ctx.fill()
+  }
+}
+function drawCrescent(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, accent: string) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(cx, cy, radius, -Math.PI * 0.72, Math.PI * 0.72)
+  ctx.quadraticCurveTo(cx + radius * 0.42, cy - radius * 0.72, cx + radius * 0.22, cy - radius * 0.93)
+  ctx.arc(cx, cy, radius * 0.78, Math.PI * 0.67, -Math.PI * 0.67, true)
+  ctx.closePath()
+  ctx.fillStyle = accent; ctx.fill()
+  ctx.restore()
+}
 function drawThemeDecor(ctx: CanvasRenderingContext2D, w: number, h: number, occasion: Occasion, accent: string, template: string, time: number) {
   const unit = Math.min(w, h)
+  const preset = TEMPLATE_PRESETS.find(item => item.id === template)
+  const pattern = preset?.pattern || template
   const glow = ctx.createRadialGradient(w * 0.52, h * 0.35, unit * 0.02, w * 0.52, h * 0.35, unit * 0.78)
   glow.addColorStop(0, 'rgba(255,255,255,.13)'); glow.addColorStop(0.5, 'rgba(255,255,255,.035)'); glow.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h)
   ctx.save()
-  if (template === 'pearl' || template === 'minimal' || template === 'botanical') ctx.globalAlpha = 0.27
-  const line = occasion === 'christmas' ? 'rgba(255,255,255,.22)' : 'rgba(228,202,143,.22)'
-  ctx.strokeStyle = line; ctx.lineWidth = Math.max(1, unit * 0.0013)
-  const inset = unit * 0.035
-  if (template === 'ornate' || template === 'heritage' || template === 'royal') {
+  const lightArtwork = ['pearl', 'minimal', 'botanical', 'winter-holly', 'mughal-arch'].includes(template)
+  ctx.globalAlpha = lightArtwork ? 0.54 : 0.72
+  ctx.strokeStyle = accent
+  ctx.fillStyle = accent
+  ctx.lineWidth = Math.max(1, unit * 0.0018)
+  const inset = unit * 0.038
+  const border = pattern === 'minimal' ? 0 : pattern === 'arch' || pattern === 'arabesque' || pattern === 'victorian' || pattern === 'geometry' ? 3 : 1
+  for (let i = 0; i < border; i++) {
+    const gap = inset + i * unit * 0.012
+    ctx.strokeRect(gap, gap, w - gap * 2, h - gap * 2)
+  }
+
+  if (pattern === 'arch') {
+    ctx.globalAlpha = 0.42
     for (let i = 0; i < 4; i++) {
-      const gap = inset + i * unit * 0.012
-      ctx.strokeRect(gap, gap, w - gap * 2, h - gap * 2)
+      ctx.lineWidth = unit * (0.004 - i * 0.00055)
+      drawPointedArch(ctx, w * 0.5, h * 0.97 - i * unit * 0.008, w * (0.88 - i * 0.035), h * (0.94 - i * 0.045))
+      ctx.stroke()
     }
-    for (const x of [inset * 1.5, w - inset * 1.5]) for (const y of [inset * 1.5, h - inset * 1.5]) {
-      ctx.beginPath(); ctx.arc(x, y, unit * 0.07, 0, Math.PI * 2); ctx.stroke()
-      ctx.beginPath(); ctx.arc(x, y, unit * 0.048, 0, Math.PI * 2); ctx.stroke()
+    ctx.globalAlpha = 0.7
+    drawFlower(ctx, w * 0.13, h * 0.14, unit * 0.052, accent, '#f2d8a0')
+    drawFlower(ctx, w * 0.87, h * 0.14, unit * 0.052, accent, '#f2d8a0')
+    drawEightPointStar(ctx, w * 0.5, h * 0.13, unit * 0.035); ctx.fill()
+    for (const x of [w * 0.09, w * 0.91]) {
+      ctx.beginPath(); ctx.arc(x, h * 0.52, unit * 0.022, 0, Math.PI * 2); ctx.stroke()
+      ctx.beginPath(); ctx.arc(x, h * 0.52, unit * 0.009, 0, Math.PI * 2); ctx.fill()
     }
-  } else if (template !== 'minimal') {
-    ctx.strokeRect(inset, inset, w - inset * 2, h - inset * 2)
+  } else if (pattern === 'arabesque' || pattern === 'victorian') {
+    ctx.globalAlpha = 0.58
+    for (const side of [0, 1]) {
+      const x = side === 0 ? inset * 1.8 : w - inset * 1.8
+      ctx.save(); ctx.translate(x, h * 0.05); if (side) ctx.scale(-1, 1)
+      ctx.strokeStyle = accent; ctx.lineWidth = unit * 0.003
+      ctx.beginPath()
+      ctx.moveTo(0, 0); ctx.bezierCurveTo(unit * 0.18, unit * 0.12, -unit * 0.04, unit * 0.2, unit * 0.1, unit * 0.32)
+      ctx.bezierCurveTo(unit * 0.2, unit * 0.42, unit * 0.03, unit * 0.48, 0, unit * 0.58); ctx.stroke()
+      for (let i = 0; i < 6; i++) {
+        const py = unit * (0.08 + i * 0.08)
+        drawLeaf(ctx, unit * (i % 2 ? 0.06 : 0.1), py, unit * 0.075, i % 2 ? -0.65 : 0.7, accent)
+      }
+      ctx.restore()
+    }
+    drawFlower(ctx, inset * 2.2, inset * 2.2, unit * 0.035, accent, '#f4d995')
+    drawFlower(ctx, w - inset * 2.2, h - inset * 2.2, unit * 0.035, accent, '#f4d995')
+    if (pattern === 'victorian') {
+      ctx.globalAlpha = 0.32
+      for (let i = 0; i < 5; i++) {
+        const r = unit * (0.018 + i * 0.008)
+        for (const [x, y] of [[inset * 2, inset * 2], [w - inset * 2, inset * 2], [inset * 2, h - inset * 2], [w - inset * 2, h - inset * 2]]) {
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke()
+        }
+      }
+    }
+  } else if (pattern === 'geometry' || pattern === 'mosaic' || pattern === 'crescent') {
+    ctx.globalAlpha = 0.4
+    const rows = [0.11, 0.88]
+    const cols = [0.12, 0.34, 0.66, 0.88]
+    for (const y of rows) for (const x of cols) {
+      drawEightPointStar(ctx, w * x, h * y, unit * 0.045); ctx.stroke()
+      ctx.beginPath(); ctx.arc(w * x, h * y, unit * 0.055, 0, Math.PI * 2); ctx.stroke()
+    }
+    ctx.globalAlpha = 0.58
+    if (pattern === 'crescent') {
+      drawCrescent(ctx, w * 0.5, h * 0.17, unit * 0.09, accent)
+      for (let i = 0; i < 7; i++) {
+        const x = w * (0.18 + i * 0.105), y = h * (0.11 + (i % 2) * 0.055)
+        drawEightPointStar(ctx, x, y, unit * 0.012); ctx.fill()
+      }
+    }
+  } else if (pattern === 'lanterns') {
+    ctx.globalAlpha = 0.64
+    const lanterns = [{ x: 0.16, y: 0.12, s: 0.14 }, { x: 0.5, y: 0.085, s: 0.18 }, { x: 0.84, y: 0.12, s: 0.14 }]
+    lanterns.forEach(item => drawLantern(ctx, w * item.x, h * item.y, unit * item.s, accent))
+    ctx.globalAlpha = 0.3
+    for (let i = 0; i < 13; i++) {
+      const x = w * (0.08 + i * 0.07)
+      ctx.beginPath(); ctx.arc(x, h * (0.31 + (i % 2) * 0.035), unit * 0.0035, 0, Math.PI * 2); ctx.fill()
+    }
+  } else if (pattern === 'moon-garden') {
+    ctx.globalAlpha = 0.65
+    drawCrescent(ctx, w * 0.5, h * 0.17, unit * 0.085, accent)
+    drawFlower(ctx, w * 0.12, h * 0.16, unit * 0.045, accent, '#f7dfab')
+    drawFlower(ctx, w * 0.88, h * 0.16, unit * 0.045, accent, '#f7dfab')
+    for (let i = 0; i < 6; i++) {
+      const x = w * (0.19 + i * 0.125)
+      drawEightPointStar(ctx, x, h * (0.12 + (i % 2) * 0.025), unit * 0.014); ctx.fill()
+    }
+  } else if (pattern === 'wreath' || pattern === 'holly') {
+    ctx.globalAlpha = 0.76
+    drawPineBranch(ctx, w * 0.04, h * 0.08, unit * 0.4, 0.42, '#527c63', accent)
+    drawPineBranch(ctx, w * 0.96, h * 0.08, unit * 0.4, Math.PI - 0.42, '#527c63', accent)
+    drawPineBranch(ctx, w * 0.04, h * 0.92, unit * 0.4, -0.42, '#527c63', accent)
+    drawPineBranch(ctx, w * 0.96, h * 0.92, unit * 0.4, Math.PI + 0.42, '#527c63', accent)
+    if (pattern === 'holly') {
+      drawHollyCluster(ctx, w * 0.09, h * 0.12, unit * 0.12, '#315f47', '#aa3540')
+      drawHollyCluster(ctx, w * 0.91, h * 0.12, unit * 0.12, '#315f47', '#aa3540')
+      drawHollyCluster(ctx, w * 0.09, h * 0.88, unit * 0.12, '#315f47', '#aa3540')
+      drawHollyCluster(ctx, w * 0.91, h * 0.88, unit * 0.12, '#315f47', '#aa3540')
+    }
+  } else if (pattern === 'poinsettia' || pattern === 'bloom') {
+    ctx.globalAlpha = 0.62
+    drawFlower(ctx, w * 0.12, h * 0.13, unit * 0.072, '#c94f55', '#e6c36f')
+    drawFlower(ctx, w * 0.88, h * 0.86, unit * 0.064, '#c94f55', '#e6c36f')
+    drawLeaf(ctx, w * 0.17, h * 0.16, unit * 0.11, 0.7, '#557b59')
+    drawLeaf(ctx, w * 0.84, h * 0.82, unit * 0.11, -2.4, '#557b59')
+  } else if (pattern === 'ornaments') {
+    ctx.globalAlpha = 0.66
+    for (const item of [{ x: 0.15, y: 0.2, r: 0.065 }, { x: 0.5, y: 0.12, r: 0.09 }, { x: 0.85, y: 0.2, r: 0.065 }]) {
+      ctx.strokeStyle = accent; ctx.lineWidth = unit * 0.0025
+      ctx.beginPath(); ctx.moveTo(w * item.x, 0); ctx.lineTo(w * item.x, h * item.y - unit * item.r); ctx.stroke()
+      ctx.beginPath(); ctx.arc(w * item.x, h * item.y, unit * item.r, 0, Math.PI * 2)
+      ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill(); ctx.stroke()
+      ctx.beginPath(); ctx.arc(w * item.x, h * item.y, unit * item.r * 0.72, 0, Math.PI * 2); ctx.stroke()
+      ctx.fillStyle = accent; ctx.fillRect(w * item.x - unit * item.r * 0.18, h * item.y - unit * item.r * 1.08, unit * item.r * 0.36, unit * item.r * 0.16)
+    }
+  } else if (pattern === 'botanical') {
+    ctx.globalAlpha = 0.48
+    for (let i = 0; i < 5; i++) {
+      const x = w * (0.06 + i * 0.22)
+      drawLeaf(ctx, x, h * 0.12, unit * 0.12, 0.5, '#527761')
+      drawLeaf(ctx, x + unit * 0.02, h * 0.12, unit * 0.12, -0.75, '#6b876e')
+    }
+  } else if (pattern === 'ornate') {
+    ctx.globalAlpha = 0.5
+    for (const [x, y] of [[inset * 1.5, inset * 1.5], [w - inset * 1.5, inset * 1.5], [inset * 1.5, h - inset * 1.5], [w - inset * 1.5, h - inset * 1.5]]) {
+      for (let r = 0; r < 3; r++) {
+        ctx.beginPath(); ctx.arc(x, y, unit * (0.025 + r * 0.014), 0, Math.PI * 2); ctx.stroke()
+      }
+      drawEightPointStar(ctx, x, y, unit * 0.025); ctx.fill()
+    }
+  } else if (pattern === 'stars' || pattern === 'confetti' || pattern === 'glow') {
+    ctx.globalAlpha = pattern === 'stars' ? 0.52 : 0.3
+    for (let i = 0; i < 16; i++) {
+      const x = w * (0.08 + ((i * 0.137) % 0.84)), y = h * (0.12 + ((i * 0.177) % 0.76))
+      if (pattern === 'stars') { drawEightPointStar(ctx, x, y, unit * (0.009 + (i % 3) * 0.004)); ctx.fill() }
+      else { ctx.beginPath(); ctx.arc(x, y, unit * (0.004 + (i % 3) * 0.002), 0, Math.PI * 2); ctx.fill() }
+    }
   }
-  if (occasion === 'ramzan' || occasion === 'eid') {
+
+  if (occasion === 'christmas' && ['wreath', 'holly', 'poinsettia', 'victorian', 'ornaments'].includes(pattern)) {
+    ctx.globalAlpha = 0.32
     for (let i = 0; i < 8; i++) {
-      const x = (i + 0.5) * w / 8
-      const y = h * 0.11 + Math.sin(i * 1.5) * unit * 0.025
-      ctx.globalAlpha = 0.2
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, y); ctx.stroke()
-      ctx.beginPath(); ctx.arc(x, y + unit * 0.045, unit * 0.027, 0, Math.PI * 2); ctx.stroke()
-      ctx.beginPath(); ctx.arc(x, y + unit * 0.045, unit * 0.012, 0, Math.PI * 2); ctx.stroke()
+      const x = w * (0.12 + i * 0.11), y = h * (0.33 + (i % 2) * 0.018)
+      drawEightPointStar(ctx, x, y, unit * 0.008); ctx.fill()
     }
-    ctx.globalAlpha = 0.38
-    const cx = w * 0.5, cy = h * 0.19, r = unit * 0.1
-    ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill()
-    ctx.fillStyle = 'rgba(0,0,0,.42)'; ctx.beginPath(); ctx.arc(cx + r * 0.36, cy - r * 0.25, r * 0.92, 0, Math.PI * 2); ctx.fill()
-    for (let i = 0; i < 7; i++) {
-      const x = w * (0.13 + i * 0.125), y = h * (0.13 + (i % 2) * 0.035)
-      ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(x, y, unit * 0.004, 0, Math.PI * 2); ctx.fill()
-    }
-  } else {
-    ctx.globalAlpha = 0.25
-    for (let i = 0; i < 7; i++) {
-      const x = w * (0.12 + (i * 0.137) % 0.77), y = h * (0.14 + (i % 3) * 0.08), r = unit * (0.025 + (i % 2) * 0.01)
-      ctx.strokeStyle = accent; ctx.lineWidth = unit * 0.002
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke()
-      ctx.beginPath(); ctx.moveTo(x - r * 1.6, y); ctx.lineTo(x + r * 1.6, y); ctx.moveTo(x, y - r * 1.6); ctx.lineTo(x, y + r * 1.6); ctx.stroke()
-    }
-  }
-  if (occasion === 'christmas') {
-    ctx.globalAlpha = 0.35
+  } else if ((occasion === 'ramzan' || occasion === 'eid') && ['arch', 'arabesque', 'lanterns', 'crescent', 'moon-garden'].includes(pattern)) {
+    ctx.globalAlpha = 0.24
     for (let i = 0; i < 9; i++) {
-      const x = w * (0.08 + ((i * 0.113) % 0.84)), y = h * (0.12 + ((i * 0.177) % 0.74))
-      ctx.strokeStyle = i % 2 ? accent : '#fff'
-      ctx.lineWidth = unit * 0.003
-      ctx.beginPath(); ctx.moveTo(x, y - unit * 0.018); ctx.lineTo(x, y + unit * 0.018); ctx.moveTo(x - unit * 0.018, y); ctx.lineTo(x + unit * 0.018, y); ctx.stroke()
+      const x = w * (0.08 + i * 0.105)
+      ctx.beginPath(); ctx.arc(x, h * 0.94, unit * 0.018, Math.PI, Math.PI * 2); ctx.stroke()
     }
   }
+
   if (time > 0) {
-    ctx.globalAlpha = 0.68
-    for (let i = 0; i < 36; i++) {
+    ctx.globalAlpha = 0.55
+    for (let i = 0; i < 24; i++) {
       const x = ((i * 173.3 + time * (5 + i % 3) * 7) % w)
       const y = ((i * 97.7 + time * (2 + i % 4) * 5) % h)
       const r = unit * (0.0018 + (i % 4) * 0.0008)
@@ -348,6 +560,7 @@ function drawThemeDecor(ctx: CanvasRenderingContext2D, w: number, h: number, occ
   }
   ctx.restore()
 }
+
 type ScriptLine = { text: string; direction: 'ltr' | 'rtl' }
 function wrapMixedLines(
   ctx: CanvasRenderingContext2D, text: string, maxWidth: number,
