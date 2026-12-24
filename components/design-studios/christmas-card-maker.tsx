@@ -543,7 +543,7 @@ function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, s: CardSt
   const family = fonts[s.fontId] || 'Georgia, serif'
   const bodyFamily = fonts.body || 'Georgia, serif'
   const arabicFamily = ARABIC_FONT_IDS.includes(s.fontId) ? family : (fonts.nastaliq || bodyFamily)
-  const familyForText = (text: string) => isArabic(text) ? arabicFamily : family
+  const familyForText = (text: string) => isArabic(text) ? arabicFamily : (ARABIC_FONT_IDS.includes(s.fontId) ? bodyFamily : family)
   const alignX = s.align === 'left' ? W * 0.1 : s.align === 'right' ? W * 0.9 : W * 0.5
   ctx.textAlign = s.align; ctx.textBaseline = 'middle'
   if (s.shadow) { ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = u * 0.012; ctx.shadowOffsetY = u * 0.004 }
