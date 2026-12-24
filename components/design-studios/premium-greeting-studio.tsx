@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ComponentType, PointerEvent } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import JSZip from 'jszip'
 import {
@@ -470,11 +471,30 @@ function drawDesign(
         ctx.drawImage(logo, w * 0.5 - lw / 2, h * 0.89 - lh / 2, lw, lh)
       }
     }
+    if (brand.tagline.trim()) {
+      ctx.font = 'italic ' + (unit * 0.018) + 'px ' + (fonts.body || 'Georgia, serif')
+      ctx.fillStyle = dark ? 'rgba(255,255,255,.62)' : 'rgba(30,50,43,.62)'
+      ctx.fillText(brand.tagline, w * 0.5, h * 0.965, w * 0.7)
+    }
+    if (face === 'back' || face === 'insideRight') {
+      const details = [brand.website, brand.email, brand.phone, brand.address].filter(Boolean)
+      ctx.font = '500 ' + (unit * 0.018) + 'px ' + (fonts.sans || 'Arial')
+      ctx.fillStyle = dark ? 'rgba(255,255,255,.76)' : 'rgba(30,50,43,.78)'
+      ctx.textAlign = 'center'
+      details.slice(0, 3).forEach((detail, index) => ctx.fillText(detail, w * 0.5, h * (0.72 + index * 0.035), w * 0.68))
+      if (brand.cta.trim()) {
+        ctx.font = '700 ' + (unit * 0.021) + 'px ' + (fonts.sans || 'Arial')
+        ctx.fillStyle = d.accent
+        ctx.fillText(brand.cta, w * 0.5, h * 0.84, w * 0.68)
+      }
+    }
     if (brand.qrEnabled && (face === 'back' || face === 'insideRight')) {
       const qr = images.get('__brand-qr')
       if (qr && qr.complete && qr.naturalWidth) {
-        const q = unit * 0.12
-        ctx.drawImage(qr, w * 0.78 - q / 2, h * 0.78 - q / 2, q, q)
+        const q = unit * 0.105
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(w * 0.79 - q * 0.58, h * 0.73 - q * 0.58, q * 1.16, q * 1.16)
+        ctx.drawImage(qr, w * 0.79 - q / 2, h * 0.73 - q / 2, q, q)
       }
     }
   }
@@ -550,6 +570,9 @@ function drawTriSheet(
     ctx.setLineDash([])
     ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, w / 1200)
     ctx.strokeRect(bleedPx, bleedPx, w - bleedPx * 2, h - bleedPx * 2)
+    const safe = Math.max(bleedPx + 4, Math.round(w * (project.print.safeMargin / 25.4) / PRINT_SIZES[project.print.paper].w))
+    ctx.strokeStyle = 'rgba(255,255,255,.52)'; ctx.lineWidth = Math.max(1, w / 2500); ctx.setLineDash([w * 0.003, w * 0.004])
+    for (let i = 0; i < 3; i++) ctx.strokeRect(bleedPx + panelW * i + safe, bleedPx + safe, panelW - safe * 2, h - bleedPx * 2 - safe * 2)
     ctx.restore()
   }
   return c
@@ -577,8 +600,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const dragRef = useRef<{ face: FaceKey; id: string; x: number; y: number; startX: number; startY: number; project: Project } | null>(null)
   const design = project.faces[project.activeFace]
   const currentSize = CARD_SIZES[project.size]
-  const activeIsInside = TRI_INSIDE.includes(project.activeFace)
-  const sheetInside = project.activeFace === 'insideLeft' || project.activeFace === 'insideCenter' || project.activeFace === 'insideRight'
+    const sheetInside = project.activeFace === 'insideLeft' || project.activeFace === 'insideCenter' || project.activeFace === 'insideRight'
   const currentSheet = sheetInside ? TRI_INSIDE : TRI_OUTSIDE
   const availableGreetings = useMemo(() => {
     const all = GREETINGS[occasion]
@@ -753,7 +775,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       const ctx = canvas.getContext('2d')
       if (!ctx) return
       ctx.scale(dpr, dpr)
-      const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, rectW, rectH, true)
+      const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, rectW, rectH, project.print.foldGuides)
       ctx.drawImage(sheet, 0, 0, rectW, rectH)
       ctx.save()
       const cellW = rectW / 3, activeIndex = currentSheet.indexOf(project.activeFace)
@@ -779,7 +801,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       if (!canvas) return
       const elapsed = (now - start) / 1000
       if (project.mode === 'trifold') {
-        const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, 1440, 950, true)
+        const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, 1440, 950, project.print.foldGuides)
         canvas.width = sheet.width; canvas.height = sheet.height
         const ctx = canvas.getContext('2d'); if (ctx) { ctx.drawImage(sheet, 0, 0); drawThemeDecor(ctx, canvas.width, canvas.height, occasion, theme.accent, 'stars', elapsed) }
       } else {
@@ -804,7 +826,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }, [project])
   useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate])
 
-  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     if (preview || project.mode === 'trifold') return
     const canvas = canvasRef.current
     if (!canvas) return
@@ -839,26 +861,26 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const sh = Math.round((landscape ? paper.h : paper.w) * quality)
     return drawTriSheet(project, face === 'insideLeft' || TRI_INSIDE.includes(face), occasion, fonts, imagesRef.current, sw, sh)
   }
-  const pngForFace = async (face: FaceKey) => {
+  const pngForFace = async (face: FaceKey, type: 'image/png' | 'image/jpeg' = 'image/png') => {
     const dpi = Number(project.print.quality)
+    const bleed = project.print.bleed / 25.4
     if (project.mode === 'trifold') {
       const p = PRINT_SIZES[project.print.paper]
-      const wIn = project.print.paper === 'a4' ? p.w : project.print.paper === 'letter' ? p.w : p.w
-      const hIn = project.print.paper === 'a4' ? p.h : project.print.paper === 'letter' ? p.h : p.h
-      const canvas = drawTriSheet(project, TRI_INSIDE.includes(face), occasion, fonts, imagesRef.current, Math.round(wIn * dpi), Math.round(hIn * dpi))
-      return canvasBlob(canvas)
+      const wIn = isLandscapePaper(project.print.paper) ? p.w : p.h
+      const hIn = isLandscapePaper(project.print.paper) ? p.h : p.w
+      const canvas = drawTriSheet(project, TRI_INSIDE.includes(face), occasion, fonts, imagesRef.current, Math.round((wIn + bleed * 2) * dpi), Math.round((hIn + bleed * 2) * dpi))
+      return canvasBlob(canvas, type)
     }
-    const s = CARD_SIZES[project.size]
-    const print = PRINT_SIZES[project.print.paper]
-    const w = Math.round(print.w * dpi), h = Math.round(print.h * dpi)
+    const print = cardPrintDimensions(project)
+    const w = Math.round((print.w + bleed * 2) * dpi), h = Math.round((print.h + bleed * 2) * dpi)
     const canvas = makeFaceCanvas(project, face, occasion, fonts, imagesRef.current, w, h)
-    return canvasBlob(canvas)
+    return canvasBlob(canvas, type)
   }
   const exportImage = async (type: 'image/png' | 'image/jpeg' = 'image/png') => {
     setBusy(true); setStatus('Preparing your high-resolution artwork…')
     try {
       const face = project.activeFace
-      const blob = await pngForFace(face)
+      const blob = await pngForFace(face, type)
       const extension = type === 'image/jpeg' ? 'jpg' : 'png'
       downloadBlob(blob, 'digitalivez-' + occasion + '-' + face + '.' + extension)
       setStatus(faceName(face) + ' exported at ' + project.print.quality + ' DPI.')
@@ -897,7 +919,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         page.drawImage(image, { x: 0, y: 0, width: pageW, height: pageH })
         if (crop && project.print.cropMarks) {
           const inset = bleedIn * 72, len = 7
-          const draw = (x1: number, y1: number, x2: number, y2: number) => page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.45, color: { r: 0.1, g: 0.1, b: 0.1 } })
+          const draw = (x1: number, y1: number, x2: number, y2: number) => page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.45 })
           for (const x of [inset, pageW - inset]) for (const y of [inset, pageH - inset]) {
             draw(x - len, y, x + len, y); draw(x, y - len, x, y + len)
           }
@@ -905,23 +927,23 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       }
       if (project.mode === 'trifold') {
         const paper = PRINT_SIZES[project.print.paper]
-        const wIn = thisLandscape(project.print.paper) ? paper.w : paper.h
-        const hIn = thisLandscape(project.print.paper) ? paper.h : paper.w
+        const wIn = isLandscapePaper(project.print.paper) ? paper.w : paper.h
+        const hIn = isLandscapePaper(project.print.paper) ? paper.h : paper.w
         for (const inside of [false, true]) {
-          const canvas = drawTriSheet(project, inside, occasion, fonts, imagesRef.current, Math.round(wIn * dpi), Math.round(hIn * dpi), false)
+          const canvas = drawTriSheet(project, inside, occasion, fonts, imagesRef.current, Math.round((wIn + bleedIn * 2) * dpi), Math.round((hIn + bleedIn * 2) * dpi), project.print.foldGuides)
           await addCanvasPage(canvas, wIn, hIn, true)
         }
       } else {
-        const p = PRINT_SIZES[project.print.paper]
+        const p = cardPrintDimensions(project)
         const wIn = p.w, hIn = p.h
         const faces: FaceKey[] = project.print.includeBack ? ['front', 'back'] : [project.activeFace]
         for (const face of faces) {
-          const canvas = makeFaceCanvas(project, face, occasion, fonts, imagesRef.current, Math.round(wIn * dpi), Math.round(hIn * dpi))
+          const canvas = makeFaceCanvas(project, face, occasion, fonts, imagesRef.current, Math.round((wIn + bleedIn * 2) * dpi), Math.round((hIn + bleedIn * 2) * dpi))
           await addCanvasPage(canvas, wIn, hIn, true)
         }
       }
       const bytes = await pdf.save()
-      downloadBlob(new Blob([bytes], { type: 'application/pdf' }), 'digitalivez-' + occasion + (project.mode === 'trifold' ? '-tri-fold-print' : '-two-sided-card') + '.pdf')
+      downloadBlob(new Blob([new Uint8Array(bytes).buffer], { type: 'application/pdf' }), 'digitalivez-' + occasion + (project.mode === 'trifold' ? '-tri-fold-print' : '-two-sided-card') + '.pdf')
       setStatus(project.mode === 'trifold' ? 'Two-page tri-fold PDF ready: outside first, inside second.' : project.print.includeBack ? 'Two-sided PDF ready: front page first, reverse side second.' : 'Print PDF ready.')
     } catch (err) { setStatus(err instanceof Error ? err.message : 'PDF export failed.') }
     finally { setBusy(false) }
@@ -1024,7 +1046,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     setStatus(mode === 'trifold' ? 'Tri-fold studio opened. Select any of the six panels to edit it independently.' : 'Two-sided card studio opened.')
   }
 
-  const tabButton = (id: typeof tab, label: string, Icon: React.ComponentType<{ size?: number; className?: string }>) => (
+  const tabButton = (id: typeof tab, label: string, Icon: ComponentType<{ size?: number; className?: string }>) => (
     <button key={id} type="button" onClick={() => setTab(id)} aria-pressed={tab === id}
       className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (tab === id ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}>
       <Icon size={16} />{label}
@@ -1300,4 +1322,13 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     </section>
   )
 }
-function thisLandscape(paper: PrintOptions['paper']) { return paper === 'a4' || paper === 'letter' || paper === '5x7' || paper === 'a5' || paper === 'a6' }
+function isLandscapePaper(paper: PrintOptions['paper']) { return paper === 'a4' || paper === 'letter' }
+function cardPrintDimensions(project: Project) {
+  const p = PRINT_SIZES[project.print.paper]
+  let w = p.w, h = p.h
+  if (project.size === 'square') return { w: Math.min(w, h), h: Math.min(w, h) }
+  const landscape = project.size === 'landscape'
+  if (landscape && w < h) [w, h] = [h, w]
+  if (!landscape && w > h) [w, h] = [h, w]
+  return { w, h }
+}
