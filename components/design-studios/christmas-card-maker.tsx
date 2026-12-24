@@ -108,7 +108,7 @@ const DEFAULT_STATE: CardState = {
 // Deterministic pseudo-random for stable snow/decor
 function seeded(seed: number) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646 } }
 
-// Premium cute (kawaii) sticker artwork — original vector canvas drawing, gradients/shading/highlights
+// Premium sticker artwork v3 — simple, elegant objects (no faces); cute faces only on reindeer/snowman characters
 function lg(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]) {
   const g = ctx.createLinearGradient(x0, y0, x1, y1); for (const [o, c] of stops) g.addColorStop(o, c); return g
 }
@@ -128,7 +128,6 @@ function sparkle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
 function cuteEye(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
   ell(ctx, x, y, r * 0.82, r, '#2b1a12'); circ(ctx, x - r * 0.28, y - r * 0.34, r * 0.34, '#ffffff'); circ(ctx, x + r * 0.3, y + r * 0.32, r * 0.16, 'rgba(255,255,255,.9)')
 }
-function blush(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) { ell(ctx, x, y, r, r * 0.55, 'rgba(244,114,182,.55)') }
 function smile(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color = '#7c2d12') {
   ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = r * 0.22; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x, y, r, 0.25 * Math.PI, 0.75 * Math.PI); ctx.stroke(); ctx.restore()
 }
@@ -148,9 +147,10 @@ function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, 
   }
   ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0
   ctx.strokeStyle = 'rgba(146,64,14,.35)'; ctx.lineWidth = r * 0.045; ctx.stroke()
-  // cute face
-  cuteEye(ctx, -r * 0.2, -r * 0.05, r * 0.11); cuteEye(ctx, r * 0.2, -r * 0.05, r * 0.11)
-  blush(ctx, -r * 0.38, r * 0.14, r * 0.13); blush(ctx, r * 0.38, r * 0.14, r * 0.13); smile(ctx, 0, r * 0.05, r * 0.16)
+  // premium bevel: inner facet lines from centre, no face
+  ctx.strokeStyle = 'rgba(255,247,204,.55)'; ctx.lineWidth = r * 0.03; ctx.lineCap = 'round'
+  for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82); ctx.stroke() }
+  circ(ctx, 0, 0, r * 0.09, rg(ctx, 0, 0, r * 0.09, [[0, '#ffffff'], [1, '#d97706']]))
   shine(ctx, -r * 0.28, -r * 0.5, r * 0.16, r * 0.07, 0.85)
   ctx.restore()
 }
@@ -158,31 +158,26 @@ function tree(ctx: CanvasRenderingContext2D, cx: number, baseY: number, h: numbe
   const w = h * 0.72
   ctx.save(); softShadow(ctx, cx, baseY + h * 0.01, w * 0.42, h * 0.035)
   rr(ctx, cx - w * 0.07, baseY - h * 0.1, w * 0.14, h * 0.1, h * 0.02, lg(ctx, cx, baseY - h * 0.1, cx, baseY, [[0, '#a16207'], [1, '#713f12']]))
-  const tiers: [number, number, number][] = [[0.98, 0.08, 0.42], [0.8, 0.32, 0.4], [0.58, 0.54, 0.38]]
+  const tiers: [number, number, number][] = [[0.92, 0.1, 0.4], [0.74, 0.34, 0.38], [0.54, 0.56, 0.36]]
   for (const [tw, by, th] of tiers) {
     const W = w * tw, Y = baseY - h * by, top = Y - h * th
-    ctx.fillStyle = lg(ctx, cx - W / 2, top, cx + W / 2, Y, [[0, '#22c55e'], [0.45, color], [1, '#052e16']])
+    ctx.fillStyle = lg(ctx, cx - W / 2, top, cx + W / 2, Y, [[0, '#2f9e5f'], [0.45, color], [1, '#07331b']])
     ctx.beginPath(); ctx.moveTo(cx, top)
-    // scalloped sides
-    for (let i = 1; i <= 3; i++) ctx.quadraticCurveTo(cx + W * (0.16 + i * 0.1), top + h * th * (i / 3) - h * 0.03, cx + W * (0.14 + i * 0.12), top + h * th * (i / 3))
-    for (let i = 3; i >= 0; i--) ctx.quadraticCurveTo(cx + W * (i / 3 - 0.5) * 0.9, Y + h * 0.035, cx + W * ((i - 1) / 3 - 0.5), Y)
-    for (let i = 3; i >= 1; i--) ctx.quadraticCurveTo(cx - W * (0.16 + i * 0.1), top + h * th * (i / 3) - h * 0.03, cx - W * (0.02 + i * 0.12), top + h * th * ((i - 1) / 3))
+    ctx.quadraticCurveTo(cx + W * 0.22, top + h * th * 0.55, cx + W / 2, Y)
+    for (let i = 3; i >= 0; i--) ctx.quadraticCurveTo(cx + W * ((i - 0.5) / 4), Y + h * 0.045, cx + W * ((i - 1) / 4), Y)
+    ctx.quadraticCurveTo(cx - W * 0.22, top + h * th * 0.55, cx, top)
     ctx.closePath(); ctx.fill()
-    // snow caps
-    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = h * 0.014; ctx.lineCap = 'round'
-    ctx.beginPath(); ctx.moveTo(cx - W * 0.3, Y - h * 0.015); ctx.quadraticCurveTo(cx, Y + h * 0.03, cx + W * 0.3, Y - h * 0.015); ctx.stroke()
+    ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = h * 0.013; ctx.lineCap = 'round'
+    ctx.beginPath(); ctx.moveTo(cx - W * 0.3, Y - h * 0.012); ctx.quadraticCurveTo(cx, Y + h * 0.032, cx + W * 0.3, Y - h * 0.012); ctx.stroke()
   }
   // garland + baubles
-  const rnd = seeded(42), cols = ['#ef4444', accent, '#38bdf8', '#f472b6', '#fde68a']
+  const rnd = seeded(42), cols = ['#dc2626', accent, '#fef3c7', '#b91c1c', '#fde68a']
   ctx.strokeStyle = 'rgba(253,224,71,.85)'; ctx.lineWidth = h * 0.012
   for (let row = 0; row < 3; row++) { ctx.beginPath(); const yy = baseY - h * (0.24 + row * 0.22); ctx.moveTo(cx - w * (0.34 - row * 0.07), yy); ctx.quadraticCurveTo(cx, yy + h * 0.09, cx + w * (0.34 - row * 0.07), yy); ctx.stroke() }
   for (let i = 0; i < 18; i++) {
-    const yy = baseY - h * (0.16 + rnd() * 0.68), spread = w * 0.4 * (1 - (baseY - yy) / h * 0.75), x = cx + (rnd() - 0.5) * 2 * spread, r = h * 0.022
+    const yy = baseY - h * (0.16 + rnd() * 0.68), spread = w * 0.26 * (1 - (baseY - yy) / h * 0.7), x = cx + (rnd() - 0.5) * 2 * spread, r = h * 0.022
     circ(ctx, x, yy, r, rg(ctx, x, yy, r, [[0, '#ffffff'], [0.35, cols[i % cols.length]], [1, '#7f1d1d']]))
   }
-  // cute face on middle tier
-  cuteEye(ctx, cx - h * 0.07, baseY - h * 0.36, h * 0.04); cuteEye(ctx, cx + h * 0.07, baseY - h * 0.36, h * 0.04)
-  blush(ctx, cx - h * 0.14, baseY - h * 0.31, h * 0.045); blush(ctx, cx + h * 0.14, baseY - h * 0.31, h * 0.045); smile(ctx, cx, baseY - h * 0.335, h * 0.045, '#052e16')
   star(ctx, cx, baseY - h * 0.97, h * 0.085, accent)
   sparkle(ctx, cx - w * 0.42, baseY - h * 0.72, h * 0.035); sparkle(ctx, cx + w * 0.44, baseY - h * 0.5, h * 0.028)
   ctx.restore()
@@ -207,8 +202,8 @@ function snowman(ctx: CanvasRenderingContext2D, cx: number, baseY: number, h: nu
   for (const yy of [0.62, 0.52]) { circ(ctx, cx, baseY - h * yy, h * 0.026, rg(ctx, cx, baseY - h * yy, h * 0.026, [[0, '#475569'], [1, '#0f172a']])); circ(ctx, cx - h * 0.008, baseY - h * yy - h * 0.008, h * 0.007, '#fff') }
   circ(ctx, cx, baseY - h * 0.28, h * 0.026, '#1e293b')
   // face: big eyes, carrot, smile, blush
-  cuteEye(ctx, cx - h * 0.062, baseY - h * 0.89, h * 0.034); cuteEye(ctx, cx + h * 0.062, baseY - h * 0.89, h * 0.034)
-  blush(ctx, cx - h * 0.115, baseY - h * 0.81, h * 0.04); blush(ctx, cx + h * 0.115, baseY - h * 0.81, h * 0.04)
+  cuteEye(ctx, cx - h * 0.055, baseY - h * 0.89, h * 0.026); cuteEye(ctx, cx + h * 0.055, baseY - h * 0.89, h * 0.026)
+  ell(ctx, cx - h * 0.11, baseY - h * 0.81, h * 0.032, h * 0.018, 'rgba(244,114,182,.32)'); ell(ctx, cx + h * 0.11, baseY - h * 0.81, h * 0.032, h * 0.018, 'rgba(244,114,182,.32)')
   ctx.fillStyle = lg(ctx, cx, baseY - h * 0.86, cx + h * 0.16, baseY - h * 0.82, [[0, '#fdba74'], [1, '#ea580c']])
   ctx.beginPath(); ctx.moveTo(cx - h * 0.01, baseY - h * 0.865); ctx.quadraticCurveTo(cx + h * 0.1, baseY - h * 0.845, cx + h * 0.17, baseY - h * 0.82); ctx.quadraticCurveTo(cx + h * 0.08, baseY - h * 0.8, cx - h * 0.01, baseY - h * 0.805); ctx.closePath(); ctx.fill()
   ctx.strokeStyle = 'rgba(154,52,18,.6)'; ctx.lineWidth = h * 0.008
@@ -250,9 +245,8 @@ function gift(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, bo
     ctx.restore()
   }
   circ(ctx, x + s * 0.5, y - s * 0.18, s * 0.075, rg(ctx, x + s * 0.5, y - s * 0.18, s * 0.075, [[0, '#fff7cc'], [1, '#d97706']]))
-  // cute face
-  cuteEye(ctx, x + s * 0.32, y + s * 0.42, s * 0.05); cuteEye(ctx, x + s * 0.68, y + s * 0.42, s * 0.05)
-  blush(ctx, x + s * 0.18, y + s * 0.53, s * 0.06); blush(ctx, x + s * 0.82, y + s * 0.53, s * 0.06); smile(ctx, x + s * 0.5, y + s * 0.47, s * 0.07, '#450a0a')
+  // elegant gold dot pattern, no face
+  for (const [fx, fy] of [[0.2, 0.45], [0.8, 0.45], [0.2, 0.72], [0.8, 0.72]] as [number, number][]) { circ(ctx, x + s * fx, y + s * fy, s * 0.028, 'rgba(253,230,138,.85)'); circ(ctx, x + s * fx, y + s * fy, s * 0.012, '#fff7cc') }
   shine(ctx, x + s * 0.16, y + s * 0.1, s * 0.1, s * 0.04, 0.5)
   ctx.restore()
 }
@@ -275,8 +269,10 @@ function drawSticker(ctx: CanvasRenderingContext2D, shape: string, w: number, h:
     ctx.restore()
     rr(ctx, -s * 0.11, -s * 0.36, s * 0.22, s * 0.1, s * 0.02, lg(ctx, -s * 0.11, 0, s * 0.11, 0, [[0, '#fde68a'], [0.5, '#f59e0b'], [1, '#92400e']]))
     ctx.strokeStyle = 'rgba(146,64,14,.6)'; ctx.lineWidth = s * 0.012; for (const fx of [-0.06, 0, 0.06]) { ctx.beginPath(); ctx.moveTo(s * fx, -s * 0.35); ctx.lineTo(s * fx, -s * 0.27); ctx.stroke() }
-    cuteEye(ctx, -s * 0.13, s * 0.13, s * 0.045); cuteEye(ctx, s * 0.13, s * 0.13, s * 0.045)
-    blush(ctx, -s * 0.25, s * 0.23, s * 0.06); blush(ctx, s * 0.25, s * 0.23, s * 0.06); smile(ctx, 0, s * 0.18, s * 0.07, '#450a0a')
+    // elegant gold snowflake motif, no face
+    ctx.save(); ctx.translate(0, s * 0.14); ctx.strokeStyle = 'rgba(255,247,204,.95)'; ctx.lineCap = 'round'
+    for (let i = 0; i < 6; i++) { ctx.save(); ctx.rotate((i * Math.PI) / 3); ctx.lineWidth = s * 0.022; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -s * 0.15); ctx.moveTo(0, -s * 0.09); ctx.lineTo(-s * 0.05, -s * 0.14); ctx.moveTo(0, -s * 0.09); ctx.lineTo(s * 0.05, -s * 0.14); ctx.stroke(); ctx.restore() }
+    circ(ctx, 0, 0, s * 0.028, '#fff7cc'); ctx.restore()
     shine(ctx, -s * 0.17, -s * 0.1, s * 0.11, s * 0.05, 0.9)
   } else if (shape === 'bell') {
     softShadow(ctx, 0, s * 0.47, s * 0.3, s * 0.045)
@@ -294,8 +290,8 @@ function drawSticker(ctx: CanvasRenderingContext2D, shape: string, w: number, h:
     // holly bow on top
     for (const d of [-1, 1]) ell(ctx, d * s * 0.13, -s * 0.34, s * 0.14, s * 0.06, lg(ctx, 0, -s * 0.4, 0, -s * 0.28, [[0, '#4ade80'], [1, '#166534']]), d * -0.5)
     circ(ctx, 0, -s * 0.33, s * 0.045, '#dc2626'); circ(ctx, -s * 0.015, -s * 0.345, s * 0.014, '#fff')
-    cuteEye(ctx, -s * 0.13, s * 0.02, s * 0.045); cuteEye(ctx, s * 0.13, s * 0.02, s * 0.045)
-    blush(ctx, -s * 0.25, s * 0.12, s * 0.06); blush(ctx, s * 0.25, s * 0.12, s * 0.06); smile(ctx, 0, s * 0.07, s * 0.07, '#78350f')
+    // engraved star motif, no face
+    sparkle(ctx, 0, s * 0.02, s * 0.11, 'rgba(255,247,204,.95)'); circ(ctx, 0, s * 0.02, s * 0.025, '#fffbeb')
     shine(ctx, -s * 0.2, -s * 0.18, s * 0.07, s * 0.16, 0.65)
   } else if (shape === 'candle') {
     softShadow(ctx, 0, s * 0.47, s * 0.3, s * 0.045)
@@ -309,10 +305,16 @@ function drawSticker(ctx: CanvasRenderingContext2D, shape: string, w: number, h:
     ctx.fillStyle = 'rgba(220,38,38,.9)'; ctx.fillRect(-s * 0.19, s * 0.24, s * 0.38, s * 0.055)
     for (let i = -2; i <= 2; i++) circ(ctx, i * s * 0.08, s * 0.267, s * 0.016, '#fde68a')
     ctx.strokeStyle = '#451a03'; ctx.lineWidth = s * 0.018; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, -s * 0.05); ctx.quadraticCurveTo(s * 0.015, -s * 0.11, 0, -s * 0.15); ctx.stroke()
-    ell(ctx, 0, -s * 0.27, s * 0.105, s * 0.19, lg(ctx, 0, -s * 0.46, 0, -s * 0.08, [[0, '#fef08a'], [0.55, '#f59e0b'], [1, '#ea580c']]))
-    ell(ctx, 0, -s * 0.22, s * 0.052, s * 0.11, lg(ctx, 0, -s * 0.33, 0, -s * 0.11, [[0, '#ffffff'], [1, '#fde68a']]))
-    cuteEye(ctx, -s * 0.08, s * 0.1, s * 0.032); cuteEye(ctx, s * 0.08, s * 0.1, s * 0.032)
-    blush(ctx, -s * 0.15, s * 0.17, s * 0.045); blush(ctx, s * 0.15, s * 0.17, s * 0.045); smile(ctx, 0, s * 0.14, s * 0.05, '#92400e')
+    const flame = (fw: number, fh: number, fill: string | CanvasGradient) => {
+      ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(0, -s * 0.08 - fh)
+      ctx.bezierCurveTo(fw, -s * 0.08 - fh * 0.55, fw * 0.85, -s * 0.08 - fh * 0.12, 0, -s * 0.08)
+      ctx.bezierCurveTo(-fw * 0.85, -s * 0.08 - fh * 0.12, -fw, -s * 0.08 - fh * 0.55, 0, -s * 0.08 - fh); ctx.fill()
+    }
+    flame(s * 0.11, s * 0.38, lg(ctx, 0, -s * 0.46, 0, -s * 0.08, [[0, '#fde68a'], [0.55, '#f59e0b'], [1, '#ea580c']]))
+    flame(s * 0.055, s * 0.24, lg(ctx, 0, -s * 0.32, 0, -s * 0.08, [[0, '#fffbeb'], [1, '#fcd34d']]))
+    // delicate gold holly motif on wax, no face
+    for (const d of [-1, 1]) ell(ctx, d * s * 0.055, s * 0.13, s * 0.07, s * 0.028, 'rgba(22,101,52,.85)', d * -0.5)
+    circ(ctx, 0, s * 0.15, s * 0.028, '#dc2626'); circ(ctx, -s * 0.01, s * 0.14, s * 0.009, '#fff')
     for (const d of [-1, 1]) ell(ctx, d * s * 0.27, s * 0.36, s * 0.13, s * 0.05, lg(ctx, 0, s * 0.3, 0, s * 0.42, [[0, '#4ade80'], [1, '#14532d']]), d * 0.45)
     circ(ctx, -s * 0.24, s * 0.4, s * 0.04, '#dc2626'); circ(ctx, s * 0.25, s * 0.41, s * 0.035, '#ef4444')
   } else if (shape === 'holly') {
@@ -328,12 +330,11 @@ function drawSticker(ctx: CanvasRenderingContext2D, shape: string, w: number, h:
       ctx.strokeStyle = 'rgba(220,252,231,.8)'; ctx.lineWidth = s * 0.014; ctx.beginPath(); ctx.moveTo(0, -len + s * 0.03); ctx.lineTo(0, 0); ctx.stroke()
       ctx.restore()
     }
-    leaf(-0.85, s * 0.46); leaf(0.85, s * 0.46); leaf(0, s * 0.52)
-    for (const [x, y, r] of [[-0.14, 0.16, 0.125], [0.14, 0.16, 0.125], [0, 0.3, 0.14]] as [number, number, number][]) {
+    leaf(-0.8, s * 0.5); leaf(0.8, s * 0.5); leaf(0, s * 0.56)
+    for (const [x, y, r] of [[-0.13, 0.1, 0.125], [0.13, 0.1, 0.125], [0, 0.24, 0.14]] as [number, number, number][]) {
       circ(ctx, x * s, y * s, r * s, rg(ctx, x * s, y * s, r * s, [[0, '#fecaca'], [0.35, '#ef4444'], [1, '#7f1d1d']]))
       shine(ctx, x * s - r * s * 0.35, y * s - r * s * 0.4, r * s * 0.32, r * s * 0.18, 0.95)
     }
-    cuteEye(ctx, -s * 0.045, s * 0.28, s * 0.028); cuteEye(ctx, s * 0.045, s * 0.28, s * 0.028); smile(ctx, 0, s * 0.32, s * 0.04, '#450a0a')
     sparkle(ctx, -s * 0.4, -s * 0.3, s * 0.05, '#bbf7d0'); sparkle(ctx, s * 0.42, -s * 0.12, s * 0.04)
   } else if (shape === 'snowflake') {
     const base = color && color !== '#f59e0b' ? color : '#7dd3fc'
@@ -350,10 +351,11 @@ function drawSticker(ctx: CanvasRenderingContext2D, shape: string, w: number, h:
       circ(ctx, 0, -s * 0.48, s * 0.035, '#e0f2fe'); ctx.restore()
     }
     ctx.restore()
-    circ(ctx, 0, 0, s * 0.17, rg(ctx, 0, 0, s * 0.17, [[0, '#ffffff'], [0.7, '#e0f2fe'], [1, '#7dd3fc']]))
-    ctx.strokeStyle = 'rgba(2,132,199,.5)'; ctx.lineWidth = s * 0.014; ctx.beginPath(); ctx.arc(0, 0, s * 0.17, 0, Math.PI * 2); ctx.stroke()
-    cuteEye(ctx, -s * 0.06, -s * 0.02, s * 0.032); cuteEye(ctx, s * 0.06, -s * 0.02, s * 0.032)
-    blush(ctx, -s * 0.11, s * 0.05, s * 0.04); blush(ctx, s * 0.11, s * 0.05, s * 0.04); smile(ctx, 0, s * 0.02, s * 0.045, '#075985')
+    // crystal hexagon centre, no face
+    ctx.save(); ctx.fillStyle = rg(ctx, 0, 0, s * 0.13, [[0, '#ffffff'], [0.7, '#e0f2fe'], [1, '#7dd3fc']])
+    ctx.strokeStyle = 'rgba(2,132,199,.55)'; ctx.lineWidth = s * 0.016; ctx.beginPath()
+    for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3 - Math.PI / 2, x = Math.cos(a) * s * 0.12, y = Math.sin(a) * s * 0.12; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) }
+    ctx.closePath(); ctx.fill(); ctx.stroke(); circ(ctx, 0, 0, s * 0.035, '#ffffff'); ctx.restore()
     sparkle(ctx, -s * 0.42, s * 0.34, s * 0.05, '#e0f2fe'); sparkle(ctx, s * 0.44, -s * 0.36, s * 0.045, '#ffffff')
   } else if (shape === 'reindeer') {
     softShadow(ctx, 0, s * 0.48, s * 0.3, s * 0.045)
@@ -374,11 +376,9 @@ function drawSticker(ctx: CanvasRenderingContext2D, shape: string, w: number, h:
     ctx.fillStyle = '#8a4b1f'; ctx.beginPath(); ctx.moveTo(-s * 0.12, -s * 0.3); ctx.quadraticCurveTo(-s * 0.05, -s * 0.42, 0, -s * 0.32); ctx.quadraticCurveTo(s * 0.05, -s * 0.44, s * 0.12, -s * 0.3); ctx.quadraticCurveTo(0, -s * 0.24, -s * 0.12, -s * 0.3); ctx.fill()
     // muzzle
     ell(ctx, 0, s * 0.22, s * 0.21, s * 0.165, lg(ctx, 0, s * 0.05, 0, s * 0.39, [[0, '#fff7e6'], [1, '#f3d9b0']]))
-    // big eyes + lashes
-    cuteEye(ctx, -s * 0.14, -s * 0.06, s * 0.062); cuteEye(ctx, s * 0.14, -s * 0.06, s * 0.062)
-    ctx.strokeStyle = '#2b1a12'; ctx.lineWidth = s * 0.016; ctx.lineCap = 'round'
-    for (const d of [-1, 1]) for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(d * s * (0.17 + i * 0.018), -s * (0.1 - i * 0.025)); ctx.lineTo(d * s * (0.22 + i * 0.02), -s * (0.13 - i * 0.02)); ctx.stroke() }
-    blush(ctx, -s * 0.24, s * 0.09, s * 0.07); blush(ctx, s * 0.24, s * 0.09, s * 0.07)
+    // gentle eyes, no lashes; subtle blush
+    cuteEye(ctx, -s * 0.14, -s * 0.06, s * 0.048); cuteEye(ctx, s * 0.14, -s * 0.06, s * 0.048)
+    ell(ctx, -s * 0.24, s * 0.09, s * 0.055, s * 0.03, 'rgba(244,114,182,.30)'); ell(ctx, s * 0.24, s * 0.09, s * 0.055, s * 0.03, 'rgba(244,114,182,.30)')
     // glowing red nose
     circ(ctx, 0, s * 0.15, s * 0.13, rg(ctx, 0, s * 0.15, s * 0.13, [[0, 'rgba(248,113,113,.55)'], [1, 'rgba(248,113,113,0)']]))
     ell(ctx, 0, s * 0.15, s * 0.085, s * 0.07, rg(ctx, 0, s * 0.15, s * 0.085, [[0, '#fecaca'], [0.35, '#ef4444'], [1, '#991b1b']]))
@@ -1006,6 +1006,28 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
   const shareText = encodeURIComponent(`${state.headline}! ${state.message} — Made with the free Digitalivez Christmas Card Maker`)
   const shareUrl = encodeURIComponent('https://tools.digitalivez.com/design-tools/christmas-card-maker')
   const tabs = [['templates', 'Templates'], ['text', 'Text'], ['photo', 'Photo & Stickers'], ['style', 'Style'], ['layers', 'Layers'], ['share', 'Download & Share']]
+  const selectedTrack = MUSIC_TRACKS.find(t => t.id === state.musicId)
+  // Music picker rendered BEFORE download buttons (under preview + top of Download & Share)
+  const musicPicker = (idSuffix: string) => (
+    <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-left">
+      <span className={labelCls}>🎵 Background music for live card — choose &amp; preview before downloading</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <select id={`cc-music-${idSuffix}`} className={`${inputCls} min-w-[180px] flex-1`} value={state.musicId}
+          onChange={e => { stopMusicPreview(); patch({ musicId: e.target.value }) }} aria-label="Background music track">
+          {MUSIC_TRACKS.map(t => <option key={t.id} value={t.id}>{t.name} — {t.desc}</option>)}
+        </select>
+        <button type="button" className={musicPlaying ? primaryCls : btnCls} onClick={toggleMusicPreview}>{musicPlaying ? '■ Stop preview' : '▶ Play preview'}</button>
+        <button type="button" className={state.musicMuted ? primaryCls : btnCls} onClick={() => { stopMusicPreview(); patch({ musicMuted: !state.musicMuted }) }}>{state.musicMuted ? 'Unmute' : 'Mute'}</button>
+        <label className="flex min-w-[140px] flex-1 items-center gap-2 text-xs text-[#647482]">Volume
+          <input type="range" min={0} max={1} step={0.05} className="flex-1" value={state.musicVolume} aria-label="Music volume"
+            onChange={e => patch({ musicVolume: Number(e.target.value), musicMuted: false }, false)} />
+        </label>
+      </div>
+      <p className="mt-1 text-xs text-[#647482]">{selectedTrack && selectedTrack.id !== 'none' && !state.musicMuted
+        ? `“${selectedTrack.name}” will be included in your Live MP4/WebM download below.`
+        : 'No music selected — live card will be silent. Pick a track and press Play preview to hear it first.'} Animated GIF is always silent.</p>
+    </div>
+  )
 
   return (
     <div className="mx-auto w-full max-w-6xl">
@@ -1031,6 +1053,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
             {preview ? 'Full preview — exactly what downloads and prints. No handles, no borders, no UI.' : 'Tap a photo or sticker to select it, drag to move, corner handle resizes, top handle rotates. Handles never appear in downloads.'}
           </p>
           {status && <p role="status" className="mt-2 rounded-lg bg-[#ecfdf5] px-3 py-2 text-sm text-[#065f46]">{status}</p>}
+          <div className="mt-3">{musicPicker('main')}</div>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             <button type="button" className={primaryCls} disabled={busy} onClick={() => downloadImage('image/png')}>Download PNG</button>
             <button type="button" className={btnCls} disabled={busy} onClick={downloadPdf}>Print PDF</button>
@@ -1210,6 +1233,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
 
           {tab === 'share' && (
             <div className="space-y-3">
+              {musicPicker('share')}
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" className={primaryCls} disabled={busy} onClick={() => downloadImage('image/png')}>PNG (best quality)</button>
                 <button type="button" className={btnCls} disabled={busy} onClick={() => downloadImage('image/jpeg')}>JPG (smaller)</button>
@@ -1219,21 +1243,6 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
                 <button type="button" className={btnCls} disabled={busy} onClick={shareFile}>Share file…</button>
                 <button type="button" className={btnCls} disabled={busy} onClick={downloadLive}>Live MP4/WebM</button>
                 <button type="button" className={btnCls} disabled={busy} onClick={downloadGif}>Animated GIF</button>
-              </div>
-              <div className="rounded-xl bg-[#f8fafc] p-3">
-                <span className={labelCls}>Background music for live card</span>
-                <select className={inputCls} value={state.musicId} onChange={e => { stopMusicPreview(); patch({ musicId: e.target.value }) }} aria-label="Background music track">
-                  {MUSIC_TRACKS.map(t => <option key={t.id} value={t.id}>{t.name} — {t.desc}</option>)}
-                </select>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <button type="button" className={musicPlaying ? primaryCls : btnCls} onClick={toggleMusicPreview}>{musicPlaying ? 'Stop preview' : 'Play preview'}</button>
-                  <button type="button" className={state.musicMuted ? primaryCls : btnCls} onClick={() => { stopMusicPreview(); patch({ musicMuted: !state.musicMuted }) }}>{state.musicMuted ? 'Unmute' : 'Mute'}</button>
-                  <label className="flex flex-1 items-center gap-2 text-xs text-[#647482]">Volume
-                    <input type="range" min={0} max={1} step={0.05} className="flex-1" value={state.musicVolume} aria-label="Music volume"
-                      onChange={e => patch({ musicVolume: Number(e.target.value), musicMuted: false }, false)} />
-                  </label>
-                </div>
-                <p className="mt-1 text-xs text-[#647482]">Original festive music created in your browser — no downloads, no copyright issues. Included in Live MP4/WebM where your browser supports recording audio. Animated GIF is always silent.</p>
               </div>
               <div>
                 <span className={labelCls}>Send a greeting + link</span>
