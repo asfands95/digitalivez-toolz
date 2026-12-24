@@ -25,9 +25,10 @@ type CardState = {
   headlineScale: number; messageScale: number; lineSpacing: number
   shadow: boolean; outline: boolean; layers: Layer[]
   watermarkOn: boolean; watermarkText: string; watermarkPos: string; watermarkOpacity: number
+  eidType?: 'fitr' | 'adha'
 }
 type StickerDef = { id: string; name: string; cat: string; ar: number; src: string }
-type Greeting = { group: string; text: string }
+type Greeting = { group: string; text: string; occasion?: 'fitr' | 'adha' }
 type CardConfig = {
   kind: 'ramzan' | 'eid'; storageKey: string; fileBase: string; shareUrl: string; shareTitle: string
   ariaLabel: string; stickerSearch: string; extraText: string; liveDescription: string
@@ -62,6 +63,15 @@ const ARABIC_FONTS = ['nastaliq', 'amiri', 'scheherazade', 'ruqaa', 'kufi']
 const PALETTE = ['#ffffff', '#fef3c7', '#f5d67b', '#c4a46c', '#065f46', '#064e3b', '#0b2e4f', '#172554', '#581c87', '#9a3412', '#831843', '#111827']
 const uid = () => Math.random().toString(36).slice(2, 9)
 const isArabic = (t: string) => /[\u0600-\u06FF\u0750-\u077F]/.test(t)
+type TextDirection = 'ltr' | 'rtl'
+type MixedTextLine = { text: string; direction: TextDirection }
+function textDirection(text: string): TextDirection {
+  for (const char of text) {
+    if (isArabic(char)) return 'rtl'
+    if (/[A-Za-z0-9]/.test(char)) return 'ltr'
+  }
+  return 'ltr'
+}
 
 // Deterministic pseudo-random for stable decor
 function seeded(seed: number) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646 } }
@@ -331,6 +341,29 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   }
   return lines
 }
+function wrapMixedText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, fontForDirection: (direction: TextDirection) => string): MixedTextLine[] {
+  const result: MixedTextLine[] = []
+  for (const paragraph of text.replace(/\r\n?/g, '\n').split('\n')) {
+    if (!paragraph.trim()) { result.push({ text: '', direction: 'ltr' }); continue }
+    let direction: TextDirection | null = null
+    let words: string[] = []
+    const flush = () => {
+      if (!direction || words.length === 0) return
+      ctx.direction = direction
+      ctx.font = fontForDirection(direction)
+      for (const line of wrapText(ctx, words.join(' '), maxWidth)) result.push({ text: line, direction })
+      words = []
+    }
+    for (const word of paragraph.trim().split(/\s+/u)) {
+      const next: TextDirection = isArabic(word) ? 'rtl' : /[A-Za-z0-9]/.test(word) ? 'ltr' : direction || 'ltr'
+      if (direction && direction !== next) flush()
+      direction = next
+      words.push(word)
+    }
+    flush()
+  }
+  return result
+}
 
 function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, s: CardState, fonts: CardFonts, images: Map<string, HTMLImageElement>, cfg: CardConfig, time = 0) {
   const t = cfg.templates.find(x => x.id === s.templateId) || cfg.templates[0]
@@ -373,7 +406,7 @@ function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, s: CardSt
   if (s.shadow) { ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = u * 0.012; ctx.shadowOffsetY = u * 0.004 }
   const style = `${s.italic && !headlineAr ? 'italic ' : ''}${s.bold ? '700 ' : ''}`
   const drawText = (text: string, y: number, size: number, color: string, fam: string) => {
-    ctx.direction = isArabic(text) ? 'rtl' : 'ltr'
+    ctx.direction = textDirection(text)
     ctx.font = `${isArabic(text) ? (s.bold ? '700 ' : '') : style}${size}px ${fam}`
     ctx.fillStyle = color
     if (s.outline) { ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = size * 0.06; ctx.strokeText(text, alignX, y) }
@@ -396,9 +429,32 @@ function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, s: CardSt
   const mSize = u * (msgAr ? 0.046 : 0.04) * s.messageScale
   ctx.direction = msgAr ? 'rtl' : 'ltr'
   ctx.font = `${msgAr ? '' : (s.italic ? 'italic ' : '')}${mSize}px ${bodyFor(s.message)}`
-  const lines = wrapText(ctx, s.message, W * 0.8)
-  const lineH = mSize * s.lineSpacing * (msgAr ? 1.55 : 1)
-  lines.slice(0, 6).forEach((line, i) => drawText(line, divY + u * 0.075 + i * lineH, mSize, s.textColor, bodyFor(line)))
+  const messageStartY = divY + u * 0.075
+  const availableMessageHeight = Math.max(u * 0.12, H * 0.9 - messageStartY - u * 0.085)
+  let fittedScale = s.messageScale
+  const messageFont = (direction: TextDirection, scale: number) => {
+    const arabic = direction === 'rtl'
+    const fontSize = u * (arabic ? 0.046 : 0.04) * scale
+    const family = arabic ? (fonts.nastaliq || 'serif') : (fonts.body || 'Georgia, serif')
+    const fontStyle = arabic ? (s.bold ? '700 ' : '') : `${s.italic ? 'italic ' : ''}${s.bold ? '700 ' : ''}`
+    return `${fontStyle}${fontSize}px ${family}`
+  }
+  let messageLines = wrapMixedText(ctx, s.message, W * 0.8, direction => messageFont(direction, fittedScale))
+  const lineHeightFor = (line: MixedTextLine, scale: number) => u * (line.direction === 'rtl' ? 0.046 : 0.04) * scale * s.lineSpacing * (line.direction === 'rtl' ? 1.5 : 1.22)
+  const totalHeight = (items: MixedTextLine[], scale: number) => items.reduce((sum, line) => sum + lineHeightFor(line, scale), 0)
+  for (let attempt = 0; attempt < 14 && totalHeight(messageLines, fittedScale) > availableMessageHeight && fittedScale > 0.5; attempt++) {
+    fittedScale = Math.max(0.5, fittedScale * 0.9)
+    messageLines = wrapMixedText(ctx, s.message, W * 0.8, direction => messageFont(direction, fittedScale))
+  }
+  let usedHeight = 0
+  for (const line of messageLines) {
+    const lineHeight = lineHeightFor(line, fittedScale)
+    if (usedHeight + lineHeight > availableMessageHeight) break
+    const fontSize = u * (line.direction === 'rtl' ? 0.046 : 0.04) * fittedScale
+    const family = line.direction === 'rtl' ? (fonts.nastaliq || 'serif') : (fonts.body || 'Georgia, serif')
+    drawText(line.text, messageStartY + usedHeight, fontSize, s.textColor, family)
+    usedHeight += lineHeight
+  }
   if (s.sender.trim()) drawText(s.sender, H * 0.9, u * 0.044, s.headlineColor, isArabic(s.sender) ? (fonts.nastaliq || 'serif') : family)
   ctx.restore()
 
@@ -537,42 +593,58 @@ const RAMZAN_GREETINGS: Greeting[] = [
 ]
 
 const EID_GREETINGS: Greeting[] = [
-  { group: 'Family', text: 'Eid Mubarak! May our home always echo with laughter, sheer khurma and the people we love.' },
-  { group: 'Family', text: 'After a month of patience, may your Eid be full of joy, hugs and second helpings.' },
+  { group: 'Family', text: 'Eid Mubarak! May our home always echo with laughter, sheer khurma and the people we love.', occasion: 'fitr' },
+  { group: 'Family', text: 'After a month of patience, may your Eid be full of joy, hugs and second helpings.', occasion: 'fitr' },
   { group: 'Family', text: 'Wishing you an Eid as warm as your heart. Thank you for making every celebration special.' },
   { group: 'Family', text: 'From our family to yours: Eid Mubarak! May Allah bless you with health and happiness.' },
-  { group: 'Friends', text: 'Eid Mubarak, my friend! May your day be sweet, your Eidi generous and your photos fabulous.' },
-  { group: 'Friends', text: 'Chand Mubarak last night, Eid Mubarak today — now where is my Eidi?' },
+  { group: 'Friends', text: 'Eid Mubarak, my friend! May your day be sweet, your Eidi generous and your photos fabulous.', occasion: 'fitr' },
+  { group: 'Friends', text: 'Chand Mubarak last night, Eid Mubarak today — now where is my Eidi?', occasion: 'fitr' },
   { group: 'Friends', text: 'Wishing you an Eid full of biryani, bangles, mehndi and zero Monday-morning feelings.' },
-  { group: 'Elders & Duas', text: 'Eid Mubarak! May Allah accept your fasts and prayers and bless you with a long, healthy life.' },
+  { group: 'Elders & Duas', text: 'Eid Mubarak! May Allah accept your fasts and prayers and bless you with a long, healthy life.', occasion: 'fitr' },
   { group: 'Elders & Duas', text: 'Taqabbalallāhu minnā wa minkum — “May Allah accept it from us and from you.” Eid Mubarak.' },
-  { group: 'Elders & Duas', text: 'Your blessings made our Ramzan complete. May this Eid return every dua to you with interest.' },
+  { group: 'Elders & Duas', text: 'Your blessings made our Ramzan complete. May this Eid return every dua to you with interest.', occasion: 'fitr' },
   { group: 'Corporate', text: 'Eid Mubarak from our team. Wishing you and your family joy, health and prosperity.' },
   { group: 'Corporate', text: 'With appreciation for your partnership, we wish you a blessed Eid and a successful year ahead.' },
   { group: 'Corporate', text: 'May this Eid bring new opportunities and continued success to you and your business.' },
   { group: 'Kids', text: 'Eid Mubarak, superstar! May your Eidi envelope be heavy and your sweets never-ending.' },
   { group: 'Kids', text: 'Wishing you an Eid full of new clothes, yummy treats and lots and lots of Eidi!' },
-  { group: 'Chand Raat & Eidi', text: 'Chand Mubarak! May the Eid moon bring happiness to your home tonight and always.' },
-  { group: 'Chand Raat & Eidi', text: 'Chand Raat Mubarak — mehndi, bangles and mithaas for you tonight!' },
-  { group: 'Chand Raat & Eidi', text: 'Your Eidi is ready with love. Eid Mubarak — spend it on something that makes you smile.' },
-  { group: 'Chand Raat & Eidi', text: 'Eid ul Adha Mubarak! May Allah accept your sacrifice and fill your home with barakah.' },
-  { group: 'Urdu', text: 'عید مبارک! اللہ تعالیٰ آپ کے روزے اور عبادتیں قبول فرمائے۔' },
-  { group: 'Urdu', text: 'چاند مبارک ہو! اللہ آپ کے گھر کو خوشیوں اور برکتوں سے بھر دے۔ آمین۔' },
+  { group: 'Chand Raat & Eidi', text: 'Chand Mubarak! May the Eid moon bring happiness to your home tonight and always.', occasion: 'fitr' },
+  { group: 'Chand Raat & Eidi', text: 'Chand Raat Mubarak — mehndi, bangles and mithaas for you tonight!', occasion: 'fitr' },
+  { group: 'Chand Raat & Eidi', text: 'Your Eidi is ready with love. Eid Mubarak — spend it on something that makes you smile.', occasion: 'fitr' },
+  { group: 'Chand Raat & Eidi', occasion: 'adha', text: 'Eid ul Adha Mubarak! May Allah accept your sacrifice and fill your home with barakah.' },
+  { group: 'Urdu', text: 'عید مبارک! اللہ تعالیٰ آپ کے روزے اور عبادتیں قبول فرمائے۔', occasion: 'fitr' },
+  { group: 'Urdu', text: 'چاند مبارک ہو! اللہ آپ کے گھر کو خوشیوں اور برکتوں سے بھر دے۔ آمین۔', occasion: 'fitr' },
   { group: 'Urdu', text: 'اس عید پر اللہ آپ کو صحت، سکون اور کامیابی عطا فرمائے۔ عید مبارک!' },
   { group: 'Urdu', text: 'تقبل اللہ منا و منکم — اللہ ہماری اور آپ کی عبادت قبول فرمائے۔' },
-  { group: 'Urdu', text: 'عید الاضحیٰ مبارک! اللہ آپ کی قربانی قبول فرمائے اور گھر میں برکت عطا فرمائے۔' },
-  { group: 'Roman Urdu', text: 'Eid Mubarak! Allah aap ke rozay aur ibadatein qabool farmaye. Ameen.' },
-  { group: 'Roman Urdu', text: 'Chand Mubarak! Mehndi, choodiyan aur mithaas aap ke naam.' },
+  { group: 'Urdu', occasion: 'adha', text: 'عید الاضحیٰ مبارک! اللہ آپ کی قربانی قبول فرمائے اور گھر میں برکت عطا فرمائے۔' },
+  { group: 'Roman Urdu', text: 'Eid Mubarak! Allah aap ke rozay aur ibadatein qabool farmaye. Ameen.', occasion: 'fitr' },
+  { group: 'Roman Urdu', text: 'Chand Mubarak! Mehndi, choodiyan aur mithaas aap ke naam.', occasion: 'fitr' },
   { group: 'Roman Urdu', text: 'Is Eid par Allah aap ko sehat, sukoon aur kamyabi ata farmaye.' },
   { group: 'Roman Urdu', text: 'Eidi ready hai, bas aap ki muskurahat chahiye. Eid Mubarak!' },
   { group: 'Short', text: 'Eid Mubarak! Wishing you joy and blessings.' },
-  { group: 'Short', text: 'Chand Mubarak and Eid Mubarak to you all!' },
+  { group: 'Short', text: 'Chand Mubarak and Eid Mubarak to you all!', occasion: 'fitr' },
   { group: 'Short', text: 'عید مبارک — خوش رہیں، سلامت رہیں۔' },
-  { group: 'Short', text: 'Eid ul Fitr Mubarak! May Allah accept your Ramzan.' },
-  { group: 'Family', text: 'Missing you at the Eid table — saving your share of sheer khurma and all our love.' },
-  { group: 'Friends', text: 'May your Eid selfies be flawless and your Eidi collection record-breaking.' },
+  { group: 'Short', text: 'Eid ul Fitr Mubarak! May Allah accept your Ramzan.', occasion: 'fitr' },
+  { group: 'Family', text: 'Missing you at the Eid table — saving your share of sheer khurma and all our love.', occasion: 'fitr' },
+  { group: 'Friends', text: 'May your Eid selfies be flawless and your Eidi collection record-breaking.', occasion: 'fitr' },
   { group: 'Elders & Duas', text: 'May Allah grant you many more Eids in good health, surrounded by those who love you.' },
   { group: 'Corporate', text: 'Warm Eid greetings to you, your team and your family from all of us.' },
+  { group: 'Family', occasion: 'adha', text: 'Eid ul Adha Mubarak! May Allah accept your qurbani and fill our home with peace, gratitude and barakah.' },
+  { group: 'Family', occasion: 'adha', text: 'May the spirit of sacrifice bring our family closer to Allah and to one another. Eid Mubarak.' },
+  { group: 'Family', occasion: 'adha', text: 'Wishing you a blessed Eid ul Adha filled with generous hearts, shared meals and joyful moments.' },
+  { group: 'Friends', occasion: 'adha', text: 'Eid ul Adha Mubarak, my friend! May your qurbani be accepted and your duas answered.' },
+  { group: 'Friends', occasion: 'adha', text: 'May this Eid remind us to give, share and care for those around us. Have a blessed Eid.' },
+  { group: 'Friends', occasion: 'adha', text: 'Wishing you meaningful moments, warm company and barakah this Eid ul Adha.' },
+  { group: 'Elders & Duas', occasion: 'adha', text: 'May Allah accept your qurbani, forgive your shortcomings and bless your family with peace. Ameen.' },
+  { group: 'Elders & Duas', occasion: 'adha', text: 'عید الاضحیٰ مبارک! اللہ تعالیٰ آپ کی قربانی قبول فرمائے اور آپ کے گھر میں برکت عطا فرمائے۔ آمین۔' },
+  { group: 'Corporate', occasion: 'adha', text: 'Wishing you and your loved ones a blessed Eid ul Adha. May this season bring compassion, generosity and peace.' },
+  { group: 'Corporate', occasion: 'adha', text: 'May the values of sacrifice and generosity inspire kindness and strengthen our communities. Eid Mubarak.' },
+  { group: 'Kids', occasion: 'adha', text: 'Eid ul Adha Mubarak! May your day be full of family, treats and happy memories.' },
+  { group: 'Kids', occasion: 'adha', text: 'May this Eid teach us to share, care and remember others. Have a lovely Eid!' },
+  { group: 'Urdu', occasion: 'adha', text: 'عید الاضحیٰ مبارک! اللہ تعالیٰ آپ کی قربانی قبول فرمائے اور آپ کے گھر میں خوشیاں عطا فرمائے۔' },
+  { group: 'Roman Urdu', occasion: 'adha', text: 'Eid ul Adha Mubarak! Allah aap ki qurbani qabool farmaye aur ghar mein barkat ata farmaye. Ameen.' },
+  { group: 'Roman Urdu', occasion: 'adha', text: 'Is Eid par Allah humein doosron ke saath khushi aur niamatain baantne ki taufeeq de.' },
+  { group: 'Short', occasion: 'adha', text: 'Eid ul Adha Mubarak! May Allah accept your qurbani.' },
 ]
 
 function baseState(p: Partial<CardState>): CardState {
@@ -582,7 +654,7 @@ function baseState(p: Partial<CardState>): CardState {
     headlineColor: '#fde68a', textColor: '#fef3c7', bgFrom: '#065f46', bgTo: '#022c22',
     useCustomBg: false, border: 'none', align: 'center', bold: false, italic: false,
     headlineScale: 1, messageScale: 1, lineSpacing: 1.35, shadow: true, outline: false,
-    layers: [], watermarkOn: false, watermarkText: '', watermarkPos: 'bottom-right', watermarkOpacity: 0.55,
+    layers: [], watermarkOn: false, watermarkText: '', watermarkPos: 'bottom-right', watermarkOpacity: 0.55, eidType: 'fitr',
     ...p,
   }
 }
@@ -648,6 +720,12 @@ function GreetingCardMaker({ fonts, cfg }: { fonts: CardFonts; cfg: CardConfig }
   const template = cfg.templates.find(t => t.id === state.templateId) || cfg.templates[0]
   void template
   const selected = state.layers.find(l => l.id === selectedId) || null
+  const eidType = state.eidType || (/Adha|اضحیٰ/i.test(state.headline) ? 'adha' : 'fitr')
+  const availableGreetings = cfg.kind === 'eid'
+    ? (eidType === 'adha'
+      ? [...cfg.greetings.filter(g => g.occasion === 'adha'), ...cfg.greetings.filter(g => !g.occasion)]
+      : cfg.greetings.filter(g => g.occasion !== 'adha'))
+    : cfg.greetings
 
   const commit = useCallback((next: CardState | ((s: CardState) => CardState), record = true) => {
     setState(prev => {
@@ -666,7 +744,7 @@ function GreetingCardMaker({ fonts, cfg }: { fonts: CardFonts; cfg: CardConfig }
   useEffect(() => {
     try {
       const raw = localStorage.getItem(cfg.storageKey)
-      if (raw) { const parsed = JSON.parse(raw); if (parsed && parsed.templateId) setState({ ...cfg.defaultState, ...parsed }) }
+      if (raw) { const parsed = JSON.parse(raw); if (parsed && parsed.templateId) { if (cfg.kind === 'eid' && !parsed.eidType) parsed.eidType = /Adha|اضحیٰ/i.test(parsed.headline || '') ? 'adha' : 'fitr'; setState({ ...cfg.defaultState, ...parsed }) } }
     } catch { /* ignore */ }
   }, [])
   useEffect(() => { try { setRecentStickers(JSON.parse(localStorage.getItem(cfg.storageKey + '-recent-stickers') || '[]')) } catch { /* ignore */ } }, [])
@@ -803,7 +881,7 @@ function GreetingCardMaker({ fonts, cfg }: { fonts: CardFonts; cfg: CardConfig }
   const applyTemplate = (t: Template) => patch({ templateId: t.id, headlineColor: t.headline, textColor: t.text, border: t.frame, fontId: t.font, useCustomBg: false, shadow: t.id !== 'premium' || cfg.kind === 'ramzan' })
   const randomize = () => {
     const pool = cfg.templates.filter(x => x.id !== 'blank'); const t = pool[Math.floor(Math.random() * pool.length)]
-    const g = cfg.greetings[Math.floor(Math.random() * cfg.greetings.length)]
+    const g = availableGreetings[Math.floor(Math.random() * availableGreetings.length)]
     applyTemplate(t); patch({ message: g.text })
   }
   const undo = () => {
@@ -1018,7 +1096,7 @@ function GreetingCardMaker({ fonts, cfg }: { fonts: CardFonts; cfg: CardConfig }
         <div className="lg:sticky lg:top-24 lg:self-start">
           <div className={`rounded-2xl p-3 sm:p-5 ${preview ? 'bg-[#111827]' : 'bg-[repeating-conic-gradient(#eef2f1_0%_25%,#ffffff_0%_50%)] bg-[length:24px_24px]'}`}>
             <canvas ref={canvasRef} role="img" aria-label={cfg.ariaLabel}
-              className="mx-auto block max-h-[78vh] w-auto max-w-full touch-none rounded shadow-2xl"
+              className="mx-auto block max-h-[68vh] w-auto max-w-full touch-none rounded shadow-2xl sm:max-h-[78vh]"
               style={{ aspectRatio: `${size.w} / ${size.h}` }}
               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} />
           </div>
@@ -1039,7 +1117,7 @@ function GreetingCardMaker({ fonts, cfg }: { fonts: CardFonts; cfg: CardConfig }
           <div className="mb-3 flex flex-wrap gap-1" role="tablist" aria-label="Card editor">
             {tabs.map(([id, name]) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id}
-                className={`min-h-[40px] rounded-full px-3.5 py-2 text-xs font-semibold ${tab === id ? 'bg-[#065f46] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
+                className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-semibold ${tab === id ? 'bg-[#065f46] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
                 onClick={() => setTab(id)}>{name}</button>
             ))}
           </div>
@@ -1070,39 +1148,40 @@ function GreetingCardMaker({ fonts, cfg }: { fonts: CardFonts; cfg: CardConfig }
           {tab === 'text' && (
             <div className="space-y-3">
               <div><label className={labelCls} htmlFor="cc-recipient">Recipient</label><input id="cc-recipient" dir="auto" className={inputCls} value={state.recipient} onChange={e => patch({ recipient: e.target.value }, false)} placeholder="Dear Family, / پیارے ابو جان" /></div>
-              <div><label className={labelCls} htmlFor="cc-headline">Headline</label><input id="cc-headline" dir="auto" className={inputCls} value={state.headline} onChange={e => patch({ headline: e.target.value }, false)} /></div>
+              <div><label className={labelCls} htmlFor="cc-headline">Headline</label><input id="cc-headline" dir="auto" className={inputCls} value={state.headline} onChange={e => { const headline = e.target.value; patch({ headline, ...(cfg.kind === 'eid' && /Adha|اضحیٰ/i.test(headline) ? { eidType: 'adha' as const } : cfg.kind === 'eid' && /Fitr/i.test(headline) ? { eidType: 'fitr' as const } : {}) }, false) }} /></div>
               <div>
                 <span className={labelCls}>Headline presets — English / Urdu / Khatati</span>
                 <div className="flex flex-wrap gap-1">
                   {cfg.headlines.map(h => (
-                    <button key={h} type="button" dir="auto" className={`min-h-[40px] rounded-full px-3 py-1.5 text-sm font-semibold ${state.headline === h ? 'bg-[#065f46] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`} onClick={() => patch({ headline: h })}>{h}</button>
+                    <button key={h} type="button" dir="auto" className={`min-h-[44px] rounded-full px-3 py-2 text-sm font-semibold ${state.headline === h ? 'bg-[#065f46] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`} onClick={() => { const next: Partial<CardState> = { headline: h }; if (cfg.kind === 'eid' && /Adha|اضحیٰ/i.test(h)) next.eidType = 'adha'; else if (cfg.kind === 'eid' && /Fitr/i.test(h)) next.eidType = 'fitr'; patch(next) }}>{h}</button>
                   ))}
                 </div>
                 {cfg.kind === 'eid' && (
                   <div className="mt-2 flex gap-1" role="group" aria-label="Eid type">
-                    <button type="button" className={state.headline.includes('Adha') || state.headline.includes('اضحیٰ') ? btnCls : primaryCls} onClick={() => patch({ headline: 'Eid ul Fitr Mubarak' })}>Eid ul Fitr</button>
-                    <button type="button" className={state.headline.includes('Adha') || state.headline.includes('اضحیٰ') ? primaryCls : btnCls} onClick={() => patch({ headline: 'Eid ul Adha Mubarak' })}>Eid ul Adha</button>
+                    <button type="button" aria-pressed={eidType === 'fitr'} className={eidType === 'fitr' ? primaryCls : btnCls} onClick={() => { setGreetGroup('All'); patch({ eidType: 'fitr', headline: 'Eid ul Fitr Mubarak' }) }}>Eid ul Fitr</button>
+                    <button type="button" aria-pressed={eidType === 'adha'} className={eidType === 'adha' ? primaryCls : btnCls} onClick={() => { setGreetGroup('All'); patch({ eidType: 'adha', headline: 'Eid ul Adha Mubarak' }) }}>Eid ul Adha</button>
                   </div>
                 )}
                 <p className="mt-1 text-xs text-[#647482]">Urdu and Arabic text switches automatically to Nastaliq/Khatati fonts and right-to-left layout. Pick a font in Style.</p>
               </div>
-              <div><label className={labelCls} htmlFor="cc-message">Message</label><textarea id="cc-message" rows={4} className={inputCls} value={state.message} onChange={e => patch({ message: e.target.value }, false)} /></div>
+              <div><label className={labelCls} htmlFor="cc-message">Message</label><textarea id="cc-message" dir="auto" rows={4} className={inputCls} value={state.message} onChange={e => patch({ message: e.target.value }, false)} /><p className="mt-1 text-xs text-[#647482]">For mixed English and Urdu, each script is placed on its own line so the final card stays clear and readable.</p></div>
               <div><label className={labelCls} htmlFor="cc-sender">From</label><input id="cc-sender" dir="auto" className={inputCls} value={state.sender} onChange={e => patch({ sender: e.target.value }, false)} /></div>
               <div>
-                <span className={labelCls}>Ready-made messages ({cfg.greetings.length}) — tap to use</span>
+                <span className={labelCls}>Ready-made messages ({availableGreetings.length}) — tap to use</span>
+                {cfg.kind === 'eid' && <p className="mb-2 text-xs text-[#647482]">Showing wishes for Eid ul {eidType === 'adha' ? 'Adha' : 'Fitr'}. Choose a message to place it on your card.</p>}
                 <div className="mb-2 flex flex-wrap gap-1">
-                  {['All', ...Array.from(new Set(cfg.greetings.map(g => g.group)))].map(gr => (
+                  {['All', ...Array.from(new Set(availableGreetings.map(g => g.group)))].map(gr => (
                     <button key={gr} type="button" className={`min-h-[36px] rounded-full px-3 py-1 text-xs font-semibold ${greetGroup === gr ? 'bg-[#065f46] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`} onClick={() => setGreetGroup(gr)}>{gr}</button>
                   ))}
                 </div>
                 <div className="max-h-64 space-y-1 overflow-auto pr-1">
-                  {cfg.greetings.filter(g => greetGroup === 'All' || g.group === greetGroup).map((g, i) => (
+                  {availableGreetings.filter(g => greetGroup === 'All' || g.group === greetGroup).map((g, i) => (
                     <button key={i} type="button" dir="auto" className="block min-h-[44px] w-full rounded-lg bg-[#f8fafc] px-3 py-2 text-left text-sm text-[#334155] hover:bg-[#fef3c7]" onClick={() => patch({ message: g.text })}>
                       <strong className="text-[#065f46]">{g.group}:</strong> {g.text}
                     </button>
                   ))}
                 </div>
-                <button type="button" className={`${btnCls} mt-2`} onClick={() => patch({ message: cfg.greetings[Math.floor(Math.random() * cfg.greetings.length)].text })}>Random message</button>
+                <button type="button" className={`${btnCls} mt-2`} onClick={() => patch({ message: availableGreetings[Math.floor(Math.random() * availableGreetings.length)].text })}>Random message</button>
               </div>
             </div>
           )}
@@ -1194,14 +1273,14 @@ function GreetingCardMaker({ fonts, cfg }: { fonts: CardFonts; cfg: CardConfig }
               <div>
                 <span className={labelCls}>Headline color</span>
                 <div className="flex flex-wrap items-center gap-1">
-                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Headline color ${c}`} className="h-8 w-8 rounded-full border border-[#d8e2de]" style={{ background: c }} onClick={() => patch({ headlineColor: c })} />)}
+                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Headline color ${c}`} aria-pressed={state.headlineColor === c} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#065f46]" onClick={() => patch({ headlineColor: c })}><span className="h-7 w-7 rounded-full border border-[#d8e2de]" style={{ background: c }} /></button>)}
                   <input type="color" aria-label="Custom headline color" className="h-8 w-10" value={state.headlineColor} onChange={e => patch({ headlineColor: e.target.value }, false)} />
                 </div>
               </div>
               <div>
                 <span className={labelCls}>Message color</span>
                 <div className="flex flex-wrap items-center gap-1">
-                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Message color ${c}`} className="h-8 w-8 rounded-full border border-[#d8e2de]" style={{ background: c }} onClick={() => patch({ textColor: c })} />)}
+                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Message color ${c}`} aria-pressed={state.textColor === c} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#065f46]" onClick={() => patch({ textColor: c })}><span className="h-7 w-7 rounded-full border border-[#d8e2de]" style={{ background: c }} /></button>)}
                   <input type="color" aria-label="Custom message color" className="h-8 w-10" value={state.textColor} onChange={e => patch({ textColor: e.target.value }, false)} />
                 </div>
               </div>

@@ -61,7 +61,13 @@ const FONT_OPTIONS = [
   { id: 'display', name: 'Cinzel (elegant caps)' },
   { id: 'sans', name: 'Poppins (modern)' },
   { id: 'body', name: 'Lora (classic)' },
+  { id: 'nastaliq', name: 'Noto Nastaliq Urdu' },
+  { id: 'amiri', name: 'Amiri (Khatati / Naskh)' },
+  { id: 'scheherazade', name: 'Scheherazade (Khatati)' },
+  { id: 'ruqaa', name: 'Aref Ruqaa (calligraphy)' },
+  { id: 'kufi', name: 'Reem Kufi (geometric)' },
 ]
+const ARABIC_FONT_IDS = ['nastaliq', 'amiri', 'scheherazade', 'ruqaa', 'kufi']
 
 const GREETINGS: { group: string; text: string }[] = [
   { group: 'Family', text: 'Wishing you a Christmas filled with love, laughter and the people who matter most. Merry Christmas!' },
@@ -88,6 +94,14 @@ const GREETINGS: { group: string; text: string }[] = [
   { group: 'Short', text: 'Have a holly, jolly Christmas!' },
   { group: 'New Year', text: 'Wishing you health, happiness and new beginnings in the year ahead. Happy New Year!' },
   { group: 'New Year', text: 'May the New Year bring you closer to everything you have been hoping for.' },
+  { group: 'Urdu', text: 'کرسمس مبارک! آپ کے گھر میں امن، خوشی اور محبت قائم رہے۔' },
+  { group: 'Urdu', text: 'اس کرسمس پر آپ اور آپ کے خاندان کے لیے صحت، سکون اور خوشیوں کی دعا ہے۔' },
+  { group: 'Urdu', text: 'خدا کرے یہ کرسمس آپ کی زندگی میں امید، محبت اور روشنی لے کر آئے۔' },
+  { group: 'Urdu', text: 'نیا سال آپ کے لیے نئی امیدیں، کامیابیاں اور خوشیاں لے کر آئے۔' },
+  { group: 'Roman Urdu', text: 'Christmas Mubarak! Aap ke ghar mein aman, khushi aur mohabbat rahe.' },
+  { group: 'Roman Urdu', text: 'Is Christmas par aap aur aap ke ghar walon ke liye sehat aur sukoon ki dua.' },
+  { group: 'Roman Urdu', text: 'Khuda kare yeh Christmas aap ki zindagi mein umeed aur roshni le kar aaye.' },
+  { group: 'Roman Urdu', text: 'Naya saal aap ke liye nayi umeedein, kamyabi aur khushiyan laaye.' },
 ]
 
 const STICKER_CATS = ['All', 'Characters', 'Decor', 'Text', 'Recent']
@@ -95,6 +109,17 @@ type StickerDef = { id: string; name: string; cat: string; ar: number; src: stri
 const PALETTE = ['#ffffff', '#fef3c7', '#fbbf24', '#f59e0b', '#dc2626', '#7f1d1d', '#166534', '#14532d', '#172554', '#0ea5e9', '#831843', '#111827']
 
 const uid = () => Math.random().toString(36).slice(2, 9)
+const isArabic = (text: string) => /[\u0600-\u06FF\u0750-\u077F]/.test(text)
+type TextDirection = 'ltr' | 'rtl'
+type MixedTextLine = { text: string; direction: TextDirection }
+function textDirection(text: string): TextDirection {
+  for (const char of text) {
+    if (isArabic(char)) return 'rtl'
+    if (/[A-Za-z0-9]/.test(char)) return 'ltr'
+  }
+  return 'ltr'
+}
+const HEADLINE_PRESETS = ['Merry Christmas', 'Happy Holidays', 'Season’s Greetings', 'Happy New Year', 'کرسمس مبارک', 'نیا سال مبارک']
 const DEFAULT_STATE: CardState = {
   templateId: 'classic-red', sizeId: 'portrait', recipient: 'Dear Family,',
   headline: 'Merry Christmas', message: GREETINGS[0].text, sender: 'With love, The Ahmed Family',
@@ -477,6 +502,29 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   }
   return lines
 }
+function wrapMixedText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, fontForDirection: (direction: TextDirection) => string): MixedTextLine[] {
+  const result: MixedTextLine[] = []
+  for (const paragraph of text.replace(/\r\n?/g, '\n').split('\n')) {
+    if (!paragraph.trim()) { result.push({ text: '', direction: 'ltr' }); continue }
+    let direction: TextDirection | null = null
+    let words: string[] = []
+    const flush = () => {
+      if (!direction || words.length === 0) return
+      ctx.direction = direction
+      ctx.font = fontForDirection(direction)
+      for (const line of wrapText(ctx, words.join(' '), maxWidth)) result.push({ text: line, direction })
+      words = []
+    }
+    for (const word of paragraph.trim().split(/\s+/u)) {
+      const next: TextDirection = isArabic(word) ? 'rtl' : /[A-Za-z0-9]/.test(word) ? 'ltr' : direction || 'ltr'
+      if (direction && direction !== next) flush()
+      direction = next
+      words.push(word)
+    }
+    flush()
+  }
+  return result
+}
 
 function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, s: CardState, fonts: CardFonts, images: Map<string, HTMLImageElement>, time = 0) {
   const t = TEMPLATES.find(x => x.id === s.templateId) || TEMPLATES[0]
@@ -494,24 +542,30 @@ function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, s: CardSt
   ctx.save(); ctx.globalAlpha = fade
   const family = fonts[s.fontId] || 'Georgia, serif'
   const bodyFamily = fonts.body || 'Georgia, serif'
+  const arabicFamily = ARABIC_FONT_IDS.includes(s.fontId) ? family : (fonts.nastaliq || bodyFamily)
+  const familyForText = (text: string) => isArabic(text) ? arabicFamily : (ARABIC_FONT_IDS.includes(s.fontId) ? bodyFamily : family)
   const alignX = s.align === 'left' ? W * 0.1 : s.align === 'right' ? W * 0.9 : W * 0.5
   ctx.textAlign = s.align; ctx.textBaseline = 'middle'
   if (s.shadow) { ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = u * 0.012; ctx.shadowOffsetY = u * 0.004 }
   const style = `${s.italic ? 'italic ' : ''}${s.bold ? '700 ' : ''}`
   const drawText = (text: string, y: number, size: number, color: string, fam: string, weight = '') => {
-    ctx.font = `${style}${weight}${size}px ${fam}`
+    ctx.direction = textDirection(text)
+    const fontStyle = isArabic(text) ? (s.bold ? '700 ' : '') : style
+    ctx.font = `${fontStyle}${weight}${size}px ${fam}`
     ctx.fillStyle = color
     if (s.outline) { ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = size * 0.06; ctx.strokeText(text, alignX, y) }
     ctx.fillText(text, alignX, y)
   }
   const hasPhoto = s.layers.some(l => l.kind === 'photo')
   const topY = hasPhoto ? H * 0.56 : H * 0.3
-  if (s.recipient.trim()) drawText(s.recipient, topY - u * 0.16, u * 0.038, s.textColor, bodyFamily)
+  if (s.recipient.trim()) drawText(s.recipient, topY - u * 0.16, u * 0.038, s.textColor, familyForText(s.recipient))
   // headline auto-fit
   let hSize = u * 0.115 * s.headlineScale
-  ctx.font = `${style}${hSize}px ${family}`
-  while (ctx.measureText(s.headline).width > W * 0.86 && hSize > u * 0.04) { hSize *= 0.94; ctx.font = `${style}${hSize}px ${family}` }
-  drawText(s.headline, topY, hSize, s.headlineColor, family)
+  const headlineFamily = familyForText(s.headline)
+  ctx.direction = textDirection(s.headline)
+  ctx.font = `${style}${hSize}px ${headlineFamily}`
+  while (ctx.measureText(s.headline).width > W * 0.86 && hSize > u * 0.04) { hSize *= 0.94; ctx.font = `${style}${hSize}px ${headlineFamily}` }
+  drawText(s.headline, topY, hSize, s.headlineColor, headlineFamily)
   // divider
   ctx.shadowBlur = 0
   ctx.strokeStyle = t.accent; ctx.lineWidth = Math.max(2, u * 0.004)
@@ -519,11 +573,32 @@ function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, s: CardSt
   ctx.beginPath(); ctx.moveTo(W * 0.5 - u * 0.14, divY); ctx.lineTo(W * 0.5 - u * 0.03, divY); ctx.moveTo(W * 0.5 + u * 0.03, divY); ctx.lineTo(W * 0.5 + u * 0.14, divY); ctx.stroke()
   star(ctx, W * 0.5, divY, u * 0.016, t.accent)
   // message
-  const mSize = u * 0.04 * s.messageScale
-  ctx.font = `${s.italic ? 'italic ' : ''}${mSize}px ${bodyFamily}`
-  const lines = wrapText(ctx, s.message, W * 0.8)
-  lines.slice(0, 7).forEach((line, i) => drawText(line, divY + u * 0.07 + i * mSize * s.lineSpacing, mSize, s.textColor, bodyFamily))
-  if (s.sender.trim()) drawText(s.sender, H * 0.9, u * 0.042, s.headlineColor, family)
+  const messageStartY = divY + u * 0.07
+  const availableMessageHeight = Math.max(u * 0.12, H * 0.9 - messageStartY - u * 0.085)
+  let fittedScale = s.messageScale
+  const messageFont = (direction: TextDirection, scale: number) => {
+    const arabic = direction === 'rtl'
+    const fontSize = u * (arabic ? 0.046 : 0.04) * scale
+    const familyForLine = arabic ? arabicFamily : bodyFamily
+    const fontStyle = arabic ? (s.bold ? '700 ' : '') : (s.italic ? 'italic ' : '') + (s.bold ? '700 ' : '')
+    return `${fontStyle}${fontSize}px ${familyForLine}`
+  }
+  let messageLines = wrapMixedText(ctx, s.message, W * 0.8, direction => messageFont(direction, fittedScale))
+  const lineHeightFor = (line: MixedTextLine, scale: number) => u * (line.direction === 'rtl' ? 0.046 : 0.04) * scale * s.lineSpacing * (line.direction === 'rtl' ? 1.5 : 1.22)
+  const totalHeight = (items: MixedTextLine[], scale: number) => items.reduce((sum, line) => sum + lineHeightFor(line, scale), 0)
+  for (let attempt = 0; attempt < 14 && totalHeight(messageLines, fittedScale) > availableMessageHeight && fittedScale > 0.5; attempt++) {
+    fittedScale = Math.max(0.5, fittedScale * 0.9)
+    messageLines = wrapMixedText(ctx, s.message, W * 0.8, direction => messageFont(direction, fittedScale))
+  }
+  let usedHeight = 0
+  for (const line of messageLines) {
+    const lineHeight = lineHeightFor(line, fittedScale)
+    if (usedHeight + lineHeight > availableMessageHeight) break
+    const fontSize = u * (line.direction === 'rtl' ? 0.046 : 0.04) * fittedScale
+    drawText(line.text, messageStartY + usedHeight, fontSize, s.textColor, line.direction === 'rtl' ? arabicFamily : bodyFamily)
+    usedHeight += lineHeight
+  }
+  if (s.sender.trim()) drawText(s.sender, H * 0.9, u * 0.042, s.headlineColor, familyForText(s.sender))
   ctx.restore()
 
   // border frame
@@ -971,7 +1046,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
         <div className="lg:sticky lg:top-24 lg:self-start">
           <div className={`rounded-2xl p-3 sm:p-5 ${preview ? 'bg-[#111827]' : 'bg-[repeating-conic-gradient(#eef2f1_0%_25%,#ffffff_0%_50%)] bg-[length:24px_24px]'}`}>
             <canvas ref={canvasRef} role="img" aria-label="Christmas card preview"
-              className="mx-auto block max-h-[78vh] w-auto max-w-full touch-none rounded shadow-2xl"
+              className="mx-auto block max-h-[68vh] w-auto max-w-full touch-none rounded shadow-2xl sm:max-h-[78vh]"
               style={{ aspectRatio: `${size.w} / ${size.h}` }}
               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} />
           </div>
@@ -992,7 +1067,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
           <div className="mb-3 flex flex-wrap gap-1" role="tablist" aria-label="Card editor">
             {tabs.map(([id, name]) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold ${tab === id ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
+                className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-semibold ${tab === id ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
                 onClick={() => setTab(id)}>{name}</button>
             ))}
           </div>
@@ -1010,7 +1085,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
               <div className="grid grid-cols-2 gap-2">
                 {TEMPLATES.map(t => (
                   <button key={t.id} type="button" onClick={() => applyTemplate(t)}
-                    className={`rounded-xl border-2 p-3 text-left ${state.templateId === t.id ? 'border-[#b91c1c]' : 'border-transparent'}`}
+                    className={`min-h-[72px] rounded-xl border-2 p-3 text-left ${state.templateId === t.id ? 'border-[#b91c1c] ring-2 ring-[#b91c1c]' : 'border-transparent'}`}
                     style={{ background: `linear-gradient(150deg, ${t.bg[0]}, ${t.bg[1]})` }}>
                     <span className="block text-sm font-bold" style={{ color: t.headline }}>{t.name}</span>
                     <span className="block text-xs" style={{ color: t.text }}>{t.group}</span>
@@ -1022,15 +1097,16 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
 
           {tab === 'text' && (
             <div className="space-y-3">
-              <div><label className={labelCls} htmlFor="cc-recipient">Recipient</label><input id="cc-recipient" className={inputCls} value={state.recipient} onChange={e => patch({ recipient: e.target.value }, false)} placeholder="Dear Family," /></div>
-              <div><label className={labelCls} htmlFor="cc-headline">Headline</label><input id="cc-headline" className={inputCls} value={state.headline} onChange={e => patch({ headline: e.target.value }, false)} /></div>
-              <div><label className={labelCls} htmlFor="cc-message">Message</label><textarea id="cc-message" rows={4} className={inputCls} value={state.message} onChange={e => patch({ message: e.target.value }, false)} /></div>
-              <div><label className={labelCls} htmlFor="cc-sender">From</label><input id="cc-sender" className={inputCls} value={state.sender} onChange={e => patch({ sender: e.target.value }, false)} /></div>
+              <div><label className={labelCls} htmlFor="cc-recipient">Recipient</label><input id="cc-recipient" dir="auto" className={inputCls} value={state.recipient} onChange={e => patch({ recipient: e.target.value }, false)} placeholder="Dear Family, / پیارے اہلِ خانہ" /></div>
+              <div><label className={labelCls} htmlFor="cc-headline">Headline</label><input id="cc-headline" dir="auto" className={inputCls} value={state.headline} onChange={e => patch({ headline: e.target.value }, false)} /></div>
+              <div><span className={labelCls}>Headline presets — English / Urdu</span><div className="flex flex-wrap gap-1">{HEADLINE_PRESETS.map(h => <button key={h} type="button" dir="auto" aria-pressed={state.headline === h} className={`min-h-[44px] rounded-full px-3 py-2 text-sm font-semibold ${state.headline === h ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`} onClick={() => patch({ headline: h })}>{h}</button>)}</div></div>
+              <div><label className={labelCls} htmlFor="cc-message">Message</label><textarea id="cc-message" dir="auto" rows={4} className={inputCls} value={state.message} onChange={e => patch({ message: e.target.value }, false)} /><p className="mt-1 text-xs text-[#647482]">English, Urdu and Roman Urdu are supported. Mixed English and Urdu phrases are placed on separate lines for clear reading.</p></div>
+              <div><label className={labelCls} htmlFor="cc-sender">From</label><input id="cc-sender" dir="auto" className={inputCls} value={state.sender} onChange={e => patch({ sender: e.target.value }, false)} /></div>
               <div>
                 <span className={labelCls}>Ready-made greetings — tap to use</span>
                 <div className="max-h-64 space-y-1 overflow-auto pr-1">
                   {GREETINGS.map((g, i) => (
-                    <button key={i} type="button" className="block w-full rounded-lg bg-[#f8fafc] px-3 py-2 text-left text-xs text-[#334155] hover:bg-[#fef3c7]" onClick={() => patch({ message: g.text })}>
+                    <button key={i} type="button" dir="auto" className="block min-h-[44px] w-full rounded-lg bg-[#f8fafc] px-3 py-2 text-left text-sm text-[#334155] hover:bg-[#fef3c7]" onClick={() => patch({ message: g.text })}>
                       <strong className="text-[#b91c1c]">{g.group}:</strong> {g.text}
                     </button>
                   ))}
@@ -1049,7 +1125,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
                 <div className="mt-2 flex flex-wrap gap-1" role="tablist" aria-label="Sticker categories">
                   {STICKER_CATS.map(c => (
                     <button key={c} type="button" role="tab" aria-selected={stickerCat === c}
-                      className={`min-h-[40px] rounded-full px-3.5 py-2 text-xs font-semibold ${stickerCat === c ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
+                      className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-semibold ${stickerCat === c ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
                       onClick={() => setStickerCat(c)}>{c}</button>
                   ))}
                 </div>
@@ -1126,14 +1202,14 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
               <div>
                 <span className={labelCls}>Headline color</span>
                 <div className="flex flex-wrap items-center gap-1">
-                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Headline color ${c}`} className="h-8 w-8 rounded-full border border-[#d8e2de]" style={{ background: c }} onClick={() => patch({ headlineColor: c })} />)}
+                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Headline color ${c}`} aria-pressed={state.headlineColor === c} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14532d]" onClick={() => patch({ headlineColor: c })}><span className="h-7 w-7 rounded-full border border-[#d8e2de]" style={{ background: c }} /></button>)}
                   <input type="color" aria-label="Custom headline color" className="h-8 w-10" value={state.headlineColor} onChange={e => patch({ headlineColor: e.target.value }, false)} />
                 </div>
               </div>
               <div>
                 <span className={labelCls}>Message color</span>
                 <div className="flex flex-wrap items-center gap-1">
-                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Message color ${c}`} className="h-8 w-8 rounded-full border border-[#d8e2de]" style={{ background: c }} onClick={() => patch({ textColor: c })} />)}
+                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Message color ${c}`} aria-pressed={state.textColor === c} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14532d]" onClick={() => patch({ textColor: c })}><span className="h-7 w-7 rounded-full border border-[#d8e2de]" style={{ background: c }} /></button>)}
                   <input type="color" aria-label="Custom message color" className="h-8 w-10" value={state.textColor} onChange={e => patch({ textColor: e.target.value }, false)} />
                 </div>
               </div>
