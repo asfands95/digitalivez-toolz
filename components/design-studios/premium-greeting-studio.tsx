@@ -648,6 +648,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const dragRef = useRef<{ face: FaceKey; id: string; x: number; y: number; startX: number; startY: number; project: Project } | null>(null)
   const design = project.faces[project.activeFace]
   const currentSize = CARD_SIZES[project.size]
+  const selectedPaper = PRINT_SIZES[project.print.paper]
+  const triFoldAspect = isLandscapePaper(project.print.paper) ? selectedPaper.w / selectedPaper.h : selectedPaper.h / selectedPaper.w
     const sheetInside = project.activeFace === 'insideLeft' || project.activeFace === 'insideCenter' || project.activeFace === 'insideRight'
   const currentSheet = sheetInside ? TRI_INSIDE : TRI_OUTSIDE
   const availableGreetings = useMemo(() => {
@@ -819,7 +821,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     if (!canvas) return
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     if (project.mode === 'trifold') {
-      const rectW = 1440, rectH = Math.round(rectW * 0.66)
+      const rectW = 1440, rectH = Math.round(rectW / triFoldAspect)
       canvas.width = rectW * dpr; canvas.height = rectH * dpr
       const ctx = canvas.getContext('2d')
       if (!ctx) return
@@ -856,7 +858,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       if (!canvas) return
       const elapsed = (now - start) / 1000
       if (project.mode === 'trifold') {
-        const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, 1440, 950, project.print.foldGuides)
+        const sheetWidth = 1440, sheetHeight = Math.round(sheetWidth / triFoldAspect)
+        const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, sheetWidth, sheetHeight, project.print.foldGuides)
         canvas.width = sheet.width; canvas.height = sheet.height
         const ctx = canvas.getContext('2d'); if (ctx) { ctx.drawImage(sheet, 0, 0); drawThemeDecor(ctx, canvas.width, canvas.height, occasion, theme.accent, 'stars', elapsed) }
       } else {
@@ -869,7 +872,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [project, animate, occasion, fonts, theme, sheetInside, currentSize.w, currentSize.h, design])
+  }, [project, animate, occasion, fonts, theme, sheetInside, currentSize.w, currentSize.h, design, triFoldAspect])
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -1110,7 +1113,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const smallButton = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#d9ded8] bg-white px-3 py-2 text-xs font-semibold text-[#34433e] transition hover:border-[#b8a579] hover:bg-[#fffdf7] disabled:cursor-not-allowed disabled:opacity-45'
   const primaryButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#163e36] px-4 py-2.5 text-sm font-semibold text-[#fff4d7] shadow-lg shadow-[#0d332b22] transition hover:bg-[#1f5447] disabled:cursor-not-allowed disabled:opacity-50'
   const faceList: FaceKey[] = project.mode === 'card' ? ['front', 'back'] : (sheetInside ? TRI_INSIDE : TRI_OUTSIDE)
-  const displayAspect = project.mode === 'trifold' ? '1.52 / 1' : currentSize.w + ' / ' + currentSize.h
+  const displayAspect = project.mode === 'trifold' ? String(triFoldAspect) : currentSize.w + ' / ' + currentSize.h
   const greetingsCategoryList = ['All', ...Array.from(new Set(availableGreetings.map(g => g.category)))]
 
   return (
