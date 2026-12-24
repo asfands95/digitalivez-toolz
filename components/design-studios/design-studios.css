@@ -422,3 +422,130 @@
     height:75%;max-height:75%;
   }
 }
+
+
+/* Letterhead v3: fixed preview canvas with surrounding control rails. */
+.design-studio.letterhead-studio{
+  height:clamp(560px,calc(100dvh - 180px),900px);
+  min-height:560px;
+  max-height:900px;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.design-studio.letterhead-studio>.studio-topbar{flex:0 0 56px;min-height:56px}
+.design-studio.letterhead-studio>.letterhead-focused-canvas{
+  height:auto!important;min-height:0!important;flex:1 1 0;
+  display:grid;grid-template-columns:64px minmax(0,1fr);
+  grid-template-rows:42px minmax(0,1fr) 30px 24px;
+  gap:0;overflow:hidden;
+}
+.design-studio.letterhead-studio .studio-canvas-toolbar{
+  grid-column:1/-1;grid-row:1;min-height:0;flex:initial;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.design-studio.letterhead-studio .letterhead-tool-launchers{
+  grid-column:1;grid-row:2;order:initial;flex:initial;min-height:0;
+  padding:9px 5px;display:flex;flex-direction:column;align-items:stretch;
+  flex-wrap:nowrap;gap:7px;overflow-x:hidden;overflow-y:auto;
+  border-top:0;border-right:1px solid #e3e8ef;border-bottom:0;
+  background:linear-gradient(90deg,#f8fafc,#fff);
+}
+.design-studio.letterhead-studio .letterhead-tool-launchers button{
+  flex:0 0 auto;width:100%;min-width:0;min-height:56px;height:auto;
+  padding:6px 3px;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:5px;white-space:normal;text-align:center;
+  font-size:9px;line-height:1.2;border-radius:9px;
+}
+.design-studio.letterhead-studio .letterhead-tool-launchers button svg{width:17px;height:17px}
+.design-studio.letterhead-studio .letterhead-preview-workspace{
+  grid-column:2;grid-row:2;order:initial;position:relative;
+  min-width:0;min-height:0;height:auto!important;flex:initial;
+  overflow:hidden;background:#e9edf3;
+}
+.design-studio.letterhead-studio .letterhead-preview-workspace .letter-page-stage,
+.design-studio.letterhead-studio .letterhead-preview-workspace .letter-page-stage.has-floating-panel{
+  position:absolute;inset:0;height:auto!important;min-height:0!important;
+  padding:16px!important;overflow:hidden!important;display:grid;place-items:center;
+}
+.design-studio.letterhead-studio .letterhead-preview-workspace .letter-page-stage.has-floating-panel{
+  place-items:center start;
+  padding-left:clamp(16px,calc((100% - 760px)/2),120px)!important;
+}
+.design-studio.letterhead-studio .letterhead-preview-workspace .letter-page{
+  height:calc(100% - 12px)!important;width:auto!important;
+  max-width:100%;max-height:100%;min-height:0;
+  transform-origin:center center;
+}
+.design-studio.letterhead-studio .letterhead-floating-panel{
+  position:absolute;z-index:8;top:12px;right:12px;bottom:12px;
+  width:min(340px,38%);min-width:260px;max-height:none;
+}
+.design-studio.letterhead-studio>.letterhead-focused-canvas>.letter-preview-caption{
+  grid-column:1/-1;grid-row:3;min-height:30px;display:flex;
+  align-items:center;justify-content:space-between;padding:0 12px;
+}
+.design-studio.letterhead-studio>.letterhead-focused-canvas>.studio-status{
+  grid-column:1/-1;grid-row:4;min-height:24px;overflow:hidden;
+  white-space:nowrap;text-overflow:ellipsis;padding:3px 10px;
+}
+@media(max-width:900px){
+  .design-studio.letterhead-studio{
+    height:calc(100dvh - 145px);min-height:540px;max-height:none;
+  }
+  .design-studio.letterhead-studio>.letterhead-focused-canvas{
+    grid-template-columns:56px minmax(0,1fr);
+    grid-template-rows:40px minmax(0,1fr) 28px 22px;
+  }
+  .design-studio.letterhead-studio>.studio-topbar{flex-basis:52px;min-height:52px}
+  .design-studio.letterhead-studio .letterhead-tool-launchers{padding:7px 4px;gap:5px}
+  .design-studio.letterhead-studio .letterhead-tool-launchers button{min-height:52px;font-size:8px}
+  .design-studio.letterhead-studio .letterhead-floating-panel{width:min(320px,43%);min-width:230px}
+}
+@media(max-width:600px){
+  .design-studio.letterhead-studio{height:calc(100dvh - 112px);min-height:520px}
+  .design-studio.letterhead-studio>.studio-topbar{flex-basis:48px;min-height:48px}
+  .design-studio.letterhead-studio>.letterhead-focused-canvas{
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:40px minmax(0,1fr) 54px;
+  }
+  .design-studio.letterhead-studio .studio-canvas-toolbar{grid-column:1;grid-row:1}
+  .design-studio.letterhead-studio .letterhead-preview-workspace{grid-column:1;grid-row:2}
+  .design-studio.letterhead-studio .letterhead-tool-launchers{
+    grid-column:1;grid-row:3;min-height:54px;padding:5px 7px;
+    display:flex;flex-direction:row;align-items:center;gap:6px;
+    overflow-x:auto;overflow-y:hidden;border-top:1px solid #e3e8ef;
+    border-right:0;background:#fff;
+  }
+  .design-studio.letterhead-studio .letterhead-tool-launchers button{
+    flex:0 0 76px;width:76px;min-height:44px;padding:4px 3px;
+    font-size:8px;gap:3px;
+  }
+  .design-studio.letterhead-studio .letterhead-tool-launchers button svg{width:15px;height:15px}
+  .design-studio.letterhead-studio>.letterhead-focused-canvas>.letter-preview-caption,
+  .design-studio.letterhead-studio>.letterhead-focused-canvas>.studio-status{display:none}
+  .design-studio.letterhead-studio .letterhead-preview-workspace .letter-page-stage,
+  .design-studio.letterhead-studio .letterhead-preview-workspace .letter-page-stage.has-floating-panel{
+    padding:8px!important;place-items:center;
+  }
+  .design-studio.letterhead-studio .letterhead-preview-workspace:has(.letterhead-floating-panel) .letter-page-stage{
+    inset:0 0 45% 0;height:auto!important;
+  }
+  .design-studio.letterhead-studio .letterhead-preview-workspace:has(.letterhead-floating-panel.is-expanded) .letter-page-stage{
+    inset:0 0 75% 0;
+  }
+  .design-studio.letterhead-studio .letterhead-preview-workspace .letter-page{
+    height:calc(100% - 8px)!important;width:auto!important;max-width:100%;max-height:100%;
+  }
+  .design-studio.letterhead-studio .letterhead-floating-panel{
+    top:auto;right:7px;bottom:7px;left:7px;width:auto;min-width:0;
+    height:45%;max-height:45%;border-radius:13px;
+  }
+  .design-studio.letterhead-studio .letterhead-floating-panel.is-expanded{
+    height:75%;max-height:75%;
+  }
+  .design-studio.letterhead-studio .letterhead-sheet-toggle{display:inline-flex}
+  .design-studio.letterhead-studio .letterhead-floating-content{
+    min-height:0;overflow:auto;overscroll-behavior:contain;
+  }
+}
