@@ -1046,7 +1046,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
         <div className="lg:sticky lg:top-24 lg:self-start">
           <div className={`rounded-2xl p-3 sm:p-5 ${preview ? 'bg-[#111827]' : 'bg-[repeating-conic-gradient(#eef2f1_0%_25%,#ffffff_0%_50%)] bg-[length:24px_24px]'}`}>
             <canvas ref={canvasRef} role="img" aria-label="Christmas card preview"
-              className="mx-auto block max-h-[78vh] w-auto max-w-full touch-none rounded shadow-2xl"
+              className="mx-auto block max-h-[68vh] w-auto max-w-full touch-none rounded shadow-2xl sm:max-h-[78vh]"
               style={{ aspectRatio: `${size.w} / ${size.h}` }}
               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} />
           </div>
@@ -1067,7 +1067,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
           <div className="mb-3 flex flex-wrap gap-1" role="tablist" aria-label="Card editor">
             {tabs.map(([id, name]) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold ${tab === id ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
+                className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-semibold ${tab === id ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
                 onClick={() => setTab(id)}>{name}</button>
             ))}
           </div>
@@ -1085,7 +1085,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
               <div className="grid grid-cols-2 gap-2">
                 {TEMPLATES.map(t => (
                   <button key={t.id} type="button" onClick={() => applyTemplate(t)}
-                    className={`rounded-xl border-2 p-3 text-left ${state.templateId === t.id ? 'border-[#b91c1c]' : 'border-transparent'}`}
+                    className={`min-h-[72px] rounded-xl border-2 p-3 text-left ${state.templateId === t.id ? 'border-[#b91c1c] ring-2 ring-[#b91c1c]' : 'border-transparent'}`}
                     style={{ background: `linear-gradient(150deg, ${t.bg[0]}, ${t.bg[1]})` }}>
                     <span className="block text-sm font-bold" style={{ color: t.headline }}>{t.name}</span>
                     <span className="block text-xs" style={{ color: t.text }}>{t.group}</span>
@@ -1097,15 +1097,16 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
 
           {tab === 'text' && (
             <div className="space-y-3">
-              <div><label className={labelCls} htmlFor="cc-recipient">Recipient</label><input id="cc-recipient" className={inputCls} value={state.recipient} onChange={e => patch({ recipient: e.target.value }, false)} placeholder="Dear Family," /></div>
-              <div><label className={labelCls} htmlFor="cc-headline">Headline</label><input id="cc-headline" className={inputCls} value={state.headline} onChange={e => patch({ headline: e.target.value }, false)} /></div>
-              <div><label className={labelCls} htmlFor="cc-message">Message</label><textarea id="cc-message" rows={4} className={inputCls} value={state.message} onChange={e => patch({ message: e.target.value }, false)} /></div>
-              <div><label className={labelCls} htmlFor="cc-sender">From</label><input id="cc-sender" className={inputCls} value={state.sender} onChange={e => patch({ sender: e.target.value }, false)} /></div>
+              <div><label className={labelCls} htmlFor="cc-recipient">Recipient</label><input id="cc-recipient" dir="auto" className={inputCls} value={state.recipient} onChange={e => patch({ recipient: e.target.value }, false)} placeholder="Dear Family, / پیارے اہلِ خانہ" /></div>
+              <div><label className={labelCls} htmlFor="cc-headline">Headline</label><input id="cc-headline" dir="auto" className={inputCls} value={state.headline} onChange={e => patch({ headline: e.target.value }, false)} /></div>
+              <div><span className={labelCls}>Headline presets — English / Urdu</span><div className="flex flex-wrap gap-1">{HEADLINE_PRESETS.map(h => <button key={h} type="button" dir="auto" aria-pressed={state.headline === h} className={`min-h-[44px] rounded-full px-3 py-2 text-sm font-semibold ${state.headline === h ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`} onClick={() => patch({ headline: h })}>{h}</button>)}</div></div>
+              <div><label className={labelCls} htmlFor="cc-message">Message</label><textarea id="cc-message" dir="auto" rows={4} className={inputCls} value={state.message} onChange={e => patch({ message: e.target.value }, false)} /><p className="mt-1 text-xs text-[#647482]">English, Urdu and Roman Urdu are supported. Mixed English and Urdu phrases are placed on separate lines for clear reading.</p></div>
+              <div><label className={labelCls} htmlFor="cc-sender">From</label><input id="cc-sender" dir="auto" className={inputCls} value={state.sender} onChange={e => patch({ sender: e.target.value }, false)} /></div>
               <div>
                 <span className={labelCls}>Ready-made greetings — tap to use</span>
                 <div className="max-h-64 space-y-1 overflow-auto pr-1">
                   {GREETINGS.map((g, i) => (
-                    <button key={i} type="button" className="block w-full rounded-lg bg-[#f8fafc] px-3 py-2 text-left text-xs text-[#334155] hover:bg-[#fef3c7]" onClick={() => patch({ message: g.text })}>
+                    <button key={i} type="button" dir="auto" className="block min-h-[44px] w-full rounded-lg bg-[#f8fafc] px-3 py-2 text-left text-sm text-[#334155] hover:bg-[#fef3c7]" onClick={() => patch({ message: g.text })}>
                       <strong className="text-[#b91c1c]">{g.group}:</strong> {g.text}
                     </button>
                   ))}
@@ -1124,7 +1125,7 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
                 <div className="mt-2 flex flex-wrap gap-1" role="tablist" aria-label="Sticker categories">
                   {STICKER_CATS.map(c => (
                     <button key={c} type="button" role="tab" aria-selected={stickerCat === c}
-                      className={`min-h-[40px] rounded-full px-3.5 py-2 text-xs font-semibold ${stickerCat === c ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
+                      className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-semibold ${stickerCat === c ? 'bg-[#14532d] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`}
                       onClick={() => setStickerCat(c)}>{c}</button>
                   ))}
                 </div>
@@ -1201,14 +1202,14 @@ export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
               <div>
                 <span className={labelCls}>Headline color</span>
                 <div className="flex flex-wrap items-center gap-1">
-                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Headline color ${c}`} className="h-8 w-8 rounded-full border border-[#d8e2de]" style={{ background: c }} onClick={() => patch({ headlineColor: c })} />)}
+                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Headline color ${c}`} aria-pressed={state.headlineColor === c} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14532d]" onClick={() => patch({ headlineColor: c })}><span className="h-7 w-7 rounded-full border border-[#d8e2de]" style={{ background: c }} /></button>)}
                   <input type="color" aria-label="Custom headline color" className="h-8 w-10" value={state.headlineColor} onChange={e => patch({ headlineColor: e.target.value }, false)} />
                 </div>
               </div>
               <div>
                 <span className={labelCls}>Message color</span>
                 <div className="flex flex-wrap items-center gap-1">
-                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Message color ${c}`} className="h-8 w-8 rounded-full border border-[#d8e2de]" style={{ background: c }} onClick={() => patch({ textColor: c })} />)}
+                  {PALETTE.map(c => <button key={c} type="button" aria-label={`Message color ${c}`} aria-pressed={state.textColor === c} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14532d]" onClick={() => patch({ textColor: c })}><span className="h-7 w-7 rounded-full border border-[#d8e2de]" style={{ background: c }} /></button>)}
                   <input type="color" aria-label="Custom message color" className="h-8 w-10" value={state.textColor} onChange={e => patch({ textColor: e.target.value }, false)} />
                 </div>
               </div>
