@@ -200,3 +200,10 @@
   .letterhead-studio .letterhead-floating-panel{right:10px;bottom:12px;left:10px;max-height:325px;border-radius:12px}
   .letterhead-studio .letterhead-floating-heading{min-height:56px}
 }
+
+/* Align every studio with the website's shared inner content column. */
+.design-studio-page{width:100%;max-width:100%}
+.design-studio-page>.design-studio,
+.design-studio-page>.premium-greeting-studio{width:100%!important;max-width:100%!important;margin-left:0!important;margin-right:0!important}
+.design-studio-first>.breadcrumbs+.design-studio,
+.design-studio-first>.breadcrumbs+.premium-greeting-studio{margin-top:28px!important}
