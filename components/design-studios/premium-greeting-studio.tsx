@@ -1,0 +1,1303 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { PDFDocument } from 'pdf-lib'
+import JSZip from 'jszip'
+import {
+  AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowLeftRight, BadgeCheck,
+  Bold, Check, ChevronDown, CircleHelp, Cloud, Copy, Download, Eye, FileImage,
+  FileJson, FileText, FlipHorizontal, FolderOpen, Globe, ImagePlus, Italic,
+  Layers3, LayoutTemplate, Link2, LoaderCircle, Mail, Move, PanelBottom,
+  PanelTop, Palette, Phone, Plus, Printer, QrCode, Redo2, RotateCcw, RotateCw,
+  Save, Search, Settings2, Share2, ShieldCheck, SlidersHorizontal, Sparkles,
+  Star, Trash2, Type, Undo2, Upload, WandSparkles, X
+} from 'lucide-react'
+import { encodeGif } from './gif-encoder'
+
+export type StudioFonts = Record<string, string>
+type Occasion = 'christmas' | 'ramzan' | 'eid'
+type FaceKey = 'front' | 'back' | 'flap' | 'insideLeft' | 'insideCenter' | 'insideRight'
+type StudioMode = 'card' | 'trifold'
+type LayerKind = 'photo' | 'sticker' | 'text'
+type Layer = {
+  id: string
+  kind: LayerKind
+  name: string
+  x: number
+  y: number
+  w: number
+  h: number
+  rotation: number
+  opacity: number
+  color: string
+  text?: string
+  emoji?: string
+  src?: string
+  frame?: 'none' | 'rounded' | 'circle'
+}
+type Design = {
+  template: string
+  recipient: string
+  headline: string
+  message: string
+  sender: string
+  fontId: string
+  headlineColor: string
+  textColor: string
+  backgroundA: string
+  backgroundB: string
+  accent: string
+  align: 'left' | 'center' | 'right'
+  bold: boolean
+  italic: boolean
+  headlineScale: number
+  messageScale: number
+  lineSpacing: number
+  shadow: boolean
+  outline: boolean
+  border: 'none' | 'thin' | 'gold' | 'double' | 'dotted'
+  watermark: string
+  watermarkOn: boolean
+  watermarkOpacity: number
+  layers: Layer[]
+}
+type Brand = {
+  enabled: boolean
+  name: string
+  tagline: string
+  website: string
+  email: string
+  phone: string
+  address: string
+  cta: string
+  logo: string
+  qrEnabled: boolean
+}
+type PrintOptions = {
+  paper: '5x7' | 'a6' | 'a5' | 'a4' | 'letter'
+  bleed: number
+  safeMargin: number
+  cropMarks: boolean
+  foldGuides: boolean
+  duplex: 'flip-short' | 'flip-long'
+  quality: '300' | '240' | '150'
+  includeBack: boolean
+}
+type Project = {
+  mode: StudioMode
+  size: 'square' | 'portrait' | 'story' | 'landscape'
+  activeFace: FaceKey
+  faces: Record<FaceKey, Design>
+  brand: Brand
+  print: PrintOptions
+}
+type Sticker = { id: string; name: string; cat: string; ar?: number; src: string }
+
+const FACE_META: Record<FaceKey, { label: string; sub: string }> = {
+  front: { label: 'Front cover', sub: 'The first impression' },
+  back: { label: 'Back cover', sub: 'Your details and sign-off' },
+  flap: { label: 'Fold-in flap', sub: 'A welcome or introduction' },
+  insideLeft: { label: 'Inside left', sub: 'The opening message' },
+  insideCenter: { label: 'Inside centre', sub: 'Your main story' },
+  insideRight: { label: 'Inside right', sub: 'Details and next steps' },
+}
+const TRI_OUTSIDE: FaceKey[] = ['flap', 'back', 'front']
+const TRI_INSIDE: FaceKey[] = ['insideLeft', 'insideCenter', 'insideRight']
+const CARD_SIZES = {
+  square: { label: 'Square social', w: 1080, h: 1080 },
+  portrait: { label: 'Portrait card', w: 1080, h: 1350 },
+  story: { label: 'Story / Status', w: 1080, h: 1920 },
+  landscape: { label: 'Landscape', w: 1920, h: 1080 },
+}
+const PRINT_SIZES = {
+  '5x7': { label: '5 × 7 in', w: 5, h: 7 },
+  a6: { label: 'A6', w: 4.13, h: 5.83 },
+  a5: { label: 'A5', w: 5.83, h: 8.27 },
+  a4: { label: 'A4 landscape', w: 11.69, h: 8.27 },
+  letter: { label: 'US Letter landscape', w: 11, h: 8.5 },
+}
+const FONTS = [
+  { id: 'script', name: 'Great Vibes · Signature' },
+  { id: 'script2', name: 'Dancing Script · Warm' },
+  { id: 'serif', name: 'Playfair Display · Editorial' },
+  { id: 'display', name: 'Cinzel · Formal' },
+  { id: 'sans', name: 'Poppins · Modern' },
+  { id: 'body', name: 'Lora · Literary' },
+  { id: 'nastaliq', name: 'Noto Nastaliq Urdu' },
+  { id: 'amiri', name: 'Amiri · Arabic calligraphy' },
+  { id: 'scheherazade', name: 'Scheherazade New' },
+  { id: 'ruqaa', name: 'Aref Ruqaa' },
+  { id: 'kufi', name: 'Reem Kufi' },
+]
+const RTL_FONTS = ['nastaliq', 'amiri', 'scheherazade', 'ruqaa', 'kufi']
+const PALETTE = ['#fffaf0', '#f8e7c2', '#d8b66e', '#c29a4a', '#f2c7b9', '#b65b4b', '#8f2435', '#153d35', '#0b5b4b', '#0c3044', '#27345b', '#4c2b63', '#dce9e4', '#f1f5f9', '#17202b', '#111111']
+const OCCASION_THEME: Record<Occasion, { name: string; eyebrow: string; headline: string; message: string; sender: string; backgroundA: string; backgroundB: string; accent: string; headlineColor: string; textColor: string; key: string }> = {
+  christmas: {
+    name: 'Christmas', eyebrow: 'WINTER EDITION', headline: 'Merry Christmas',
+    message: 'May your home be filled with warmth, wonder and the kind of joy that stays long after the season.',
+    sender: 'With love, from our family', backgroundA: '#102a27', backgroundB: '#07151b',
+    accent: '#d7b66d', headlineColor: '#fff0ce', textColor: '#f1e8da', key: 'christmas'
+  },
+  ramzan: {
+    name: 'Ramzan', eyebrow: 'THE HOLY MONTH', headline: 'Ramzan Mubarak',
+    message: 'May this blessed month bring peace to your heart, barakah to your home and acceptance to every dua.',
+    sender: 'With duas and warm wishes', backgroundA: '#073f35', backgroundB: '#061c28',
+    accent: '#d5b46b', headlineColor: '#f8e7b9', textColor: '#f4eddc', key: 'ramzan'
+  },
+  eid: {
+    name: 'Eid', eyebrow: 'THE EID COLLECTION', headline: 'Eid Mubarak',
+    message: 'May your celebration be filled with gratitude, togetherness and countless moments worth remembering.',
+    sender: 'With love and duas', backgroundA: '#0b5143', backgroundB: '#071e2b',
+    accent: '#d7b76f', headlineColor: '#fff0c7', textColor: '#f6f0e3', key: 'eid'
+  },
+}
+const TEMPLATE_PRESETS = [
+  { id: 'nocturne', name: 'Nocturne Luxe', note: 'Deep tones · warm gold', a: '#102a32', b: '#07151e', accent: '#d8b96f', title: '#fff0c9', text: '#f1e9db', pattern: 'glow' },
+  { id: 'heritage', name: 'Heritage', note: 'Rich · timeless · ornate', a: '#183f34', b: '#071f20', accent: '#c8a45c', title: '#f9e8bd', text: '#f6edda', pattern: 'ornate' },
+  { id: 'pearl', name: 'Pearl Atelier', note: 'Ivory · restrained · refined', a: '#f8f1e4', b: '#e9dfce', accent: '#9c7842', title: '#24463f', text: '#4c514b', pattern: 'pearl' },
+  { id: 'velvet', name: 'Velvet Bloom', note: 'Burgundy · soft contrast', a: '#5b1d35', b: '#210f20', accent: '#e3bd78', title: '#fff0d4', text: '#f5dfe4', pattern: 'bloom' },
+  { id: 'midnight', name: 'Midnight Editorial', note: 'Ink · champagne · modern', a: '#1b2545', b: '#080d20', accent: '#cbb47b', title: '#f8e8bf', text: '#e9e9ee', pattern: 'stars' },
+  { id: 'botanical', name: 'Botanical', note: 'Sage · natural · calm', a: '#c5d2bd', b: '#e9e6d7', accent: '#536e54', title: '#203e36', text: '#3c554e', pattern: 'botanical' },
+  { id: 'minimal', name: 'Modern Minimal', note: 'Clean · bright · airy', a: '#f6f5f0', b: '#e3e7e3', accent: '#9caa9f', title: '#1e3433', text: '#40504c', pattern: 'minimal' },
+  { id: 'royal', name: 'Royal Mosaic', note: 'Jewel tones · geometry', a: '#173a64', b: '#09172e', accent: '#edc577', title: '#fff0c9', text: '#dfe7f3', pattern: 'geometry' },
+  { id: 'sunrise', name: 'Golden Hour', note: 'Warm · luminous · joyful', a: '#783f35', b: '#291e2b', accent: '#f4ca7b', title: '#fff2d5', text: '#f8e6d0', pattern: 'glow' },
+  { id: 'frost', name: 'Winter Frost', note: 'Ice · silver · soft', a: '#c6d8e3', b: '#e9eef0', accent: '#728fa2', title: '#243c50', text: '#40596a', pattern: 'stars' },
+  { id: 'celebration', name: 'Celebration', note: 'Bright · festive · lively', a: '#5c2546', b: '#20152f', accent: '#efc36d', title: '#fff2d5', text: '#f4e5e8', pattern: 'confetti' },
+  { id: 'blank', name: 'Blank Canvas', note: 'Your palette · your rules', a: '#f9f8f4', b: '#e9e7e1', accent: '#b59a65', title: '#253b36', text: '#40504c', pattern: 'minimal' },
+]
+const EMOJI_STICKERS: { name: string; cat: string; emoji: string }[] = [
+  { name: 'Golden crescent', cat: 'Celestial', emoji: '🌙' }, { name: 'Star', cat: 'Celestial', emoji: '✦' },
+  { name: 'Sparkles', cat: 'Celestial', emoji: '✨' }, { name: 'Moon and stars', cat: 'Celestial', emoji: '☪' },
+  { name: 'Lantern', cat: 'Ramzan', emoji: '🏮' }, { name: 'Mosque', cat: 'Ramzan', emoji: '🕌' },
+  { name: 'Prayer beads', cat: 'Ramzan', emoji: '📿' }, { name: 'Dates', cat: 'Ramzan', emoji: '🌴' },
+  { name: 'Gift', cat: 'Celebration', emoji: '🎁' }, { name: 'Confetti', cat: 'Celebration', emoji: '🎊' },
+  { name: 'Flower', cat: 'Botanical', emoji: '🌸' }, { name: 'Rose', cat: 'Botanical', emoji: '🌹' },
+  { name: 'Wreath', cat: 'Christmas', emoji: '🎄' }, { name: 'Snowflake', cat: 'Christmas', emoji: '❄️' },
+  { name: 'Bell', cat: 'Christmas', emoji: '🔔' }, { name: 'Candy cane', cat: 'Christmas', emoji: '🍬' },
+  { name: 'Ornament', cat: 'Christmas', emoji: '🪩' }, { name: 'Ribbon', cat: 'Celebration', emoji: '🎀' },
+  { name: 'Heart', cat: 'Sentiment', emoji: '♥' }, { name: 'Butterfly', cat: 'Botanical', emoji: '🦋' },
+]
+const GREETINGS: Record<Occasion, { category: string; text: string; kind?: 'fitr' | 'adha' }[]> = {
+  christmas: [
+    { category: 'Family', text: 'May your home be filled with warmth, wonder and the kind of joy that stays long after the season.' },
+    { category: 'Family', text: 'Wishing you a beautiful Christmas surrounded by love, laughter and the people who matter most.' },
+    { category: 'Friends', text: 'Here is to bright lights, good company and memories that make the season unforgettable. Merry Christmas!' },
+    { category: 'Friends', text: 'Sending a little festive magic and a lot of love your way this Christmas.' },
+    { category: 'Corporate', text: 'Season’s greetings. Thank you for your trust and partnership. Wishing you a successful year ahead.' },
+    { category: 'Corporate', text: 'With appreciation for your continued support, we wish you and your team a joyful festive season.' },
+    { category: 'Religious', text: 'May the light of Christ bring peace to your heart and hope to your home this Christmas.' },
+    { category: 'Short', text: 'Peace, love and joy this Christmas.' },
+    { category: 'Urdu', text: 'کرسمس مبارک! آپ کے گھر میں امن، خوشی اور محبت قائم رہے۔' },
+    { category: 'Urdu', text: 'خدا کرے یہ کرسمس آپ کی زندگی میں امید، محبت اور روشنی لے کر آئے۔' },
+    { category: 'Roman Urdu', text: 'Christmas Mubarak! Aap ke ghar mein aman, khushi aur mohabbat rahe.' },
+    { category: 'Roman Urdu', text: 'Naya saal aap ke liye nayi umeedein, kamyabi aur khushiyan laaye.' },
+  ],
+  ramzan: [
+    { category: 'Duas', text: 'May this blessed month bring peace to your heart, barakah to your home and acceptance to every dua.' },
+    { category: 'Family', text: 'May every sehri begin with gratitude and every iftar end with a heart full of shukar.' },
+    { category: 'Friends', text: 'Wishing you a Ramzan filled with mercy, meaningful moments and countless blessings.' },
+    { category: 'Short', text: 'Ramzan Kareem. May your duas be answered and your heart find peace.' },
+    { category: 'Urdu', text: 'اللہ تعالیٰ اس بابرکت مہینے میں آپ کی عبادات، دعائیں اور نیک اعمال قبول فرمائے۔' },
+    { category: 'Urdu', text: 'رمضان المبارک آپ کے گھر میں رحمت، برکت اور سکون لے کر آئے۔' },
+    { category: 'Roman Urdu', text: 'Allah aap ki ibadat, duaein aur tamam naik aamaal qabool farmaye.' },
+    { category: 'Roman Urdu', text: 'Ramzan ka yeh mubarak mahina aap ke liye rehmat aur barkat laaye.' },
+  ],
+  eid: [
+    { category: 'Fitr', kind: 'fitr', text: 'May the joy of Eid-ul-Fitr bring your family closer and fill your home with gratitude and peace.' },
+    { category: 'Fitr', kind: 'fitr', text: 'May Allah accept your fasting, prayers and good deeds. Eid Mubarak to you and your loved ones.' },
+    { category: 'Fitr', kind: 'fitr', text: 'عیدالفطر مبارک! اللہ تعالیٰ آپ کی عبادات اور دعائیں قبول فرمائے۔' },
+    { category: 'Fitr', kind: 'fitr', text: 'Eid Mubarak! Allah aap ki ibadat aur duaein qabool farmaye.' },
+    { category: 'Adha', kind: 'adha', text: 'May the spirit of sacrifice, generosity and faith bring lasting peace to your home. Eid-ul-Adha Mubarak.' },
+    { category: 'Adha', kind: 'adha', text: 'May the blessings of Eid-ul-Adha inspire kindness, gratitude and generosity in every heart.' },
+    { category: 'Adha', kind: 'adha', text: 'عید الاضحیٰ مبارک! اللہ تعالیٰ آپ کی قربانی اور نیک اعمال قبول فرمائے۔' },
+    { category: 'Adha', kind: 'adha', text: 'Eid-ul-Adha Mubarak. Allah aap ki qurbani aur naik aamaal qabool farmaye.' },
+    { category: 'Family', text: 'Wishing you a celebration full of warm embraces, joyful reunions and beautiful memories.' },
+    { category: 'Short', text: 'May your Eid be peaceful, generous and full of joy.' },
+  ],
+}
+const uid = () => Math.random().toString(36).slice(2, 10)
+const isRTL = (s: string) => /[\u0600-\u06ff\u0750-\u077f]/.test(s)
+const fontName = (id: string, fonts: StudioFonts, text: string) => {
+  const key = isRTL(text) && !RTL_FONTS.includes(id) ? 'nastaliq' : id
+  return fonts[key] || (key === 'display' ? 'Georgia, serif' : key === 'sans' ? 'Arial, sans-serif' : 'Georgia, serif')
+}
+function defaultDesign(occasion: Occasion, face: FaceKey): Design {
+  const theme = OCCASION_THEME[occasion]
+  const insideText = occasion === 'christmas'
+    ? 'May the wonder of the season stay with you in every small moment and every new beginning.'
+    : occasion === 'ramzan'
+      ? 'A month of reflection. A month of mercy. A chance to renew the heart and give more generously.'
+      : 'May the spirit of Eid bring your loved ones closer and leave your home brighter than before.'
+  const front = face === 'front'
+  const inside = face.startsWith('inside')
+  const flap = face === 'flap'
+  const back = face === 'back'
+  return {
+    template: 'nocturne',
+    recipient: front ? 'A special wish for you' : '',
+    headline: front ? theme.headline : flap ? 'A moment to remember' : back ? 'With warm wishes' : face === 'insideCenter' ? theme.headline : face === 'insideRight' ? 'Stay connected' : 'A heartfelt wish',
+    message: front ? theme.message : flap ? 'A little note to say you are thought of, appreciated and wished every happiness.' : back ? 'Created with care and shared with love.' : inside ? insideText : 'With gratitude for the moments we share.',
+    sender: front ? theme.sender : back ? 'Digitalivez Greeting Studio' : '',
+    fontId: isRTL(theme.headline) ? 'nastaliq' : 'script',
+    headlineColor: theme.headlineColor, textColor: theme.textColor,
+    backgroundA: theme.backgroundA, backgroundB: theme.backgroundB, accent: theme.accent,
+    align: 'center', bold: false, italic: false, headlineScale: 1, messageScale: 1, lineSpacing: 1.24,
+    shadow: true, outline: false, border: 'double', watermark: '', watermarkOn: false, watermarkOpacity: 0.4, layers: [],
+  }
+}
+function createProject(occasion: Occasion): Project {
+  const faces = {} as Record<FaceKey, Design>
+  ;(['front', 'back', 'flap', 'insideLeft', 'insideCenter', 'insideRight'] as FaceKey[]).forEach(k => { faces[k] = defaultDesign(occasion, k) })
+  const theme = OCCASION_THEME[occasion]
+  return {
+    mode: 'card', size: 'portrait', activeFace: 'front', faces,
+    brand: { enabled: false, name: '', tagline: '', website: '', email: '', phone: '', address: '', cta: 'Visit our website', logo: '', qrEnabled: false },
+    print: { paper: '5x7', bleed: 3, safeMargin: 5, cropMarks: true, foldGuides: true, duplex: 'flip-short', quality: '300', includeBack: true },
+  }
+}
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath()
+}
+function drawThemeDecor(ctx: CanvasRenderingContext2D, w: number, h: number, occasion: Occasion, accent: string, template: string, time: number) {
+  const unit = Math.min(w, h)
+  const glow = ctx.createRadialGradient(w * 0.52, h * 0.35, unit * 0.02, w * 0.52, h * 0.35, unit * 0.78)
+  glow.addColorStop(0, 'rgba(255,255,255,.13)'); glow.addColorStop(0.5, 'rgba(255,255,255,.035)'); glow.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h)
+  ctx.save()
+  if (template === 'pearl' || template === 'minimal' || template === 'botanical') ctx.globalAlpha = 0.27
+  const line = occasion === 'christmas' ? 'rgba(255,255,255,.22)' : 'rgba(228,202,143,.22)'
+  ctx.strokeStyle = line; ctx.lineWidth = Math.max(1, unit * 0.0013)
+  const inset = unit * 0.035
+  if (template === 'ornate' || template === 'heritage' || template === 'royal') {
+    for (let i = 0; i < 4; i++) {
+      const gap = inset + i * unit * 0.012
+      ctx.strokeRect(gap, gap, w - gap * 2, h - gap * 2)
+    }
+    for (const x of [inset * 1.5, w - inset * 1.5]) for (const y of [inset * 1.5, h - inset * 1.5]) {
+      ctx.beginPath(); ctx.arc(x, y, unit * 0.07, 0, Math.PI * 2); ctx.stroke()
+      ctx.beginPath(); ctx.arc(x, y, unit * 0.048, 0, Math.PI * 2); ctx.stroke()
+    }
+  } else if (template !== 'minimal') {
+    ctx.strokeRect(inset, inset, w - inset * 2, h - inset * 2)
+  }
+  if (occasion === 'ramzan' || occasion === 'eid') {
+    for (let i = 0; i < 8; i++) {
+      const x = (i + 0.5) * w / 8
+      const y = h * 0.11 + Math.sin(i * 1.5) * unit * 0.025
+      ctx.globalAlpha = 0.2
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, y); ctx.stroke()
+      ctx.beginPath(); ctx.arc(x, y + unit * 0.045, unit * 0.027, 0, Math.PI * 2); ctx.stroke()
+      ctx.beginPath(); ctx.arc(x, y + unit * 0.045, unit * 0.012, 0, Math.PI * 2); ctx.stroke()
+    }
+    ctx.globalAlpha = 0.38
+    const cx = w * 0.5, cy = h * 0.19, r = unit * 0.1
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = 'rgba(0,0,0,.42)'; ctx.beginPath(); ctx.arc(cx + r * 0.36, cy - r * 0.25, r * 0.92, 0, Math.PI * 2); ctx.fill()
+    for (let i = 0; i < 7; i++) {
+      const x = w * (0.13 + i * 0.125), y = h * (0.13 + (i % 2) * 0.035)
+      ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(x, y, unit * 0.004, 0, Math.PI * 2); ctx.fill()
+    }
+  } else {
+    ctx.globalAlpha = 0.25
+    for (let i = 0; i < 7; i++) {
+      const x = w * (0.12 + (i * 0.137) % 0.77), y = h * (0.14 + (i % 3) * 0.08), r = unit * (0.025 + (i % 2) * 0.01)
+      ctx.strokeStyle = accent; ctx.lineWidth = unit * 0.002
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke()
+      ctx.beginPath(); ctx.moveTo(x - r * 1.6, y); ctx.lineTo(x + r * 1.6, y); ctx.moveTo(x, y - r * 1.6); ctx.lineTo(x, y + r * 1.6); ctx.stroke()
+    }
+  }
+  if (occasion === 'christmas') {
+    ctx.globalAlpha = 0.35
+    for (let i = 0; i < 9; i++) {
+      const x = w * (0.08 + ((i * 0.113) % 0.84)), y = h * (0.12 + ((i * 0.177) % 0.74))
+      ctx.strokeStyle = i % 2 ? accent : '#fff'
+      ctx.lineWidth = unit * 0.003
+      ctx.beginPath(); ctx.moveTo(x, y - unit * 0.018); ctx.lineTo(x, y + unit * 0.018); ctx.moveTo(x - unit * 0.018, y); ctx.lineTo(x + unit * 0.018, y); ctx.stroke()
+    }
+  }
+  if (time > 0) {
+    ctx.globalAlpha = 0.68
+    for (let i = 0; i < 36; i++) {
+      const x = ((i * 173.3 + time * (5 + i % 3) * 7) % w)
+      const y = ((i * 97.7 + time * (2 + i % 4) * 5) % h)
+      const r = unit * (0.0018 + (i % 4) * 0.0008)
+      ctx.fillStyle = i % 3 ? accent : '#ffffff'
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+    }
+  }
+  ctx.restore()
+}
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, font: string): string[] {
+  const paragraphs = text.split(/\r?\n/)
+  const out: string[] = []
+  ctx.font = font
+  for (const p of paragraphs) {
+    if (!p.trim()) { out.push(''); continue }
+    const words = p.split(/\s+/)
+    let line = ''
+    for (const word of words) {
+      const test = line ? line + ' ' + word : word
+      if (line && ctx.measureText(test).width > maxWidth) { out.push(line); line = word }
+      else line = test
+    }
+    if (line) out.push(line)
+  }
+  return out
+}
+function drawDesign(
+  ctx: CanvasRenderingContext2D, w: number, h: number, d: Design, occasion: Occasion,
+  fonts: StudioFonts, images: Map<string, HTMLImageElement>, time = 0,
+  brand?: Brand, face: FaceKey = 'front'
+) {
+  const unit = Math.min(w, h)
+  const template = TEMPLATE_PRESETS.find(t => t.id === d.template) || TEMPLATE_PRESETS[0]
+  const bgA = d.backgroundA || template.a, bgB = d.backgroundB || template.b
+  const grad = ctx.createLinearGradient(w * 0.1, 0, w * 0.8, h)
+  grad.addColorStop(0, bgA); grad.addColorStop(1, bgB)
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h)
+  drawThemeDecor(ctx, w, h, occasion, d.accent, d.template, time)
+  for (const layer of d.layers) {
+    const x = layer.x * w, y = layer.y * h, lw = layer.w * w, lh = layer.h * h
+    ctx.save(); ctx.globalAlpha = layer.opacity; ctx.translate(x + lw / 2, y + lh / 2); ctx.rotate(layer.rotation * Math.PI / 180)
+    if ((layer.kind === 'photo' || (layer.kind === 'sticker' && layer.src)) && layer.src) {
+      const img = images.get(layer.id)
+      if (img && img.complete && img.naturalWidth) {
+        if (layer.frame === 'circle') { ctx.beginPath(); ctx.arc(lw / 2, lh / 2, Math.min(lw, lh) / 2, 0, Math.PI * 2); ctx.clip() }
+        else if (layer.frame === 'rounded') { roundRect(ctx, 0, 0, lw, lh, Math.min(lw, lh) * 0.1); ctx.clip() }
+        const scale = Math.max(lw / img.naturalWidth, lh / img.naturalHeight)
+        const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale
+        ctx.drawImage(img, (lw - dw) / 2, (lh - dh) / 2, dw, dh)
+        if (layer.kind === 'photo' && layer.frame !== 'none') { ctx.strokeStyle = d.accent; ctx.lineWidth = unit * 0.006; ctx.strokeRect(0, 0, lw, lh) }
+      }
+    } else if (layer.kind === 'sticker') {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = (Math.min(lw, lh) * 0.76) + 'px "Apple Color Emoji","Segoe UI Emoji",sans-serif'
+      ctx.fillText(layer.emoji || '✦', 0, 0)
+    } else if (layer.kind === 'text') {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = layer.color; ctx.font = '600 ' + (lh * 0.68) + 'px ' + (fonts.sans || 'Arial')
+      ctx.fillText(layer.text || 'Your text', 0, 0, lw)
+    }
+    ctx.restore()
+  }
+  const dark = ['#07151e', '#061c28', '#071f20', '#080d20', '#102a32'].includes(bgB) || !/^#f|^#e|^#c/i.test(bgA)
+  const defaultTitle = d.headlineColor || (dark ? '#fff0c9' : '#243a35')
+  const defaultBody = d.textColor || (dark ? '#f4ecdf' : '#40504c')
+  const align = d.align
+  const x = align === 'left' ? w * 0.14 : align === 'right' ? w * 0.86 : w * 0.5
+  const maxWidth = w * 0.72
+  ctx.save()
+  ctx.textAlign = align
+  ctx.textBaseline = 'middle'
+  const recipientIsRTL = isRTL(d.recipient)
+  const titleRTL = isRTL(d.headline)
+  const titleFamily = fontName(d.fontId, fonts, d.headline)
+  const bodyFamily = fontName(RTL_FONTS.includes(d.fontId) ? d.fontId : 'body', fonts, d.message)
+  const bodyBase = unit * 0.035 * d.messageScale
+  if (d.recipient.trim()) {
+    ctx.direction = recipientIsRTL ? 'rtl' : 'ltr'
+    ctx.font = (unit * 0.031) + 'px ' + fontName(d.fontId, fonts, d.recipient)
+    ctx.fillStyle = defaultBody
+    ctx.fillText(d.recipient, x, h * 0.28, maxWidth)
+  }
+  let titleSize = unit * (titleRTL ? 0.092 : 0.102) * d.headlineScale
+  const titleStyle = (d.bold ? '700 ' : '') + (d.italic && !titleRTL ? 'italic ' : '')
+  ctx.direction = titleRTL ? 'rtl' : 'ltr'
+  ctx.font = titleStyle + titleSize + 'px ' + titleFamily
+  while (ctx.measureText(d.headline).width > maxWidth && titleSize > unit * 0.04) {
+    titleSize *= 0.94
+    ctx.font = titleStyle + titleSize + 'px ' + titleFamily
+  }
+  ctx.fillStyle = defaultTitle
+  if (d.shadow) { ctx.shadowColor = 'rgba(0,0,0,.36)'; ctx.shadowBlur = unit * 0.02; ctx.shadowOffsetY = unit * 0.005 }
+  if (d.outline) { ctx.strokeStyle = dark ? 'rgba(0,0,0,.68)' : 'rgba(255,255,255,.8)'; ctx.lineWidth = titleSize * 0.045; ctx.strokeText(d.headline, x, h * 0.37, maxWidth) }
+  ctx.fillText(d.headline, x, h * 0.37, maxWidth)
+  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0
+  const dividerY = h * 0.45
+  ctx.strokeStyle = d.accent; ctx.lineWidth = Math.max(1, unit * 0.002)
+  ctx.beginPath(); ctx.moveTo(w * 0.36, dividerY); ctx.lineTo(w * 0.46, dividerY); ctx.moveTo(w * 0.54, dividerY); ctx.lineTo(w * 0.64, dividerY); ctx.stroke()
+  ctx.fillStyle = d.accent; ctx.beginPath(); ctx.arc(w * 0.5, dividerY, unit * 0.009, 0, Math.PI * 2); ctx.fill()
+  const messageIsRTL = isRTL(d.message)
+  const familyForMessage = fonts[RTL_FONTS.includes(d.fontId) && messageIsRTL ? d.fontId : messageIsRTL ? 'nastaliq' : 'body'] || 'Georgia, serif'
+  let msgSize = bodyBase
+  const msgStyle = (d.bold ? '700 ' : '') + (d.italic && !messageIsRTL ? 'italic ' : '')
+  const messageFont = msgStyle + msgSize + 'px ' + familyForMessage
+  ctx.direction = messageIsRTL ? 'rtl' : 'ltr'
+  let lines = wrapLines(ctx, d.message, maxWidth, messageFont)
+  const startY = h * 0.51
+  const maxHeight = h * 0.29
+  const lineHeight = msgSize * d.lineSpacing * (messageIsRTL ? 1.5 : 1.26)
+  let actualSize = msgSize
+  while (lines.length * actualSize * d.lineSpacing * (messageIsRTL ? 1.5 : 1.26) > maxHeight && actualSize > unit * 0.018) {
+    actualSize *= 0.92
+    lines = wrapLines(ctx, d.message, maxWidth, msgStyle + actualSize + 'px ' + familyForMessage)
+  }
+  ctx.font = msgStyle + actualSize + 'px ' + familyForMessage
+  ctx.fillStyle = defaultBody
+  let currentY = startY
+  for (const line of lines.slice(0, 11)) {
+    ctx.direction = isRTL(line) ? 'rtl' : 'ltr'
+    ctx.fillText(line, x, currentY, maxWidth)
+    currentY += actualSize * d.lineSpacing * (isRTL(line) ? 1.5 : 1.26)
+  }
+  if (d.sender.trim()) {
+    ctx.direction = isRTL(d.sender) ? 'rtl' : 'ltr'
+    ctx.font = '500 ' + (unit * 0.032) + 'px ' + fontName(d.fontId, fonts, d.sender)
+    ctx.fillStyle = defaultTitle
+    ctx.fillText(d.sender, x, h * 0.86, maxWidth)
+  }
+  if (d.border !== 'none') {
+    ctx.strokeStyle = d.accent
+    ctx.lineWidth = Math.max(1, unit * 0.002)
+    const pad = unit * 0.045
+    ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2)
+    if (d.border === 'double' || d.border === 'gold') ctx.strokeRect(pad * 1.55, pad * 1.55, w - pad * 3.1, h - pad * 3.1)
+    if (d.border === 'dotted') {
+      for (let px = pad; px < w - pad; px += unit * 0.035) {
+        ctx.beginPath(); ctx.arc(px, pad, unit * 0.003, 0, Math.PI * 2); ctx.arc(px, h - pad, unit * 0.003, 0, Math.PI * 2); ctx.fill()
+      }
+    }
+  }
+  if (brand?.enabled && brand.name.trim()) {
+    const small = unit * 0.022
+    ctx.font = '600 ' + small + 'px ' + (fonts.sans || 'Arial')
+    ctx.fillStyle = dark ? 'rgba(255,255,255,.74)' : 'rgba(30,50,43,.78)'
+    ctx.textAlign = 'center'
+    ctx.fillText(brand.name, w * 0.5, h * 0.94, w * 0.72)
+    if (brand.logo) {
+      const logo = images.get('__brand-logo')
+      if (logo && logo.complete && logo.naturalWidth) {
+        const lw = unit * 0.11, lh = lw * logo.naturalHeight / logo.naturalWidth
+        ctx.drawImage(logo, w * 0.5 - lw / 2, h * 0.89 - lh / 2, lw, lh)
+      }
+    }
+    if (brand.qrEnabled && (face === 'back' || face === 'insideRight')) {
+      const qr = images.get('__brand-qr')
+      if (qr && qr.complete && qr.naturalWidth) {
+        const q = unit * 0.12
+        ctx.drawImage(qr, w * 0.78 - q / 2, h * 0.78 - q / 2, q, q)
+      }
+    }
+  }
+  ctx.restore()
+  if (d.watermarkOn && d.watermark.trim()) {
+    ctx.save(); ctx.globalAlpha = d.watermarkOpacity
+    ctx.font = (unit * 0.026) + 'px ' + (fonts.sans || 'Arial')
+    ctx.fillStyle = dark ? '#ffffff' : '#172b3c'
+    ctx.textAlign = 'right'; ctx.fillText(d.watermark, w - unit * 0.055, h - unit * 0.055)
+    ctx.restore()
+  }
+}
+function imageFromUrl(src: string, cache: Map<string, HTMLImageElement>, key: string, onLoad?: () => void) {
+  if (!src || cache.has(key)) return
+  const img = new Image()
+  img.onload = () => onLoad?.()
+  img.onerror = () => undefined
+  img.src = src
+  cache.set(key, img)
+}
+function makeCanvas(w: number, h: number) {
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h))
+  return c
+}
+function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+function canvasBlob(canvas: HTMLCanvasElement, type = 'image/png', quality = 0.94): Promise<Blob> {
+  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The browser could not create this image.')), type, quality))
+}
+function faceName(k: FaceKey) { return FACE_META[k].label }
+function makeFaceCanvas(
+  project: Project, face: FaceKey, occasion: Occasion, fonts: StudioFonts,
+  images: Map<string, HTMLImageElement>, width: number, height: number, time = 0
+) {
+  const canvas = makeCanvas(width, height)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas rendering is not supported in this browser.')
+  drawDesign(ctx, canvas.width, canvas.height, project.faces[face], occasion, fonts, images, time, project.brand, face)
+  return canvas
+}
+function drawTriSheet(
+  project: Project, inside: boolean, occasion: Occasion, fonts: StudioFonts,
+  images: Map<string, HTMLImageElement>, w: number, h: number, guides = false
+) {
+  const c = makeCanvas(w, h)
+  const ctx = c.getContext('2d')
+  if (!ctx) throw new Error('Canvas rendering is not supported in this browser.')
+  const panels = inside ? TRI_INSIDE : TRI_OUTSIDE
+  const bleedPx = Math.round(w * (project.print.bleed / 25.4) / (PRINT_SIZES[project.print.paper].w + project.print.bleed * 2 / 25.4))
+  const panelW = (w - bleedPx * 2) / 3
+  const tuckW = panelW * 0.965
+  let x = bleedPx
+  panels.forEach((face, index) => {
+    const pw = index === 0 && !inside ? tuckW : panelW
+    ctx.save()
+    ctx.beginPath(); ctx.rect(x, bleedPx, pw, h - bleedPx * 2); ctx.clip()
+    drawDesign(ctx, pw, h - bleedPx * 2, project.faces[face], occasion, fonts, images, 0, project.brand, face)
+    ctx.restore()
+    x += pw
+    if (index === 0 && !inside) x += panelW - tuckW
+  })
+  if (guides) {
+    ctx.save()
+    ctx.strokeStyle = 'rgba(20,30,40,.65)'; ctx.lineWidth = Math.max(1, w / 1800); ctx.setLineDash([w * 0.006, w * 0.004])
+    const a = bleedPx + (inside ? panelW : tuckW)
+    const b = bleedPx + panelW * 2
+    ctx.beginPath(); ctx.moveTo(a, bleedPx * 0.4); ctx.lineTo(a, h - bleedPx * 0.4); ctx.moveTo(b, bleedPx * 0.4); ctx.lineTo(b, h - bleedPx * 0.4); ctx.stroke()
+    ctx.setLineDash([])
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, w / 1200)
+    ctx.strokeRect(bleedPx, bleedPx, w - bleedPx * 2, h - bleedPx * 2)
+    ctx.restore()
+  }
+  return c
+}
+
+export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion; fonts: StudioFonts }) {
+  const theme = OCCASION_THEME[occasion]
+  const storageKey = 'digitalivez-premium-studio-' + occasion + '-v1'
+  const [project, setProject] = useState<Project>(() => createProject(occasion))
+  const [tab, setTab] = useState<'design' | 'content' | 'elements' | 'brand' | 'print'>('design')
+  const [preview, setPreview] = useState(false)
+  const [animate, setAnimate] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState('')
+  const [stickerList, setStickerList] = useState<Sticker[]>([])
+  const [stickerSearch, setStickerSearch] = useState('')
+  const [stickerCategory, setStickerCategory] = useState('All')
+  const [greetingCategory, setGreetingCategory] = useState('All')
+  const [selectedLayer, setSelectedLayer] = useState<string | null>(null)
+  const [qrData, setQrData] = useState('')
+  const [showPrintHelp, setShowPrintHelp] = useState(false)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const imagesRef = useRef(new Map<string, HTMLImageElement>())
+  const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] })
+  const dragRef = useRef<{ face: FaceKey; id: string; x: number; y: number; startX: number; startY: number; project: Project } | null>(null)
+  const design = project.faces[project.activeFace]
+  const currentSize = CARD_SIZES[project.size]
+  const activeIsInside = TRI_INSIDE.includes(project.activeFace)
+  const sheetInside = project.activeFace === 'insideLeft' || project.activeFace === 'insideCenter' || project.activeFace === 'insideRight'
+  const currentSheet = sheetInside ? TRI_INSIDE : TRI_OUTSIDE
+  const availableGreetings = useMemo(() => {
+    const all = GREETINGS[occasion]
+    const eidKind = project.faces.front.headline.toLowerCase().includes('adha') ? 'adha' : 'fitr'
+    if (occasion !== 'eid') return all
+    return all.filter(item => !item.kind || item.kind === eidKind)
+  }, [occasion, project.faces.front.headline])
+  const filteredGreetings = availableGreetings.filter(item => greetingCategory === 'All' || item.category === greetingCategory)
+  const stickerCategories = ['All', ...Array.from(new Set([...EMOJI_STICKERS.map(s => s.cat), ...stickerList.map(s => s.cat)]))]
+  const filteredStickers = [
+    ...EMOJI_STICKERS.filter(s => stickerCategory === 'All' || s.cat === stickerCategory).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())),
+    ...stickerList.filter(s => stickerCategory === 'All' || stickerCategory === s.cat).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ name: s.name, cat: s.cat, emoji: '', src: s.src, id: s.id })),
+  ]
+
+  const snapshot = useCallback(() => JSON.stringify(project), [project])
+  const commit = useCallback((next: Project | ((p: Project) => Project), record = true) => {
+    if (record) {
+      historyRef.current.past.push(snapshot())
+      if (historyRef.current.past.length > 50) historyRef.current.past.shift()
+      historyRef.current.future = []
+    }
+    setProject(old => typeof next === 'function' ? (next as (p: Project) => Project)(old) : next)
+  }, [snapshot])
+  const patchDesign = (patch: Partial<Design>, record = false, face = project.activeFace) => {
+    if (record) historyRef.current.past.push(snapshot())
+    setProject(old => ({ ...old, faces: { ...old.faces, [face]: { ...old.faces[face], ...patch } } }))
+  }
+  const patchBrand = (patch: Partial<Brand>) => setProject(old => ({ ...old, brand: { ...old.brand, ...patch } }))
+  const patchPrint = (patch: Partial<PrintOptions>) => setProject(old => ({ ...old, print: { ...old.print, ...patch } }))
+  const setActiveFace = (face: FaceKey) => { setSelectedLayer(null); setProject(old => ({ ...old, activeFace: face })) }
+  const undo = () => {
+    const previous = historyRef.current.past.pop()
+    if (!previous) return
+    historyRef.current.future.push(snapshot())
+    try { setProject(JSON.parse(previous)) } catch { setStatus('Could not restore that edit.') }
+  }
+  const redo = () => {
+    const next = historyRef.current.future.pop()
+    if (!next) return
+    historyRef.current.past.push(snapshot())
+    try { setProject(JSON.parse(next)) } catch { setStatus('Could not restore that edit.') }
+  }
+  const applyTemplate = (id: string) => {
+    const preset = TEMPLATE_PRESETS.find(t => t.id === id)
+    if (!preset) return
+    patchDesign({ template: id, backgroundA: preset.a, backgroundB: preset.b, accent: preset.accent, headlineColor: preset.title, textColor: preset.text, border: ['pearl', 'minimal', 'botanical'].includes(id) ? 'thin' : 'double' }, true)
+    setStatus(preset.name + ' applied to ' + faceName(project.activeFace).toLowerCase() + '.')
+  }
+  const patchEveryFace = (key: keyof Design, value: string) => {
+    historyRef.current.past.push(snapshot())
+    setProject(old => {
+      const faces = { ...old.faces } as Record<FaceKey, Design>
+      ;(['front', 'back', 'flap', 'insideLeft', 'insideCenter', 'insideRight'] as FaceKey[]).forEach(k => { faces[k] = { ...faces[k], [key]: value } as Design })
+      return { ...old, faces }
+    })
+  }
+  const addSticker = (sticker: { name: string; emoji: string; src?: string }) => {
+    const layer: Layer = {
+      id: uid(), kind: 'sticker', name: sticker.name, emoji: sticker.emoji, src: sticker.src,
+      x: 0.5, y: 0.68, w: 0.18, h: 0.18, rotation: 0, opacity: 1, color: design.accent, frame: 'none'
+    }
+    patchDesign({ layers: [...design.layers, layer] }, true)
+    if (sticker.src) imageFromUrl(sticker.src, imagesRef.current, layer.id, () => drawPreview())
+    setSelectedLayer(layer.id)
+    setStatus(sticker.name + ' added. Drag it on the canvas or adjust its position below.')
+  }
+  const addTextLayer = () => {
+    const layer: Layer = { id: uid(), kind: 'text', name: 'Text element', text: 'Your custom text', x: 0.5, y: 0.72, w: 0.72, h: 0.06, rotation: 0, opacity: 1, color: design.headlineColor }
+    patchDesign({ layers: [...design.layers, layer] }, true); setSelectedLayer(layer.id)
+  }
+  const addPhoto = (file?: File) => {
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setStatus('Please choose an image file.'); return }
+    if (file.size > 12 * 1024 * 1024) { setStatus('Choose an image smaller than 12 MB for reliable browser editing.'); return }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const src = String(reader.result || '')
+      const layer: Layer = { id: uid(), kind: 'photo', name: file.name, src, x: 0.5, y: 0.68, w: 0.42, h: 0.3, rotation: 0, opacity: 1, color: design.accent, frame: 'rounded' }
+      patchDesign({ layers: [...design.layers, layer] }, true)
+      imageFromUrl(src, imagesRef.current, layer.id, () => drawPreview())
+      setSelectedLayer(layer.id); setStatus('Photo added. It stays in this browser draft.')
+    }
+    reader.onerror = () => setStatus('The selected image could not be read.')
+    reader.readAsDataURL(file)
+  }
+  const updateLayer = (patch: Partial<Layer>) => {
+    if (!selectedLayer) return
+    patchDesign({ layers: design.layers.map(layer => layer.id === selectedLayer ? { ...layer, ...patch } : layer) }, false)
+  }
+  const deleteLayer = (id: string) => {
+    patchDesign({ layers: design.layers.filter(layer => layer.id !== id) }, true)
+    if (selectedLayer === id) setSelectedLayer(null)
+  }
+  const duplicateLayer = (layer: Layer) => {
+    const copy = { ...layer, id: uid(), name: layer.name + ' copy', x: Math.min(0.88, layer.x + 0.05), y: Math.min(0.88, layer.y + 0.05) }
+    patchDesign({ layers: [...design.layers, copy] }, true); setSelectedLayer(copy.id)
+  }
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey)
+      if (raw) {
+        const saved = JSON.parse(raw) as Project
+        if (saved && saved.faces && saved.faces.front) setProject({ ...createProject(occasion), ...saved, faces: { ...createProject(occasion).faces, ...saved.faces } })
+      }
+    } catch { /* keep a clean blank project */ }
+    let live = true
+    const load = async () => {
+      try {
+        if (occasion === 'christmas') {
+          const m = await import('./christmas-stickers')
+          if (live) setStickerList((m as any).STICKER_DEFS || [])
+        } else if (occasion === 'ramzan') {
+          const m = await import('./ramzan-assets')
+          if (live) setStickerList((m as any).STICKER_DEFS || [])
+        } else {
+          const m = await import('./eid-assets')
+          if (live) setStickerList((m as any).STICKER_DEFS || [])
+        }
+      } catch { /* emoji sticker collection remains available */ }
+    }
+    load()
+    return () => { live = false }
+  }, [occasion, storageKey])
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      try { localStorage.setItem(storageKey, JSON.stringify(project)) }
+      catch { setStatus('Draft is open, but this browser could not save all image data. Export the project file to keep a backup.') }
+    }, 700)
+    return () => window.clearTimeout(id)
+  }, [project, storageKey])
+  useEffect(() => {
+    const logo = project.brand.logo
+    if (logo) imageFromUrl(logo, imagesRef.current, '__brand-logo', () => drawPreview())
+  }, [project.brand.logo])
+  useEffect(() => {
+    if (!project.brand.qrEnabled || !project.brand.website) { setQrData(''); return }
+    let live = true
+    const build = async () => {
+      try {
+        const module = await import('qr-code-styling')
+        const QR = (module as any).default
+        const qr = new QR({
+          width: 420, height: 420, type: 'canvas', data: project.brand.website,
+          margin: 8, dotsOptions: { color: theme.accent, type: 'rounded' },
+          backgroundOptions: { color: '#ffffff' },
+          cornersSquareOptions: { color: theme.backgroundA, type: 'extra-rounded' },
+        })
+        const blob = await qr.getRawData('png')
+        if (blob && live) {
+          const reader = new FileReader()
+          reader.onload = () => {
+            const src = String(reader.result || '')
+            setQrData(src)
+            imageFromUrl(src, imagesRef.current, '__brand-qr', () => drawPreview())
+          }
+          reader.readAsDataURL(blob)
+        }
+      } catch { if (live) setStatus('QR code could not be generated in this browser. Your printed website details remain available.') }
+    }
+    build()
+    return () => { live = false }
+  }, [project.brand.qrEnabled, project.brand.website, theme.accent, theme.backgroundA])
+
+  const drawPreview = () => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    if (project.mode === 'trifold') {
+      const rectW = 1440, rectH = Math.round(rectW * 0.66)
+      canvas.width = rectW * dpr; canvas.height = rectH * dpr
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      ctx.scale(dpr, dpr)
+      const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, rectW, rectH, true)
+      ctx.drawImage(sheet, 0, 0, rectW, rectH)
+      ctx.save()
+      const cellW = rectW / 3, activeIndex = currentSheet.indexOf(project.activeFace)
+      ctx.strokeStyle = '#e8c77f'; ctx.lineWidth = 3; ctx.strokeRect(activeIndex * cellW + 2, 2, cellW - 4, rectH - 4)
+      ctx.restore()
+    } else {
+      const canvasW = currentSize.w, canvasH = currentSize.h
+      const scale = Math.min(1, 1600 / Math.max(canvasW, canvasH))
+      canvas.width = Math.round(canvasW * scale * dpr); canvas.height = Math.round(canvasH * scale * dpr)
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      ctx.scale(dpr, dpr)
+      const designCanvas = makeFaceCanvas(project, project.activeFace, occasion, fonts, imagesRef.current, Math.round(canvasW * scale), Math.round(canvasH * scale))
+      ctx.drawImage(designCanvas, 0, 0)
+    }
+  }
+  useEffect(() => {
+    if (!animate) { drawPreview(); return }
+    let raf = 0, start = 0
+    const tick = (now: number) => {
+      if (!start) start = now
+      const canvas = canvasRef.current
+      if (!canvas) return
+      const elapsed = (now - start) / 1000
+      if (project.mode === 'trifold') {
+        const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, 1440, 950, true)
+        canvas.width = sheet.width; canvas.height = sheet.height
+        const ctx = canvas.getContext('2d'); if (ctx) { ctx.drawImage(sheet, 0, 0); drawThemeDecor(ctx, canvas.width, canvas.height, occasion, theme.accent, 'stars', elapsed) }
+      } else {
+        const s = currentSize, scale = Math.min(1, 1600 / Math.max(s.w, s.h))
+        canvas.width = Math.round(s.w * scale); canvas.height = Math.round(s.h * scale)
+        const ctx = canvas.getContext('2d')
+        if (ctx) drawDesign(ctx, canvas.width, canvas.height, design, occasion, fonts, imagesRef.current, elapsed, project.brand, project.activeFace)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [project, animate, occasion, fonts, theme, sheetInside, currentSize.w, currentSize.h, design])
+  useEffect(() => {
+    const handle = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault(); if (e.shiftKey) redo(); else undo()
+      }
+    }
+    window.addEventListener('keydown', handle)
+    return () => window.removeEventListener('keydown', handle)
+  }, [project])
+  useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate])
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (preview || project.mode === 'trifold') return
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const px = (e.clientX - rect.left) / rect.width, py = (e.clientY - rect.top) / rect.height
+    const found = [...design.layers].reverse().find(layer => Math.abs(px - layer.x) < layer.w / 2 && Math.abs(py - layer.y) < layer.h / 2)
+    if (!found) { setSelectedLayer(null); return }
+    setSelectedLayer(found.id)
+    dragRef.current = { face: project.activeFace, id: found.id, x: found.x, y: found.y, startX: px, startY: py, project }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current
+    const canvas = canvasRef.current
+    if (!drag || !canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const px = (e.clientX - rect.left) / rect.width, py = (e.clientY - rect.top) / rect.height
+    const x = Math.max(0.04, Math.min(0.96, drag.x + px - drag.startX))
+    const y = Math.max(0.04, Math.min(0.96, drag.y + py - drag.startY))
+    setProject(old => ({ ...old, faces: { ...old.faces, [drag.face]: { ...old.faces[drag.face], layers: old.faces[drag.face].layers.map(l => l.id === drag.id ? { ...l, x, y } : l) } } }))
+  }
+  const onPointerUp = () => { if (dragRef.current) { historyRef.current.past.push(JSON.stringify(dragRef.current.project)); dragRef.current = null } }
+
+  const activeFaceCanvas = (face: FaceKey, quality = 1) => {
+    if (project.mode === 'card') {
+      const s = CARD_SIZES[project.size]
+      return makeFaceCanvas(project, face, occasion, fonts, imagesRef.current, s.w * quality, s.h * quality)
+    }
+    const paper = PRINT_SIZES[project.print.paper]
+    const landscape = project.print.paper === 'a4' || project.print.paper === 'letter' || project.mode === 'trifold'
+    const sw = Math.round((landscape ? paper.w : paper.h) * quality)
+    const sh = Math.round((landscape ? paper.h : paper.w) * quality)
+    return drawTriSheet(project, face === 'insideLeft' || TRI_INSIDE.includes(face), occasion, fonts, imagesRef.current, sw, sh)
+  }
+  const pngForFace = async (face: FaceKey) => {
+    const dpi = Number(project.print.quality)
+    if (project.mode === 'trifold') {
+      const p = PRINT_SIZES[project.print.paper]
+      const wIn = project.print.paper === 'a4' ? p.w : project.print.paper === 'letter' ? p.w : p.w
+      const hIn = project.print.paper === 'a4' ? p.h : project.print.paper === 'letter' ? p.h : p.h
+      const canvas = drawTriSheet(project, TRI_INSIDE.includes(face), occasion, fonts, imagesRef.current, Math.round(wIn * dpi), Math.round(hIn * dpi))
+      return canvasBlob(canvas)
+    }
+    const s = CARD_SIZES[project.size]
+    const print = PRINT_SIZES[project.print.paper]
+    const w = Math.round(print.w * dpi), h = Math.round(print.h * dpi)
+    const canvas = makeFaceCanvas(project, face, occasion, fonts, imagesRef.current, w, h)
+    return canvasBlob(canvas)
+  }
+  const exportImage = async (type: 'image/png' | 'image/jpeg' = 'image/png') => {
+    setBusy(true); setStatus('Preparing your high-resolution artwork…')
+    try {
+      const face = project.activeFace
+      const blob = await pngForFace(face)
+      const extension = type === 'image/jpeg' ? 'jpg' : 'png'
+      downloadBlob(blob, 'digitalivez-' + occasion + '-' + face + '.' + extension)
+      setStatus(faceName(face) + ' exported at ' + project.print.quality + ' DPI.')
+    } catch (err) { setStatus(err instanceof Error ? err.message : 'Image export failed.') }
+    finally { setBusy(false) }
+  }
+  const exportProject = () => {
+    const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' })
+    downloadBlob(blob, 'digitalivez-' + occasion + '-studio-project.json')
+    setStatus('Editable studio project saved as JSON. Import it later to continue editing.')
+  }
+  const importProject = (file?: File) => {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        const incoming = JSON.parse(String(reader.result || '')) as Project
+        if (!incoming.faces || !incoming.faces.front || !incoming.brand || !incoming.print) throw new Error('This file is not a Digitalivez studio project.')
+        commit({ ...createProject(occasion), ...incoming }, true)
+        setStatus('Project loaded. Review every side before printing.')
+      } catch (err) { setStatus(err instanceof Error ? err.message : 'Could not import this project.') }
+    }
+    reader.readAsText(file)
+  }
+  const exportPdf = async () => {
+    setBusy(true); setStatus('Preparing print-ready PDF…')
+    try {
+      const pdf = await PDFDocument.create()
+      const dpi = Number(project.print.quality)
+      const bleedIn = project.print.bleed / 25.4
+      const addCanvasPage = async (canvas: HTMLCanvasElement, wIn: number, hIn: number, crop: boolean) => {
+        const bytes = await canvasBlob(canvas)
+        const image = await pdf.embedPng(new Uint8Array(await bytes.arrayBuffer()))
+        const pageW = (wIn + bleedIn * 2) * 72, pageH = (hIn + bleedIn * 2) * 72
+        const page = pdf.addPage([pageW, pageH])
+        page.drawImage(image, { x: 0, y: 0, width: pageW, height: pageH })
+        if (crop && project.print.cropMarks) {
+          const inset = bleedIn * 72, len = 7
+          const draw = (x1: number, y1: number, x2: number, y2: number) => page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.45, color: { r: 0.1, g: 0.1, b: 0.1 } })
+          for (const x of [inset, pageW - inset]) for (const y of [inset, pageH - inset]) {
+            draw(x - len, y, x + len, y); draw(x, y - len, x, y + len)
+          }
+        }
+      }
+      if (project.mode === 'trifold') {
+        const paper = PRINT_SIZES[project.print.paper]
+        const wIn = thisLandscape(project.print.paper) ? paper.w : paper.h
+        const hIn = thisLandscape(project.print.paper) ? paper.h : paper.w
+        for (const inside of [false, true]) {
+          const canvas = drawTriSheet(project, inside, occasion, fonts, imagesRef.current, Math.round(wIn * dpi), Math.round(hIn * dpi), false)
+          await addCanvasPage(canvas, wIn, hIn, true)
+        }
+      } else {
+        const p = PRINT_SIZES[project.print.paper]
+        const wIn = p.w, hIn = p.h
+        const faces: FaceKey[] = project.print.includeBack ? ['front', 'back'] : [project.activeFace]
+        for (const face of faces) {
+          const canvas = makeFaceCanvas(project, face, occasion, fonts, imagesRef.current, Math.round(wIn * dpi), Math.round(hIn * dpi))
+          await addCanvasPage(canvas, wIn, hIn, true)
+        }
+      }
+      const bytes = await pdf.save()
+      downloadBlob(new Blob([bytes], { type: 'application/pdf' }), 'digitalivez-' + occasion + (project.mode === 'trifold' ? '-tri-fold-print' : '-two-sided-card') + '.pdf')
+      setStatus(project.mode === 'trifold' ? 'Two-page tri-fold PDF ready: outside first, inside second.' : project.print.includeBack ? 'Two-sided PDF ready: front page first, reverse side second.' : 'Print PDF ready.')
+    } catch (err) { setStatus(err instanceof Error ? err.message : 'PDF export failed.') }
+    finally { setBusy(false) }
+  }
+  const exportBundle = async () => {
+    setBusy(true); setStatus('Packing all sides and the editable project…')
+    try {
+      const zip = new JSZip()
+      zip.file('studio-project.json', JSON.stringify(project, null, 2))
+      if (project.mode === 'trifold') {
+        zip.file('outside-trifold.png', await pngForFace('front'))
+        zip.file('inside-trifold.png', await pngForFace('insideCenter'))
+      } else {
+        zip.file('front.png', await pngForFace('front'))
+        if (project.print.includeBack) zip.file('back.png', await pngForFace('back'))
+      }
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })
+      downloadBlob(blob, 'digitalivez-' + occasion + '-complete-design.zip')
+      setStatus('Complete design bundle downloaded with editable project and every printable side.')
+    } catch (err) { setStatus(err instanceof Error ? err.message : 'Could not create the bundle.') }
+    finally { setBusy(false) }
+  }
+  const exportGif = async () => {
+    setBusy(true); setStatus('Creating an animated greeting…')
+    try {
+      const s = project.mode === 'trifold' ? { w: 720, h: 475 } : { w: 480, h: 600 }
+      const frames = []
+      const canvas = makeCanvas(s.w, s.h)
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('Animation canvas unavailable.')
+      for (let i = 0; i < 20; i++) {
+        if (project.mode === 'trifold') {
+          const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, s.w, s.h)
+          ctx.drawImage(sheet, 0, 0)
+          drawThemeDecor(ctx, s.w, s.h, occasion, theme.accent, 'stars', i / 5)
+        } else drawDesign(ctx, s.w, s.h, design, occasion, fonts, imagesRef.current, i / 5, project.brand, project.activeFace)
+        frames.push({ data: ctx.getImageData(0, 0, s.w, s.h).data, delayCs: 16 })
+        if (i % 5 === 0) await new Promise(resolve => setTimeout(resolve, 0))
+      }
+      downloadBlob(encodeGif(s.w, s.h, frames), 'digitalivez-' + occasion + '-animated.gif')
+      setStatus('Animated GIF created. Use it in messaging or digital campaigns.')
+    } catch (err) { setStatus(err instanceof Error ? err.message : 'GIF export failed.') }
+    finally { setBusy(false) }
+  }
+  const exportVideo = async () => {
+    setBusy(true); setStatus('Rendering the motion preview…')
+    try {
+      const s = project.mode === 'trifold' ? { w: 960, h: 633 } : { w: 720, h: 900 }
+      const canvas = makeCanvas(s.w, s.h), ctx = canvas.getContext('2d')
+      if (!ctx || !('captureStream' in canvas) || typeof MediaRecorder === 'undefined') throw new Error('Video export is not supported in this browser. Try the animated GIF instead.')
+      const stream = canvas.captureStream(30)
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm'
+      const recorder = new MediaRecorder(stream, { mimeType: mime })
+      const chunks: BlobPart[] = []
+      const done = new Promise<Blob>((resolve, reject) => {
+        recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
+        recorder.onerror = () => reject(new Error('Video recording failed.'))
+        recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }))
+      })
+      recorder.start()
+      const start = performance.now()
+      await new Promise<void>(resolve => {
+        const tick = (now: number) => {
+          const t = (now - start) / 1000
+          if (project.mode === 'trifold') {
+            const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, s.w, s.h)
+            ctx.drawImage(sheet, 0, 0); drawThemeDecor(ctx, s.w, s.h, occasion, theme.accent, 'stars', t)
+          } else drawDesign(ctx, s.w, s.h, design, occasion, fonts, imagesRef.current, t, project.brand, project.activeFace)
+          if (t < 4) requestAnimationFrame(tick); else resolve()
+        }
+        requestAnimationFrame(tick)
+      })
+      recorder.stop()
+      const blob = await done
+      downloadBlob(blob, 'digitalivez-' + occasion + '-motion.webm')
+      stream.getTracks().forEach(track => track.stop())
+      setStatus('Motion greeting exported as WebM video.')
+    } catch (err) { setStatus(err instanceof Error ? err.message : 'Video export failed.') }
+    finally { setBusy(false) }
+  }
+  const shareDesign = async () => {
+    try {
+      const blob = await pngForFace(project.activeFace)
+      const file = new File([blob], 'greeting-' + occasion + '.png', { type: 'image/png' })
+      if (navigator.share && navigator.canShare?.({ files: [file] })) await navigator.share({ title: theme.name + ' greeting', text: design.headline, files: [file] })
+      else downloadBlob(blob, 'greeting-' + occasion + '.png')
+      setStatus('Your greeting is ready to share.')
+    } catch { setStatus('Sharing was cancelled or is not supported here. Use Download PNG instead.') }
+  }
+  const clearProject = () => {
+    if (!window.confirm('Start a new project? Your current design will be replaced.')) return
+    historyRef.current = { past: [], future: [] }
+    const blank = createProject(occasion)
+    setProject(blank); setSelectedLayer(null); setStatus('A fresh studio project is ready.')
+  }
+  const switchMode = (mode: StudioMode) => {
+    historyRef.current.past.push(snapshot())
+    setProject(old => ({ ...old, mode, activeFace: mode === 'card' ? 'front' : 'front' }))
+    setSelectedLayer(null)
+    setStatus(mode === 'trifold' ? 'Tri-fold studio opened. Select any of the six panels to edit it independently.' : 'Two-sided card studio opened.')
+  }
+
+  const tabButton = (id: typeof tab, label: string, Icon: React.ComponentType<{ size?: number; className?: string }>) => (
+    <button key={id} type="button" onClick={() => setTab(id)} aria-pressed={tab === id}
+      className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (tab === id ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}>
+      <Icon size={16} />{label}
+    </button>
+  )
+  const inputClass = 'w-full min-h-11 rounded-xl border border-[#d9ded8] bg-white px-3.5 py-2.5 text-sm text-[#20312d] outline-none transition placeholder:text-[#9aa49e] focus:border-[#a78b55] focus:ring-2 focus:ring-[#c4a66a30]'
+  const labelClass = 'mb-1.5 block text-[11px] font-bold uppercase tracking-[.14em] text-[#748078]'
+  const smallButton = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#d9ded8] bg-white px-3 py-2 text-xs font-semibold text-[#34433e] transition hover:border-[#b8a579] hover:bg-[#fffdf7] disabled:cursor-not-allowed disabled:opacity-45'
+  const primaryButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#163e36] px-4 py-2.5 text-sm font-semibold text-[#fff4d7] shadow-lg shadow-[#0d332b22] transition hover:bg-[#1f5447] disabled:cursor-not-allowed disabled:opacity-50'
+  const faceList: FaceKey[] = project.mode === 'card' ? ['front', 'back'] : (sheetInside ? TRI_INSIDE : TRI_OUTSIDE)
+  const displayAspect = project.mode === 'trifold' ? '1.52 / 1' : currentSize.w + ' / ' + currentSize.h
+  const currentTemplate = TEMPLATE_PRESETS.find(t => t.id === design.template) || TEMPLATE_PRESETS[0]
+  const greetingsCategoryList = ['All', ...Array.from(new Set(availableGreetings.map(g => g.category)))]
+
+  return (
+    <section className="mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]">
+      <div className="relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_80%_-35%,rgba(211,177,105,.2),transparent_42%),linear-gradient(120deg,#102c27,#071814_62%,#101c2a)] px-4 py-5 text-white sm:px-7 sm:py-6">
+        <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full border border-[#e4c77f1c] shadow-[0_0_120px_40px_rgba(212,177,105,.08)]" />
+        <div className="relative flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <div className="min-w-0">
+            <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.22em] text-[#d7bb7b]">
+              <Sparkles size={13} /> DIGITALIVEZ CREATIVE SUITE <span className="h-px w-7 bg-[#d7bb7b66]" />
+              <span className="text-white/45">{theme.eyebrow}</span>
+            </div>
+            <h2 className="font-serif text-2xl font-medium tracking-tight text-[#fff5df] sm:text-3xl">{theme.name} Card & Print Studio</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">Design a keepsake, create a two-sided card or build a six-panel business brochure. One project, every side, print-ready.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
+            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
+            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={exportProject}><FileJson size={15} /> Save project</button>
+            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#d9bd7b] px-4 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => setTab('print')}><Printer size={15} /> Print studio</button>
+          </div>
+        </div>
+        <div className="relative mt-5 flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-[10px] font-bold uppercase tracking-[.16em] text-white/40">Project type</span>
+          <button type="button" onClick={() => switchMode('card')} aria-pressed={project.mode === 'card'} className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ' + (project.mode === 'card' ? 'border-[#d7bd7d] bg-[#d7bd7d] text-[#152820]' : 'border-white/15 bg-white/[.05] text-white/75 hover:bg-white/10')}><PanelTop size={15} /> Two-sided card</button>
+          <button type="button" onClick={() => switchMode('trifold')} aria-pressed={project.mode === 'trifold'} className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ' + (project.mode === 'trifold' ? 'border-[#d7bd7d] bg-[#d7bd7d] text-[#152820]' : 'border-white/15 bg-white/[.05] text-white/75 hover:bg-white/10')}><LayoutTemplate size={15} /> Tri-fold business brochure</button>
+          <span className="ml-auto hidden items-center gap-1.5 text-[10px] text-white/40 sm:inline-flex"><ShieldCheck size={13} /> Autosaves on this device</span>
+        </div>
+      </div>
+
+      <div className="grid min-h-[780px] lg:grid-cols-[minmax(0,1fr)_430px]">
+        <div className="relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#cbb47c]">{project.mode === 'trifold' ? (sheetInside ? 'INSIDE SPREAD' : 'OUTSIDE SPREAD') : 'LIVE CANVAS'}</p>
+              <p className="mt-1 text-sm font-semibold text-white/90">{project.mode === 'trifold' ? 'Three panels · print layout' : faceName(project.activeFace)}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[.05] px-3 text-[11px] font-semibold text-white/75 hover:bg-white/10" onClick={() => { setPreview(!preview); setSelectedLayer(null) }}><Eye size={14} /> {preview ? 'Exit preview' : 'Clean preview'}</button>
+              <button type="button" className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-[11px] font-semibold ' + (animate ? 'border-[#cbb47c] bg-[#cbb47c] text-[#172820]' : 'border-white/10 bg-white/[.05] text-white/75')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
+            </div>
+          </div>
+          <div className="relative flex min-h-[380px] flex-1 items-center justify-center overflow-hidden rounded-[24px] border border-white/[.07] bg-[radial-gradient(ellipse_at_50%_52%,rgba(255,255,255,.075),transparent_58%),linear-gradient(135deg,rgba(255,255,255,.035),rgba(255,255,255,0))] p-3 sm:min-h-[560px] sm:p-7">
+            <div className="pointer-events-none absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(225,203,151,.35) .65px,transparent .65px)', backgroundSize: '22px 22px' }} />
+            <div className="pointer-events-none absolute left-[12%] top-[15%] h-28 w-28 rounded-full bg-[#d9bd7b]/10 blur-3xl" />
+            <div className="pointer-events-none absolute bottom-[9%] right-[14%] h-36 w-36 rounded-full bg-[#8fb6ac]/10 blur-3xl" />
+            <div className="relative z-10 max-h-full max-w-full rounded-[3px] shadow-[0_35px_70px_-24px_rgba(0,0,0,.88)] ring-1 ring-white/10" style={{ aspectRatio: displayAspect, width: project.mode === 'trifold' ? '100%' : 'auto', height: 'auto' }}>
+              <canvas ref={canvasRef} role="img" aria-label={project.mode === 'trifold' ? 'Tri-fold outside or inside panel preview' : theme.name + ' card design preview'}
+                onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+                className={'block max-h-[64vh] max-w-full touch-none ' + (project.mode === 'trifold' ? 'w-full' : 'h-auto w-auto')}
+                style={{ aspectRatio: displayAspect, maxWidth: '100%', objectFit: 'contain' }} />
+            </div>
+            {!preview && project.mode === 'card' && <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/10 bg-black/30 px-3 py-1.5 text-[10px] text-white/55 backdrop-blur">Select a layer on the artwork, drag to reposition · edit exact values in Elements</p>}
+          </div>
+          <div className="mt-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-white/45">{project.mode === 'card' ? 'CARD SIDES' : 'BROCHURE PANELS'}</p>
+              <span className="text-[10px] text-white/35">{project.mode === 'card' ? '2 editable sides' : '6 editable panels · 2 print pages'}</span>
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-2">
+              {(project.mode === 'card' ? (['front', 'back'] as FaceKey[]) : (sheetInside ? TRI_INSIDE : TRI_OUTSIDE)).map((face, index) => {
+                const d = project.faces[face]
+                const chosen = project.activeFace === face
+                return <button key={face} type="button" onClick={() => setActiveFace(face)} aria-pressed={chosen}
+                  className={'group min-w-[118px] flex-1 rounded-xl border p-2 text-left transition sm:min-w-0 ' + (chosen ? 'border-[#d9bd7b] bg-[#d9bd7b]/10 shadow-[0_0_0_1px_rgba(217,189,123,.18)]' : 'border-white/10 bg-white/[.035] hover:bg-white/[.07]')}>
+                  <span className="mb-2 block h-12 rounded-lg border border-white/10" style={{ background: 'linear-gradient(145deg,' + d.backgroundA + ',' + d.backgroundB + ')' }}>
+                    <span className="flex h-full items-center justify-center font-serif text-[10px]" style={{ color: d.headlineColor }}>{d.headline.slice(0, 18)}</span>
+                  </span>
+                  <span className={'block truncate text-[10px] font-semibold ' + (chosen ? 'text-[#f1dba9]' : 'text-white/65')}>{faceName(face)}</span>
+                  <span className="mt-0.5 block text-[9px] text-white/35">{d.layers.length} elements</span>
+                </button>
+              })}
+            </div>
+            {project.mode === 'trifold' && <div className="mt-1 flex gap-2">
+              <button type="button" className={'min-h-9 rounded-lg px-3 text-[10px] font-semibold ' + (!sheetInside ? 'bg-[#d9bd7b] text-[#172820]' : 'bg-white/5 text-white/65')} onClick={() => setActiveFace('front')}>Outside · front / back / flap</button>
+              <button type="button" className={'min-h-9 rounded-lg px-3 text-[10px] font-semibold ' + (sheetInside ? 'bg-[#d9bd7b] text-[#172820]' : 'bg-white/5 text-white/65')} onClick={() => setActiveFace('insideCenter')}>Inside · three panels</button>
+            </div>}
+          </div>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button type="button" className={primaryButton} disabled={busy} onClick={() => exportImage('image/png')}><Download size={15} /> Download PNG</button>
+            <button type="button" className={smallButton} disabled={busy} onClick={exportPdf}><FileText size={15} /> Print-ready PDF</button>
+            <button type="button" className={smallButton} disabled={busy} onClick={shareDesign}><Share2 size={15} /> Share</button>
+            <button type="button" className={smallButton} disabled={busy} onClick={exportBundle}><FolderOpen size={15} /> Complete bundle</button>
+          </div>
+          <p className="mt-2 text-center text-[10px] leading-relaxed text-white/35">Artwork is rendered locally in your browser. Your photos and business details are not uploaded.</p>
+          {status && <div role="status" aria-live="polite" className="mt-3 rounded-xl border border-[#d5b870]/20 bg-[#d5b870]/10 px-3.5 py-2.5 text-xs text-[#f3e5c7]">{busy && <LoaderCircle className="mr-2 inline animate-spin" size={13} />}{status}</div>}
+        </div>
+
+        <aside className="flex min-w-0 flex-col border-t border-[#e4e3dc] bg-[#f7f6f1] text-[#24342f] lg:border-l lg:border-t-0">
+          <div className="border-b border-[#e6e5de] p-4 sm:p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#9a8456]">CREATIVE WORKSPACE</p><p className="mt-1 text-base font-semibold tracking-tight text-[#21352e]">Edit your design</p></div>
+              <button type="button" onClick={clearProject} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-[#7c8880] hover:bg-white hover:text-[#9b4138]"><RotateCcw size={13} /> New</button>
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio tools">
+              {tabButton('design', 'Design', Palette)}
+              {tabButton('content', 'Content', Type)}
+              {tabButton('elements', 'Elements', Layers3)}
+              {tabButton('brand', 'Business', BadgeCheck)}
+              {tabButton('print', 'Print', Printer)}
+            </div>
+          </div>
+          <div className="min-h-[500px] flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+            {tab === 'design' && <>
+              <div>
+                <div className="mb-2 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#748078]">Art direction</p><span className="text-[10px] text-[#a28d60]">12 curated looks</span></div>
+                <div className="grid grid-cols-2 gap-2">
+                  {TEMPLATE_PRESETS.map(t => <button key={t.id} type="button" onClick={() => applyTemplate(t.id)} aria-pressed={design.template === t.id}
+                    className={'group overflow-hidden rounded-xl border p-2 text-left transition ' + (design.template === t.id ? 'border-[#ad925e] bg-white shadow-md ring-1 ring-[#ad925e]/35' : 'border-[#e1e2da] bg-white/65 hover:border-[#c2b58f]')}>
+                    <span className="flex h-14 items-center justify-center rounded-lg" style={{ background: 'radial-gradient(circle at 50% 30%,' + t.accent + '45,transparent 42%),linear-gradient(135deg,' + t.a + ',' + t.b + ')' }}>
+                      <span className="font-serif text-[13px]" style={{ color: t.title }}>Aa</span>
+                    </span>
+                    <span className="mt-2 block text-[11px] font-bold text-[#2c4038]">{t.name}</span>
+                    <span className="mt-0.5 block text-[9px] text-[#8b968d]">{t.note}</span>
+                  </button>)}
+                </div>
+              </div>
+              <div className="border-t border-[#e5e5de] pt-4">
+                <label className={labelClass}>Canvas format</label>
+                <select className={inputClass} value={project.size} onChange={e => setProject(old => ({ ...old, size: e.target.value as Project['size'] }))}>
+                  {Object.entries(CARD_SIZES).map(([id, v]) => <option key={id} value={id}>{v.label} · {v.w} × {v.h}</option>)}
+                </select>
+              </div>
+              <div className="border-t border-[#e5e5de] pt-4">
+                <p className={labelClass}>Colour direction</p>
+                <div className="mb-3 grid grid-cols-3 gap-2">
+                  <label className="text-[10px] text-[#7c8980]">Background 1<input aria-label="First background colour" type="color" className="mt-1 h-10 w-full cursor-pointer rounded-lg border border-[#d9ded8] bg-white p-1" value={design.backgroundA} onChange={e => patchDesign({ backgroundA: e.target.value })} /></label>
+                  <label className="text-[10px] text-[#7c8980]">Background 2<input aria-label="Second background colour" type="color" className="mt-1 h-10 w-full cursor-pointer rounded-lg border border-[#d9ded8] bg-white p-1" value={design.backgroundB} onChange={e => patchDesign({ backgroundB: e.target.value })} /></label>
+                  <label className="text-[10px] text-[#7c8980]">Accent<input aria-label="Accent colour" type="color" className="mt-1 h-10 w-full cursor-pointer rounded-lg border border-[#d9ded8] bg-white p-1" value={design.accent} onChange={e => patchDesign({ accent: e.target.value })} /></label>
+                </div>
+                <div className="flex flex-wrap gap-2">{PALETTE.map(c => <button key={c} type="button" aria-label={'Apply colour ' + c} aria-pressed={design.accent.toLowerCase() === c.toLowerCase()} onClick={() => patchDesign({ accent: c })} className={'h-8 w-8 rounded-full border-2 transition ' + (design.accent.toLowerCase() === c.toLowerCase() ? 'border-[#253c34] ring-2 ring-[#d6c49b]' : 'border-white shadow-sm')} style={{ backgroundColor: c }} />)}</div>
+              </div>
+              <div className="border-t border-[#e5e5de] pt-4">
+                <label className={labelClass}>Frame & finish</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['none', 'thin', 'double', 'gold', 'dotted'] as Design['border'][]).map(b => <button key={b} type="button" aria-pressed={design.border === b} onClick={() => patchDesign({ border: b }, true)} className={'min-h-10 rounded-lg border text-[10px] font-semibold capitalize ' + (design.border === b ? 'border-[#9e8554] bg-[#eee8d9] text-[#604d2d]' : 'border-[#dfe1d9] bg-white text-[#647169]')}>{b === 'none' ? 'No frame' : b}</button>)}
+                </div>
+              </div>
+              <div className="border-t border-[#e5e5de] pt-4">
+                <label className={labelClass}>Watermark</label>
+                <input className={inputClass} value={design.watermark} onChange={e => patchDesign({ watermark: e.target.value })} placeholder="Your brand, signature or URL" />
+                <label className="mt-2 flex min-h-10 items-center gap-2 text-xs text-[#66736b]"><input type="checkbox" checked={design.watermarkOn} onChange={e => patchDesign({ watermarkOn: e.target.checked })} className="h-4 w-4 accent-[#315c4d]" /> Show watermark</label>
+                {design.watermarkOn && <input aria-label="Watermark opacity" type="range" min="0.1" max="1" step="0.05" value={design.watermarkOpacity} onChange={e => patchDesign({ watermarkOpacity: Number(e.target.value) })} className="w-full accent-[#315c4d]" />}
+              </div>
+            </>}
+
+            {tab === 'content' && <>
+              <div className="flex items-start justify-between gap-3 rounded-xl border border-[#e3e3da] bg-white p-3">
+                <div><p className="text-xs font-bold text-[#2d4138]">{faceName(project.activeFace)}</p><p className="mt-1 text-[10px] text-[#879188]">{FACE_META[project.activeFace].sub}</p></div>
+                <span className="rounded-full bg-[#edf2ec] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#527060]">Editing this side</span>
+              </div>
+              <div><label className={labelClass} htmlFor="studio-recipient">Recipient / opening line</label><input id="studio-recipient" dir="auto" className={inputClass} value={design.recipient} onChange={e => patchDesign({ recipient: e.target.value })} placeholder="Dear friends, / پیارے..." /></div>
+              <div><label className={labelClass} htmlFor="studio-headline">Main headline</label><input id="studio-headline" dir="auto" className={inputClass} value={design.headline} onChange={e => patchDesign({ headline: e.target.value })} placeholder="Your headline" /></div>
+              <div><label className={labelClass} htmlFor="studio-message">Message</label><textarea id="studio-message" dir="auto" rows={5} className={inputClass + ' resize-y'} value={design.message} onChange={e => patchDesign({ message: e.target.value })} placeholder="Write a personal note or business message…" /><p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">English, Urdu, Arabic and Roman Urdu supported. Text is fitted to the composition to reduce collisions.</p></div>
+              <div><label className={labelClass} htmlFor="studio-sender">Sign-off / sender</label><input id="studio-sender" dir="auto" className={inputClass} value={design.sender} onChange={e => patchDesign({ sender: e.target.value })} placeholder="With love, The Ahmed Family" /></div>
+              <div>
+                <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Curated message library</p><button type="button" className="text-[10px] font-semibold text-[#a18856]" onClick={() => patchDesign({ message: availableGreetings[Math.floor(Math.random() * availableGreetings.length)]?.text || design.message }, true)}>Surprise me</button></div>
+                <div className="mb-2 flex gap-1 overflow-x-auto pb-1">{greetingsCategoryList.map(cat => <button key={cat} type="button" onClick={() => setGreetingCategory(cat)} className={'min-h-8 shrink-0 rounded-full px-3 text-[10px] font-semibold ' + (greetingCategory === cat ? 'bg-[#284b40] text-white' : 'bg-white text-[#68766d]')}>{cat}</button>)}</div>
+                <div className="max-h-52 space-y-1 overflow-auto pr-1">{filteredGreetings.map((g, i) => <button key={i} type="button" dir="auto" className="block min-h-11 w-full rounded-lg border border-transparent bg-white px-3 py-2 text-left text-[11px] leading-relaxed text-[#536159] hover:border-[#c7b486] hover:bg-[#fffdf6]" onClick={() => patchDesign({ message: g.text }, true)}><span className="mr-1 font-bold text-[#9c8150]">{g.category} ·</span>{g.text}</button>)}</div>
+              </div>
+            </>}
+
+            {tab === 'elements' && <>
+              <div>
+                <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Art elements</p><span className="text-[10px] text-[#909991]">Select to add</span></div>
+                <div className="relative"><Search className="absolute left-3 top-3 text-[#9aa39c]" size={14} /><input className={inputClass + ' pl-9'} value={stickerSearch} onChange={e => setStickerSearch(e.target.value)} placeholder="Find a motif, sticker or symbol…" /></div>
+                <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">{stickerCategories.map(cat => <button key={cat} type="button" onClick={() => setStickerCategory(cat)} className={'min-h-8 shrink-0 rounded-full px-3 text-[10px] font-semibold ' + (stickerCategory === cat ? 'bg-[#284b40] text-white' : 'bg-white text-[#68766d]')}>{cat}</button>)}</div>
+                <div className="mt-2 grid grid-cols-4 gap-2">
+                  {filteredStickers.slice(0, 36).map((item: any, i) => <button key={(item.id || item.name) + i} type="button" title={'Add ' + item.name} onClick={() => addSticker({ name: item.name, emoji: item.emoji || '', src: item.src })} className="flex aspect-square min-h-14 items-center justify-center rounded-xl border border-[#e1e3da] bg-white text-2xl shadow-sm transition hover:-translate-y-0.5 hover:border-[#bba36f] hover:shadow-md">{item.src ? <img src={item.src} alt="" className="h-10 w-10 object-contain" /> : item.emoji}</button>)}
+                </div>
+                {filteredStickers.length === 0 && <p className="py-5 text-center text-xs text-[#879189]">No matching elements found.</p>}
+              </div>
+              <div className="border-t border-[#e5e5de] pt-4">
+                <p className={labelClass}>Add your own elements</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className={smallButton + ' cursor-pointer'}><ImagePlus size={14} /> Upload photo<input type="file" accept="image/*" className="sr-only" onChange={e => { addPhoto(e.target.files?.[0]); e.currentTarget.value = '' }} /></label>
+                  <button type="button" className={smallButton} onClick={addTextLayer}><Plus size={14} /> Add text layer</button>
+                </div>
+              </div>
+              <div className="border-t border-[#e5e5de] pt-4">
+                <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Layer stack</p><span className="text-[10px] text-[#879189]">{design.layers.length} elements</span></div>
+                <div className="space-y-1.5">{design.layers.map((layer, i) => <div key={layer.id} className={'flex items-center gap-2 rounded-xl border p-2 ' + (selectedLayer === layer.id ? 'border-[#b49a66] bg-[#f0ebdf]' : 'border-[#e3e4dc] bg-white')}>
+                  <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSelectedLayer(layer.id)}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#edf0e9] text-sm">{layer.kind === 'photo' ? '▧' : layer.kind === 'text' ? 'T' : layer.emoji || '✦'}</span><span className="truncate text-[11px] font-semibold text-[#4c5a51]">{layer.name || ('Layer ' + (i + 1))}</span></button>
+                  <button type="button" title="Duplicate layer" onClick={() => duplicateLayer(layer)} className="rounded-lg p-2 text-[#829087] hover:bg-white"><Copy size={13} /></button>
+                  <button type="button" title="Delete layer" onClick={() => deleteLayer(layer.id)} className="rounded-lg p-2 text-[#a66f68] hover:bg-white"><Trash2 size={13} /></button>
+                </div>)}
+                {design.layers.length === 0 && <p className="rounded-xl border border-dashed border-[#d6dcd3] bg-white/60 px-3 py-5 text-center text-xs text-[#89948b]">Your layers will appear here. Add a photo, motif or custom text to get started.</p>}
+                </div>
+              </div>
+              {selectedLayer && design.layers.find(l => l.id === selectedLayer) && (() => {
+                const layer = design.layers.find(l => l.id === selectedLayer)!
+                return <div className="space-y-3 rounded-xl border border-[#dfe1d9] bg-white p-3">
+                  <div className="flex items-center justify-between"><p className="text-xs font-bold text-[#34483e]">Edit selected layer</p><button type="button" className="rounded-lg p-1.5 text-[#88928b] hover:bg-[#f2f3ed]" onClick={() => setSelectedLayer(null)}><X size={14} /></button></div>
+                  {layer.kind === 'text' && <div><label className={labelClass}>Text content</label><input className={inputClass} value={layer.text || ''} onChange={e => updateLayer({ text: e.target.value })} /></div>}
+                  <label className="block text-[10px] text-[#718078]">Horizontal position · {Math.round(layer.x * 100)}%<input type="range" min="4" max="96" value={Math.round(layer.x * 100)} onChange={e => updateLayer({ x: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]" /></label>
+                  <label className="block text-[10px] text-[#718078]">Vertical position · {Math.round(layer.y * 100)}%<input type="range" min="4" max="96" value={Math.round(layer.y * 100)} onChange={e => updateLayer({ y: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]" /></label>
+                  <label className="block text-[10px] text-[#718078]">Scale · {Math.round(layer.w * 100)}%<input type="range" min="5" max="90" value={Math.round(layer.w * 100)} onChange={e => updateLayer({ w: Number(e.target.value) / 100, h: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]" /></label>
+                  <label className="block text-[10px] text-[#718078]">Rotation · {layer.rotation}°<input type="range" min="-180" max="180" value={layer.rotation} onChange={e => updateLayer({ rotation: Number(e.target.value) })} className="mt-1 w-full accent-[#315c4d]" /></label>
+                  <label className="block text-[10px] text-[#718078]">Opacity · {Math.round(layer.opacity * 100)}%<input type="range" min="10" max="100" value={Math.round(layer.opacity * 100)} onChange={e => updateLayer({ opacity: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]" /></label>
+                  {layer.kind === 'photo' && <div><label className={labelClass}>Photo mask</label><select className={inputClass} value={layer.frame} onChange={e => updateLayer({ frame: e.target.value as Layer['frame'] })}><option value="none">No frame</option><option value="rounded">Rounded corners</option><option value="circle">Circle crop</option></select></div>}
+                </div>
+              })()}
+            </>}
+
+            {tab === 'brand' && <>
+              <div className="rounded-xl border border-[#e1e3da] bg-white p-3.5">
+                <div className="flex items-start justify-between gap-3"><div><p className="text-sm font-bold text-[#2f443a]">Business identity</p><p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Use the same brand identity across the outer and inner panels.</p></div><label className="flex min-h-9 items-center gap-2 text-[10px] font-semibold text-[#587061]"><input type="checkbox" checked={project.brand.enabled} onChange={e => patchBrand({ enabled: e.target.checked })} className="h-4 w-4 accent-[#315c4d]" /> Show brand</label></div>
+              </div>
+              <div><label className={labelClass}>Business / organisation name</label><input className={inputClass} value={project.brand.name} onChange={e => patchBrand({ name: e.target.value })} placeholder="Your business name" /></div>
+              <div><label className={labelClass}>Tagline</label><input className={inputClass} value={project.brand.tagline} onChange={e => patchBrand({ tagline: e.target.value })} placeholder="A short brand promise" /></div>
+              <div><label className={labelClass}>Website / landing page</label><div className="relative"><Globe className="absolute left-3 top-3 text-[#9aa39c]" size={14} /><input className={inputClass + ' pl-9'} value={project.brand.website} onChange={e => patchBrand({ website: e.target.value })} placeholder="https://yourbusiness.com" /></div></div>
+              <div className="grid grid-cols-2 gap-2"><div><label className={labelClass}>Email</label><div className="relative"><Mail className="absolute left-3 top-3 text-[#9aa39c]" size={14} /><input className={inputClass + ' pl-8'} value={project.brand.email} onChange={e => patchBrand({ email: e.target.value })} placeholder="hello@..." /></div></div><div><label className={labelClass}>Phone</label><div className="relative"><Phone className="absolute left-3 top-3 text-[#9aa39c]" size={14} /><input className={inputClass + ' pl-8'} value={project.brand.phone} onChange={e => patchBrand({ phone: e.target.value })} placeholder="+92 ..." /></div></div></div>
+              <div><label className={labelClass}>Address / location</label><input className={inputClass} value={project.brand.address} onChange={e => patchBrand({ address: e.target.value })} placeholder="Business address" /></div>
+              <div><label className={labelClass}>Call to action</label><input className={inputClass} value={project.brand.cta} onChange={e => patchBrand({ cta: e.target.value })} placeholder="Book a consultation · Visit us" /></div>
+              <div><label className={labelClass}>Logo file</label><label className={smallButton + ' w-full cursor-pointer'}><Upload size={14} /> {project.brand.logo ? 'Replace business logo' : 'Upload transparent logo'}<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="sr-only" onChange={e => { const file = e.target.files?.[0]; if (!file) return; if (file.size > 5 * 1024 * 1024) { setStatus('Logo must be smaller than 5 MB.'); return } const reader = new FileReader(); reader.onload = () => patchBrand({ logo: String(reader.result || ''), enabled: true }); reader.readAsDataURL(file); e.currentTarget.value = '' }} /></label>{project.brand.logo && <button type="button" onClick={() => patchBrand({ logo: '' })} className="mt-2 text-[10px] font-semibold text-[#a15f56]">Remove logo</button>}</div>
+              <label className="flex min-h-11 items-center gap-2 text-xs text-[#68766d]"><input type="checkbox" checked={project.brand.qrEnabled} onChange={e => patchBrand({ qrEnabled: e.target.checked })} className="h-4 w-4 accent-[#315c4d]" /><QrCode size={15} /> Add a scannable QR code to the back / contact panel</label>
+              <div className="rounded-xl border border-[#e2e4dd] bg-[#f0f2ec] p-3 text-[10px] leading-relaxed text-[#728078]">Business name, logo, contact details and QR are designed for the reverse side or inside-right panel. Review placement and safe margins before sending to print.</div>
+            </>}
+
+            {tab === 'print' && <>
+              <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
+                <p className="text-sm font-bold text-[#31473b]">Production setup</p>
+                <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Prepare artwork for home printing, a local print shop or a professional finishing workflow.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button type="button" aria-pressed={project.mode === 'card'} onClick={() => switchMode('card')} className={'min-h-20 rounded-xl border p-3 text-left ' + (project.mode === 'card' ? 'border-[#a58b5a] bg-[#f3eee2]' : 'border-[#e2e3dc] bg-white')}><PanelTop size={18} className="mb-2 text-[#876e42]" /><span className="block text-xs font-bold text-[#3e5147]">Two-sided card</span><span className="mt-1 block text-[9px] text-[#8b958d]">Front + reverse</span></button>
+                  <button type="button" aria-pressed={project.mode === 'trifold'} onClick={() => switchMode('trifold')} className={'min-h-20 rounded-xl border p-3 text-left ' + (project.mode === 'trifold' ? 'border-[#a58b5a] bg-[#f3eee2]' : 'border-[#e2e3dc] bg-white')}><LayoutTemplate size={18} className="mb-2 text-[#876e42]" /><span className="block text-xs font-bold text-[#3e5147]">Tri-fold brochure</span><span className="mt-1 block text-[9px] text-[#8b958d]">Six independent panels</span></button>
+                </div>
+              </div>
+              <div><label className={labelClass}>Print stock / sheet size</label><select className={inputClass} value={project.print.paper} onChange={e => patchPrint({ paper: e.target.value as PrintOptions['paper'] })}>{Object.entries(PRINT_SIZES).map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}</select></div>
+              <div><label className={labelClass}>Output resolution · {project.print.quality} DPI</label><select className={inputClass} value={project.print.quality} onChange={e => patchPrint({ quality: e.target.value as PrintOptions['quality'] })}><option value="300">300 DPI · professional print</option><option value="240">240 DPI · high quality</option><option value="150">150 DPI · draft / quick proof</option></select></div>
+              <div><label className={labelClass}>Bleed · {project.print.bleed} mm</label><input type="range" min="0" max="5" step="0.5" className="w-full accent-[#315c4d]" value={project.print.bleed} onChange={e => patchPrint({ bleed: Number(e.target.value) })} /><p className="mt-1 text-[9px] text-[#89938b]">Adds printable artwork beyond the trim edge. Confirm your printer's specification.</p></div>
+              <div><label className={labelClass}>Safe area · {project.print.safeMargin} mm</label><input type="range" min="2" max="12" step="1" className="w-full accent-[#315c4d]" value={project.print.safeMargin} onChange={e => patchPrint({ safeMargin: Number(e.target.value) })} /><p className="mt-1 text-[9px] text-[#89938b]">Keep text and logos inside this margin. Guide is shown in the studio; artwork exports clean.</p></div>
+              <div className="space-y-2 rounded-xl border border-[#e1e3db] bg-white p-3">
+                <label className="flex min-h-9 items-center gap-2 text-xs text-[#65736a]"><input type="checkbox" className="h-4 w-4 accent-[#315c4d]" checked={project.print.cropMarks} onChange={e => patchPrint({ cropMarks: e.target.checked })} /> Add crop marks to PDF</label>
+                <label className="flex min-h-9 items-center gap-2 text-xs text-[#65736a]"><input type="checkbox" className="h-4 w-4 accent-[#315c4d]" checked={project.print.foldGuides} onChange={e => patchPrint({ foldGuides: e.target.checked })} /> Show fold guides in preview</label>
+                {project.mode === 'card' && <label className="flex min-h-9 items-center gap-2 text-xs text-[#65736a]"><input type="checkbox" className="h-4 w-4 accent-[#315c4d]" checked={project.print.includeBack} onChange={e => patchPrint({ includeBack: e.target.checked })} /> Include back side in PDF</label>}
+                {project.mode === 'card' && <div><label className={labelClass}>Duplex / flip orientation</label><select className={inputClass} value={project.print.duplex} onChange={e => patchPrint({ duplex: e.target.value as PrintOptions['duplex'] })}><option value="flip-short">Flip on short edge</option><option value="flip-long">Flip on long edge</option></select></div>}
+              </div>
+              <button type="button" className={primaryButton + ' w-full'} disabled={busy} onClick={exportPdf}><Printer size={15} /> Export print-ready PDF</button>
+              <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={exportBundle}><FolderOpen size={14} /> Export full production bundle</button>
+              <div className="rounded-xl border border-[#e2e4dd] bg-[#eff2ec] p-3.5">
+                <button type="button" className="flex w-full items-center justify-between text-left text-xs font-bold text-[#40554a]" onClick={() => setShowPrintHelp(!showPrintHelp)}>Print shop hand-off notes <ChevronDown size={14} className={showPrintHelp ? 'rotate-180' : ''} /></button>
+                {showPrintHelp && <div className="mt-2 space-y-2 text-[10px] leading-relaxed text-[#78847b]"><p><strong>Two-sided card:</strong> PDF page 1 is the front; page 2 is the reverse. Confirm duplex flip direction with your printer before a full run.</p><p><strong>Tri-fold:</strong> PDF page 1 is the outside (fold-in flap, back cover, front cover from left to right). Page 2 is the inside spread. Ask your printer to check panel creep and fold allowance on a proof.</p><p><strong>Colour:</strong> Export is RGB. A print shop may convert to its CMYK profile. Request a physical proof for brand-critical colours.</p><p><strong>Bleed:</strong> The PDF includes the selected outer bleed and crop marks. Safe-area slider is a design reminder, not an automated content-repositioning lock.</p></div>}
+              </div>
+              <div className="grid grid-cols-2 gap-2 border-t border-[#e5e5de] pt-4">
+                <button type="button" className={smallButton} disabled={busy} onClick={exportGif}><Sparkles size={14} /> Animated GIF</button>
+                <button type="button" className={smallButton} disabled={busy} onClick={exportVideo}><Download size={14} /> Motion video</button>
+              </div>
+            </>}
+          </div>
+          <div className="border-t border-[#e2e3dc] bg-white/70 px-4 py-3 text-[9px] leading-relaxed text-[#8a958d] sm:px-5">
+            <div className="flex items-center gap-1.5"><Cloud size={12} /> Private browser draft · No account required · Project export recommended before clearing browser data</div>
+          </div>
+        </aside>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0c1e19] px-4 py-3 text-[9px] text-white/40 sm:px-6">
+        <span>Digitalivez Creative Studio · Designed for personal greetings and business print</span>
+        <span className="flex items-center gap-1.5"><ShieldCheck size={12} /> Local editing · 300 DPI print export · Editable project file</span>
+      </div>
+    </section>
+  )
+}
+function thisLandscape(paper: PrintOptions['paper']) { return paper === 'a4' || paper === 'letter' || paper === '5x7' || paper === 'a5' || paper === 'a6' }
