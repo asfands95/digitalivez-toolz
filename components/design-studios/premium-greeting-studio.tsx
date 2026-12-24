@@ -525,10 +525,12 @@ function drawDesign(
   }
 }
 function imageFromUrl(src: string, cache: Map<string, HTMLImageElement>, key: string, onLoad?: () => void) {
-  if (!src || cache.has(key)) return
+  if (!src) return
+  const current = cache.get(key)
+  if (current?.src === src) return
   const img = new Image()
   img.onload = () => onLoad?.()
-  img.onerror = () => undefined
+  img.onerror = () => { if (cache.get(key) === img) cache.delete(key) }
   img.src = src
   cache.set(key, img)
 }
