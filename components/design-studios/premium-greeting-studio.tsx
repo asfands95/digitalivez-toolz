@@ -841,12 +841,14 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       ctx.scale(dpr, dpr)
       const designCanvas = makeFaceCanvas(project, project.activeFace, occasion, fonts, imagesRef.current, Math.round(canvasW * scale), Math.round(canvasH * scale))
       ctx.drawImage(designCanvas, 0, 0)
-      const printDim = cardPrintDimensions(project)
-      const safePxX = designCanvas.width * project.print.safeMargin / (printDim.w * 25.4)
-      const safePxY = designCanvas.height * project.print.safeMargin / (printDim.h * 25.4)
-      ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.lineWidth = Math.max(1, designCanvas.width / 1300); ctx.setLineDash([designCanvas.width * 0.004, designCanvas.width * 0.004])
-      ctx.strokeRect(safePxX, safePxY, designCanvas.width - safePxX * 2, designCanvas.height - safePxY * 2)
-      ctx.restore()
+      if (!preview) {
+        const printDim = cardPrintDimensions(project)
+        const safePxX = designCanvas.width * project.print.safeMargin / (printDim.w * 25.4)
+        const safePxY = designCanvas.height * project.print.safeMargin / (printDim.h * 25.4)
+        ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.lineWidth = Math.max(1, designCanvas.width / 1300); ctx.setLineDash([designCanvas.width * 0.004, designCanvas.width * 0.004])
+        ctx.strokeRect(safePxX, safePxY, designCanvas.width - safePxX * 2, designCanvas.height - safePxY * 2)
+        ctx.restore()
+      }
     }
   }
   useEffect(() => {
@@ -882,7 +884,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [project])
-  useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate])
+  useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate, preview])
 
   const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     if (preview || project.mode === 'trifold') return
@@ -933,10 +935,12 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     setBusy(true); setStatus('Preparing your high-resolution artwork…')
     try {
       const face = project.activeFace
-      const blob = await pngForFace(face, type)
+      const blob = project.mode === 'card'
+        ? await canvasBlob(makeFaceCanvas(project, face, occasion, fonts, imagesRef.current, currentSize.w, currentSize.h), type)
+        : await pngForFace(face, type)
       const extension = type === 'image/jpeg' ? 'jpg' : 'png'
       downloadBlob(blob, 'digitalivez-' + occasion + '-' + face + '.' + extension)
-      setStatus(faceName(face) + ' exported at ' + project.print.quality + ' DPI.')
+      setStatus(project.mode === 'card' ? currentSize.label + ' artwork exported.' : faceName(face) + ' print artwork exported at ' + project.print.quality + ' DPI.')
     } catch (err) { setStatus(err instanceof Error ? err.message : 'Image export failed.') }
     finally { setBusy(false) }
   }
@@ -1022,7 +1026,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const exportGif = async () => {
     setBusy(true); setStatus('Creating an animated greeting…')
     try {
-      const s = project.mode === 'trifold' ? { w: 720, h: 475 } : { w: 480, h: 600 }
+      const s = project.mode === 'trifold'
+        ? { w: 720, h: Math.round(720 / triFoldAspect) }
+        : { w: 480, h: Math.round(480 / (currentSize.w / currentSize.h)) }
       const frames = []
       const canvas = makeCanvas(s.w, s.h)
       const ctx = canvas.getContext('2d')
@@ -1044,7 +1050,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const exportVideo = async () => {
     setBusy(true); setStatus('Rendering the motion preview…')
     try {
-      const s = project.mode === 'trifold' ? { w: 960, h: 633 } : { w: 720, h: 900 }
+      const s = project.mode === 'trifold'
+        ? { w: 960, h: Math.round(960 / triFoldAspect) }
+        : { w: 720, h: Math.round(720 / (currentSize.w / currentSize.h)) }
       const canvas = makeCanvas(s.w, s.h), ctx = canvas.getContext('2d')
       if (!ctx || !('captureStream' in canvas) || typeof MediaRecorder === 'undefined') throw new Error('Video export is not supported in this browser. Try the animated GIF instead.')
       const stream = canvas.captureStream(30)
@@ -1079,7 +1087,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }
   const shareDesign = async () => {
     try {
-      const blob = await pngForFace(project.activeFace)
+      const blob = project.mode === 'card'
+        ? await canvasBlob(makeFaceCanvas(project, project.activeFace, occasion, fonts, imagesRef.current, currentSize.w, currentSize.h))
+        : await pngForFace(project.activeFace)
       const file = new File([blob], 'greeting-' + occasion + '.png', { type: 'image/png' })
       if (navigator.share && navigator.canShare?.({ files: [file] })) await navigator.share({ title: theme.name + ' greeting', text: design.headline, files: [file] })
       else downloadBlob(blob, 'greeting-' + occasion + '.png')
