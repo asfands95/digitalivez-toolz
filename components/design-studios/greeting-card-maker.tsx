@@ -611,12 +611,12 @@ const EID_GREETINGS: Greeting[] = [
   { group: 'Chand Raat & Eidi', text: 'Chand Mubarak! May the Eid moon bring happiness to your home tonight and always.', occasion: 'fitr' },
   { group: 'Chand Raat & Eidi', text: 'Chand Raat Mubarak — mehndi, bangles and mithaas for you tonight!', occasion: 'fitr' },
   { group: 'Chand Raat & Eidi', text: 'Your Eidi is ready with love. Eid Mubarak — spend it on something that makes you smile.', occasion: 'fitr' },
-  { group: 'Chand Raat & Eidi', text: 'Eid ul Adha Mubarak! May Allah accept your sacrifice and fill your home with barakah.' },
+  { group: 'Chand Raat & Eidi', occasion: 'adha', text: 'Eid ul Adha Mubarak! May Allah accept your sacrifice and fill your home with barakah.' },
   { group: 'Urdu', text: 'عید مبارک! اللہ تعالیٰ آپ کے روزے اور عبادتیں قبول فرمائے۔', occasion: 'fitr' },
   { group: 'Urdu', text: 'چاند مبارک ہو! اللہ آپ کے گھر کو خوشیوں اور برکتوں سے بھر دے۔ آمین۔', occasion: 'fitr' },
   { group: 'Urdu', text: 'اس عید پر اللہ آپ کو صحت، سکون اور کامیابی عطا فرمائے۔ عید مبارک!' },
   { group: 'Urdu', text: 'تقبل اللہ منا و منکم — اللہ ہماری اور آپ کی عبادت قبول فرمائے۔' },
-  { group: 'Urdu', text: 'عید الاضحیٰ مبارک! اللہ آپ کی قربانی قبول فرمائے اور گھر میں برکت عطا فرمائے۔' },
+  { group: 'Urdu', occasion: 'adha', text: 'عید الاضحیٰ مبارک! اللہ آپ کی قربانی قبول فرمائے اور گھر میں برکت عطا فرمائے۔' },
   { group: 'Roman Urdu', text: 'Eid Mubarak! Allah aap ke rozay aur ibadatein qabool farmaye. Ameen.', occasion: 'fitr' },
   { group: 'Roman Urdu', text: 'Chand Mubarak! Mehndi, choodiyan aur mithaas aap ke naam.', occasion: 'fitr' },
   { group: 'Roman Urdu', text: 'Is Eid par Allah aap ko sehat, sukoon aur kamyabi ata farmaye.' },
@@ -1148,12 +1148,12 @@ function GreetingCardMaker({ fonts, cfg }: { fonts: CardFonts; cfg: CardConfig }
           {tab === 'text' && (
             <div className="space-y-3">
               <div><label className={labelCls} htmlFor="cc-recipient">Recipient</label><input id="cc-recipient" dir="auto" className={inputCls} value={state.recipient} onChange={e => patch({ recipient: e.target.value }, false)} placeholder="Dear Family, / پیارے ابو جان" /></div>
-              <div><label className={labelCls} htmlFor="cc-headline">Headline</label><input id="cc-headline" dir="auto" className={inputCls} value={state.headline} onChange={e => patch({ headline: e.target.value }, false)} /></div>
+              <div><label className={labelCls} htmlFor="cc-headline">Headline</label><input id="cc-headline" dir="auto" className={inputCls} value={state.headline} onChange={e => { const headline = e.target.value; patch({ headline, ...(cfg.kind === 'eid' && /Adha|اضحیٰ/i.test(headline) ? { eidType: 'adha' as const } : cfg.kind === 'eid' && /Fitr/i.test(headline) ? { eidType: 'fitr' as const } : {}) }, false) }} /></div>
               <div>
                 <span className={labelCls}>Headline presets — English / Urdu / Khatati</span>
                 <div className="flex flex-wrap gap-1">
                   {cfg.headlines.map(h => (
-                    <button key={h} type="button" dir="auto" className={`min-h-[40px] rounded-full px-3 py-1.5 text-sm font-semibold ${state.headline === h ? 'bg-[#065f46] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`} onClick={() => patch({ headline: h })}>{h}</button>
+                    <button key={h} type="button" dir="auto" className={`min-h-[44px] rounded-full px-3 py-2 text-sm font-semibold ${state.headline === h ? 'bg-[#065f46] text-white' : 'bg-[#f4f7f6] text-[#334155]'}`} onClick={() => { const next: Partial<CardState> = { headline: h }; if (cfg.kind === 'eid' && /Adha|اضحیٰ/i.test(h)) next.eidType = 'adha'; else if (cfg.kind === 'eid' && /Fitr/i.test(h)) next.eidType = 'fitr'; patch(next) }}>{h}</button>
                   ))}
                 </div>
                 {cfg.kind === 'eid' && (
