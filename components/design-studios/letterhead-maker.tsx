@@ -154,7 +154,7 @@ function makeSvg(design: LetterheadDesign, body = '', qrSvg = '', includeOverlay
   const monogramBox = pageWidth * 0.085
   const identityX = isCentered ? pageWidth / 2 : identityStart + (hasHeaderLogo ? Math.min(logoBox, contentWidth * 0.24) + pageWidth * 0.035 : isMonogram ? monogramBox + pageWidth * 0.03 : 0)
   const contactX = pageWidth - margin
-  const contactWidth = contentWidth * (isCentered ? 0.9 : 0.31)
+  const contactWidth = contentWidth * (isCentered ? 0.9 : 0.34)
   const identityWidth = isCentered ? contentWidth * 0.84 : Math.max(110, contactX - contactWidth - identityX - pageWidth * 0.055)
   const identityAnchor = isCentered ? 'middle' : 'start'
   const headingFontSize = Math.max(14, Math.min(23, pageWidth * 0.037, identityWidth * 0.105))
@@ -239,7 +239,7 @@ function makeSvg(design: LetterheadDesign, body = '', qrSvg = '', includeOverlay
   const taglineLines = svgTextLines(design.tagline, identityX, taglineY, identityWidth, taglineFontSize, isDarkHeader ? headerMutedOnPrimary : design.ink, 'Arial, sans-serif', '400', 1.42, identityAnchor, 2)
   const contactsMarkup = isCentered
     ? `${svgTextLines(contactLines.join('  ·  '), pageWidth / 2, contactStartY, contentWidth, contactFontSize, contactColor, 'Arial, sans-serif', '400', 1.5, 'middle', 5)}${addressLines.slice(0, 3).map((line, index) => `<text x="${pageWidth / 2}" y="${contactStartY + (Math.min(centeredContactLines.length, 5) + index) * contactLineHeight}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${contactFontSize}" fill="${contactColor}">${xml(line)}</text>`).join('')}`
-    : `${contactLines.slice(0, 4).map((line, index) => svgTextLines(line, contactX - contactWidth, contactStartY + index * contactLineHeight, contactWidth, contactFontSize, contactColor, 'Arial, sans-serif', '400', 1.5, 'end', 1)).join('')}${addressLines.slice(0, 3).map((line, index) => svgTextLines(line, contactX - contactWidth, contactStartY + (Math.min(contactLines.length, 4) + index) * contactLineHeight, contactWidth, contactFontSize, contactColor, 'Arial, sans-serif', '400', 1.5, 'end', 1)).join('')}`
+    : `${contactLines.slice(0, 4).map((line, index) => svgTextLines(line, contactX, contactStartY + index * contactLineHeight, contactWidth, contactFontSize, contactColor, 'Arial, sans-serif', '400', 1.5, 'end', 1)).join('')}${addressLines.slice(0, 3).map((line, index) => svgTextLines(line, contactX, contactStartY + (Math.min(contactLines.length, 4) + index) * contactLineHeight, contactWidth, contactFontSize, contactColor, 'Arial, sans-serif', '400', 1.5, 'end', 1)).join('')}`
   const background = `<rect width="${pageWidth}" height="${pageHeight}" fill="#ffffff"/>`
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${pageWidth} ${pageHeight}" width="${pageWidth}" height="${pageHeight}">${background}${shape}${watermarkMarkup}${monogramMarkup}${logoMarkup}${svgTextLines(title, identityX, headingY, identityWidth, fittedTitleSize, titleColor, design.font.split(',')[0], '700', 1.3, identityAnchor, 2)}${taglineLines}${contactsMarkup}${letterFields}${design.template === 'blank' ? '' : `<rect x="${margin}" y="${footerY - 14}" width="${contentWidth}" height="1" fill="${design.accent}"/>`}${svgTextLines(footerText, margin, footerY, footerWidth, 8.5, design.ink)}${qrMarkup}</svg>`
 }
