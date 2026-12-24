@@ -207,3 +207,80 @@
 .design-studio-page>.premium-greeting-studio{width:100%!important;max-width:100%!important;margin-left:0!important;margin-right:0!important}
 .design-studio-first>.breadcrumbs+.design-studio,
 .design-studio-first>.breadcrumbs+.premium-greeting-studio{margin-top:28px!important}
+
+
+/* Stamp Generator: preview-led workspace with one focused floating panel. */
+.stamp-studio .stamp-focused-shell{position:relative;display:grid;grid-template-columns:minmax(0,1fr);height:720px;min-height:690px}
+.stamp-studio .stamp-focused-shell>.studio-canvas-column{min-width:0}
+.stamp-studio .stamp-floating-panel.is-closed{display:none!important}
+.stamp-studio .stamp-floating-panel.is-open{position:absolute;z-index:12;top:14px;right:14px;bottom:14px;width:min(350px,38%);min-width:265px;height:auto!important;min-height:0;display:flex;flex-direction:column;overflow:auto;border:1px solid #d8e0e9;border-radius:14px;background:rgba(255,255,255,.98);box-shadow:0 18px 48px rgba(15,23,42,.2),0 3px 10px rgba(15,23,42,.08);backdrop-filter:blur(14px)}
+.stamp-studio .stamp-floating-panel .studio-panel-heading{min-height:64px;position:sticky;top:0;z-index:1;background:#fff;border-bottom:1px solid #e7ebf0}
+.stamp-studio .stamp-floating-panel .studio-mobile-close{display:grid}
+.stamp-studio .stamp-floating-panel .studio-control-group{padding-inline:14px}
+.stamp-studio .stamp-focused-shell[data-active-panel="details"] [data-stamp-panel]:not([data-stamp-panel="details"]),
+.stamp-studio .stamp-focused-shell[data-active-panel="shape"] [data-stamp-panel]:not([data-stamp-panel="shape"]),
+.stamp-studio .stamp-focused-shell[data-active-panel="style"] [data-stamp-panel]:not([data-stamp-panel="style"]),
+.stamp-studio .stamp-focused-shell[data-active-panel="logo"] [data-stamp-panel]:not([data-stamp-panel="logo"]),
+.stamp-studio .stamp-focused-shell[data-active-panel="production"] [data-stamp-panel]:not([data-stamp-panel="production"]),
+.stamp-studio .stamp-focused-shell[data-active-panel="brand"] [data-stamp-panel]:not([data-stamp-panel="brand"]){display:none!important}
+.stamp-studio .stamp-focused-shell[data-active-panel]:not([data-active-panel=""]) .stamp-canvas-wrap{padding-right:365px!important}
+.stamp-studio .stamp-tool-launchers{display:flex!important;flex-wrap:wrap;gap:7px;padding:9px 14px}
+.stamp-studio .stamp-tool-launchers button{min-height:35px;padding-inline:11px}
+.stamp-studio .stamp-tool-launchers button[aria-expanded="true"]{border-color:#e1bf78;background:#fff7e6;color:#785316}
+.stamp-studio .stamp-focused-shell .studio-canvas-column{width:100%}
+@media(max-width:1120px) and (min-width:901px){
+  .stamp-studio .stamp-floating-panel.is-open{width:min(330px,40%);min-width:245px}
+  .stamp-studio .stamp-focused-shell[data-active-panel]:not([data-active-panel=""]) .stamp-canvas-wrap{padding-right:345px!important}
+}
+@media(max-width:900px){
+  .stamp-studio .stamp-tool-launchers{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 10px}
+  .stamp-studio .stamp-tool-launchers button{min-width:0;padding-inline:7px;font-size:9px}
+  .stamp-studio .stamp-focused-shell{height:auto;min-height:760px}
+  .stamp-studio .stamp-focused-shell[data-active-panel]:not([data-active-panel=""]){min-height:1120px}
+  .stamp-studio .stamp-focused-shell .studio-canvas-column{min-height:690px}
+  .stamp-studio .stamp-focused-shell[data-active-panel]:not([data-active-panel=""]) .studio-canvas-column{padding-bottom:370px}
+  .stamp-studio .stamp-focused-shell .stamp-canvas-wrap{min-height:500px;padding:25px 14px}
+  .stamp-studio .stamp-floating-panel.is-open{top:auto;right:12px;bottom:12px;left:12px;width:auto;min-width:0;height:345px!important;max-height:345px;border-radius:13px}
+}
+@media(max-width:600px){
+  .stamp-studio .stamp-tool-launchers{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px}
+  .stamp-studio .stamp-tool-launchers button{min-height:37px;font-size:9px}
+  .stamp-studio .stamp-focused-shell .studio-canvas-column{min-height:630px}
+  .stamp-studio .stamp-focused-shell .stamp-canvas-wrap{min-height:450px}
+  .stamp-studio .stamp-focused-shell[data-active-panel]:not([data-active-panel=""]){min-height:1080px}
+  .stamp-studio .stamp-floating-panel.is-open{height:335px!important;max-height:335px}
+}
+
+/* Greeting card studios: keep the card canvas central and move controls into a single floating sheet. */
+.premium-greeting-studio{width:100%!important;max-width:100%!important}
+.premium-greeting-studio .greeting-studio-workspace{position:relative;display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
+.premium-greeting-studio .greeting-preview-column{min-width:0;width:100%}
+.premium-greeting-studio .greeting-canvas-stage{transition:padding .18s ease}
+.premium-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:410px}
+.premium-greeting-studio .greeting-floating-panel.is-closed{display:none!important}
+.premium-greeting-studio .greeting-floating-panel.is-open{position:absolute;z-index:30;top:16px;right:16px;bottom:16px;width:min(390px,39%);min-width:285px;max-height:calc(100% - 32px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #d8d7cb;border-radius:18px;background:rgba(249,248,242,.985);box-shadow:0 22px 58px rgba(0,0,0,.24),0 3px 12px rgba(16,39,30,.12);backdrop-filter:blur(15px)}
+.premium-greeting-studio .greeting-template-floating-panel{background:rgba(249,248,242,.99)}
+.premium-greeting-studio .greeting-template-floating-panel>div:first-child{min-height:70px;flex-shrink:0}
+.premium-greeting-studio .greeting-template-floating-panel>div:nth-child(2){max-height:none;min-height:0;flex:1;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(66px,auto);overflow-y:auto;overscroll-behavior:contain}
+.premium-greeting-studio .greeting-template-floating-panel>div:last-child{flex-shrink:0}
+.premium-greeting-studio .greeting-controls-floating-panel>div:first-child{flex-shrink:0}
+.premium-greeting-studio .greeting-controls-floating-panel>div:nth-child(2){min-height:0;max-height:none;flex:1;overflow-y:auto;overscroll-behavior:contain}
+.premium-greeting-studio .greeting-tool-launchers{scrollbar-width:thin;scrollbar-color:#d2c6a8 transparent}
+.premium-greeting-studio .greeting-tool-launchers button[aria-expanded="true"]{outline:1px solid #d7bd7b}
+@media(max-width:1120px) and (min-width:901px){
+  .premium-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:365px}
+  .premium-greeting-studio .greeting-floating-panel.is-open{width:min(350px,42%);min-width:260px}
+}
+@media(max-width:900px){
+  .premium-greeting-studio .greeting-studio-workspace.has-floating-panel .greeting-preview-column{padding-bottom:380px}
+  .premium-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:12px}
+  .premium-greeting-studio .greeting-floating-panel.is-open{top:auto;right:12px;bottom:14px;left:12px;width:auto;min-width:0;height:350px;max-height:350px;border-radius:15px}
+  .premium-greeting-studio .greeting-template-floating-panel>div:nth-child(2){grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}
+}
+@media(max-width:600px){
+  .premium-greeting-studio .greeting-tool-launchers{gap:6px}
+  .premium-greeting-studio .greeting-tool-launchers button{min-height:39px;padding-inline:10px;font-size:11px}
+  .premium-greeting-studio .greeting-studio-workspace.has-floating-panel .greeting-preview-column{padding-bottom:370px}
+  .premium-greeting-studio .greeting-floating-panel.is-open{right:8px;bottom:10px;left:8px;height:342px;max-height:342px}
+  .premium-greeting-studio .greeting-template-floating-panel>div:nth-child(2){grid-template-columns:minmax(0,1fr)}
+}
