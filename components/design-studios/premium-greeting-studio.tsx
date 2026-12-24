@@ -152,7 +152,7 @@ const OCCASION_THEME: Record<Occasion, { name: string; eyebrow: string; headline
     accent: '#d7b76f', headlineColor: '#fff0c7', textColor: '#f6f0e3', key: 'eid'
   },
 }
-const TEMPLATE_PRESETS = [
+const TEMPLATE_PRESETS: { id: string; name: string; note: string; a: string; b: string; accent: string; title: string; text: string; pattern: string; occasions?: Occasion[] }[] = [
   { id: 'nocturne', name: 'Nocturne Luxe', note: 'Deep tones · warm gold', a: '#102a32', b: '#07151e', accent: '#d8b96f', title: '#fff0c9', text: '#f1e9db', pattern: 'glow' },
   { id: 'heritage', name: 'Heritage', note: 'Rich · timeless · ornate', a: '#183f34', b: '#071f20', accent: '#c8a45c', title: '#f9e8bd', text: '#f6edda', pattern: 'ornate' },
   { id: 'pearl', name: 'Pearl Atelier', note: 'Ivory · restrained · refined', a: '#f8f1e4', b: '#e9dfce', accent: '#9c7842', title: '#24463f', text: '#4c514b', pattern: 'pearl' },
@@ -164,8 +164,27 @@ const TEMPLATE_PRESETS = [
   { id: 'sunrise', name: 'Golden Hour', note: 'Warm · luminous · joyful', a: '#783f35', b: '#291e2b', accent: '#f4ca7b', title: '#fff2d5', text: '#f8e6d0', pattern: 'glow' },
   { id: 'frost', name: 'Winter Frost', note: 'Ice · silver · soft', a: '#c6d8e3', b: '#e9eef0', accent: '#728fa2', title: '#243c50', text: '#40596a', pattern: 'stars' },
   { id: 'celebration', name: 'Celebration', note: 'Bright · festive · lively', a: '#5c2546', b: '#20152f', accent: '#efc36d', title: '#fff2d5', text: '#f4e5e8', pattern: 'confetti' },
+  { id: 'mughal-arch', name: 'Mughal Garden Arch', note: 'Carved arch · floral filigree', a: '#f3e7ce', b: '#d9c29b', accent: '#8d6637', title: '#24473d', text: '#415348', pattern: 'arch', occasions: ['ramzan', 'eid'] },
+  { id: 'arabesque', name: 'Royal Arabesque', note: 'Emerald · intricate scrollwork', a: '#0d4b3c', b: '#05251f', accent: '#dfbd72', title: '#fff0cb', text: '#f4e9d4', pattern: 'arabesque', occasions: ['ramzan', 'eid'] },
+  { id: 'lantern-parade', name: 'Lantern Parade', note: 'Night sky · hanging fanous', a: '#10294a', b: '#071525', accent: '#e7b65d', title: '#ffedc4', text: '#e5eaf2', pattern: 'lanterns', occasions: ['ramzan', 'eid'] },
+  { id: 'crescent-mosaic', name: 'Crescent Mosaic', note: 'Midnight blue · tiled geometry', a: '#172a57', b: '#09152d', accent: '#d8b66d', title: '#fff0c9', text: '#e8e9f0', pattern: 'crescent', occasions: ['ramzan', 'eid'] },
+  { id: 'chand-raat', name: 'Chand Raat Garden', note: 'Moonlit · botanical · festive', a: '#164c48', b: '#081f2c', accent: '#e9c47a', title: '#fff1d0', text: '#e7eee8', pattern: 'moon-garden', occasions: ['eid'] },
+  { id: 'holly-wreath', name: 'Holly & Evergreen', note: 'Traditional wreath · winter green', a: '#123b32', b: '#071c20', accent: '#d9b875', title: '#fff0d0', text: '#f0e8d9', pattern: 'wreath', occasions: ['christmas'] },
+  { id: 'poinsettia', name: 'Poinsettia Noel', note: 'Velvet red · winter florals', a: '#6c1f31', b: '#25121f', accent: '#e8c17b', title: '#fff0dd', text: '#f4e0dd', pattern: 'poinsettia', occasions: ['christmas'] },
+  { id: 'victorian-noel', name: 'Victorian Christmas', note: 'Engraved border · gold detail', a: '#172e39', b: '#091a25', accent: '#d9b777', title: '#fff0cd', text: '#e9e4d9', pattern: 'victorian', occasions: ['christmas'] },
+  { id: 'heirloom-ornaments', name: 'Heirloom Ornaments', note: 'Hanging baubles · ribbon detail', a: '#183a38', b: '#0a1b25', accent: '#e0b967', title: '#fff0d2', text: '#eee6da', pattern: 'ornaments', occasions: ['christmas'] },
+  { id: 'winter-holly', name: 'Winter Holly & Pine', note: 'Botanical corners · pearl frost', a: '#dbe5df', b: '#aebfb7', accent: '#557464', title: '#203b35', text: '#43564e', pattern: 'holly', occasions: ['christmas'] },
   { id: 'blank', name: 'Blank Canvas', note: 'Your palette · your rules', a: '#f9f8f4', b: '#e9e7e1', accent: '#b59a65', title: '#253b36', text: '#40504c', pattern: 'minimal' },
 ]
+function templateGlyph(pattern: string) {
+  const glyphs: Record<string, string> = {
+    arch: '⌂', arabesque: '❀', lanterns: '🏮', crescent: '☾', 'moon-garden': '✦',
+    wreath: '❧', poinsettia: '✿', victorian: '❖', ornaments: '◉', holly: '❦',
+    geometry: '✥', ornate: '❖', bloom: '✿', botanical: '❀', stars: '✧', confetti: '✦', glow: '✧', pearl: '❋', minimal: '○',
+  }
+  return glyphs[pattern] || '✧'
+}
+
 const EMOJI_STICKERS: { name: string; cat: string; emoji: string }[] = [
   { name: 'Golden crescent', cat: 'Celestial', emoji: '🌙' }, { name: 'Star', cat: 'Celestial', emoji: '✦' },
   { name: 'Sparkles', cat: 'Celestial', emoji: '✨' }, { name: 'Moon and stars', cat: 'Celestial', emoji: '☪' },
@@ -260,66 +279,278 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.beginPath()
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath()
 }
+function drawEightPointStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number) {
+  const inner = radius * 0.43
+  ctx.beginPath()
+  for (let i = 0; i < 16; i++) {
+    const angle = -Math.PI / 2 + i * Math.PI / 8
+    const r = i % 2 === 0 ? radius : inner
+    const x = cx + Math.cos(angle) * r
+    const y = cy + Math.sin(angle) * r
+    if (i === 0) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+  }
+  ctx.closePath()
+}
+function drawLeaf(ctx: CanvasRenderingContext2D, x: number, y: number, length: number, angle: number, color: string) {
+  ctx.save()
+  ctx.translate(x, y); ctx.rotate(angle)
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.quadraticCurveTo(length * 0.68, -length * 0.5, length, 0)
+  ctx.quadraticCurveTo(length * 0.62, length * 0.52, 0, 0)
+  ctx.fillStyle = color; ctx.fill()
+  ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = Math.max(1, length * 0.035)
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(length * 0.5, 0, length, 0); ctx.stroke()
+  ctx.restore()
+}
+function drawFlower(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, color: string, centre: string) {
+  ctx.save()
+  for (let i = 0; i < 8; i++) {
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(i * Math.PI / 4)
+    ctx.beginPath()
+    ctx.ellipse(0, -radius * 0.57, radius * 0.28, radius * 0.58, 0, 0, Math.PI * 2)
+    ctx.fillStyle = color; ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,.32)'; ctx.lineWidth = Math.max(1, radius * 0.025); ctx.stroke()
+    ctx.restore()
+  }
+  ctx.beginPath(); ctx.arc(cx, cy, radius * 0.2, 0, Math.PI * 2)
+  ctx.fillStyle = centre; ctx.fill()
+  ctx.restore()
+}
+function drawPointedArch(ctx: CanvasRenderingContext2D, cx: number, base: number, width: number, height: number) {
+  const left = cx - width / 2, right = cx + width / 2, shoulder = base - height * 0.66, tip = base - height
+  ctx.beginPath()
+  ctx.moveTo(left, base)
+  ctx.lineTo(left, shoulder)
+  ctx.quadraticCurveTo(left, tip + height * 0.12, cx, tip)
+  ctx.quadraticCurveTo(right, tip + height * 0.12, right, shoulder)
+  ctx.lineTo(right, base)
+}
+function drawLantern(ctx: CanvasRenderingContext2D, cx: number, top: number, size: number, accent: string) {
+  const bodyTop = top + size * 0.22, bodyBottom = top + size * 0.84
+  const glow = ctx.createRadialGradient(cx, top + size * 0.54, size * 0.06, cx, top + size * 0.54, size * 0.78)
+  glow.addColorStop(0, 'rgba(255,205,117,.26)'); glow.addColorStop(1, 'rgba(255,205,117,0)')
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, top + size * 0.54, size * 0.78, 0, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = accent; ctx.lineWidth = Math.max(1, size * 0.035)
+  ctx.beginPath(); ctx.moveTo(cx, top - size * 0.15); ctx.lineTo(cx, bodyTop); ctx.stroke()
+  ctx.beginPath(); ctx.moveTo(cx - size * 0.16, bodyTop); ctx.lineTo(cx + size * 0.16, bodyTop)
+  ctx.moveTo(cx - size * 0.12, bodyBottom); ctx.lineTo(cx + size * 0.12, bodyBottom); ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(cx - size * 0.13, bodyTop)
+  ctx.quadraticCurveTo(cx - size * 0.28, top + size * 0.47, cx - size * 0.12, bodyBottom)
+  ctx.lineTo(cx + size * 0.12, bodyBottom)
+  ctx.quadraticCurveTo(cx + size * 0.28, top + size * 0.47, cx + size * 0.13, bodyTop)
+  ctx.closePath()
+  ctx.fillStyle = 'rgba(244,190,98,.12)'; ctx.fill(); ctx.stroke()
+  ctx.strokeStyle = accent; ctx.lineWidth = Math.max(1, size * 0.022)
+  for (let i = 1; i <= 3; i++) {
+    const y = bodyTop + (bodyBottom - bodyTop) * i / 4
+    ctx.beginPath(); ctx.moveTo(cx - size * 0.15, y); ctx.lineTo(cx + size * 0.15, y); ctx.stroke()
+  }
+  ctx.beginPath(); ctx.moveTo(cx, bodyBottom); ctx.lineTo(cx, top + size * 1.03); ctx.stroke()
+  ctx.beginPath(); ctx.arc(cx, top + size * 1.05, size * 0.035, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill()
+}
+function drawPineBranch(ctx: CanvasRenderingContext2D, x: number, y: number, length: number, angle: number, color: string, accent: string) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle)
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, length * 0.025)
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(length * 0.48, length * 0.08, length, 0); ctx.stroke()
+  for (let i = 0; i < 8; i++) {
+    const px = length * (0.1 + i * 0.105)
+    const spread = length * (0.15 + (i % 3) * 0.018)
+    ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, length * 0.016)
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px - spread * 0.18, -spread); ctx.moveTo(px, 0); ctx.lineTo(px - spread * 0.18, spread); ctx.stroke()
+  }
+  for (let i = 0; i < 5; i++) {
+    const px = length * (0.25 + i * 0.14)
+    ctx.beginPath(); ctx.arc(px, (i % 2 ? 1 : -1) * length * 0.07, length * 0.025, 0, Math.PI * 2)
+    ctx.fillStyle = accent; ctx.fill()
+  }
+  ctx.restore()
+}
+function drawHollyCluster(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, green: string, berry: string) {
+  drawLeaf(ctx, x, y, size, -0.55, green)
+  drawLeaf(ctx, x, y, size * 0.9, 0.5, green)
+  drawLeaf(ctx, x, y, size * 0.86, 2.7, green)
+  ctx.fillStyle = berry
+  for (const [dx, dy] of [[0.08, -0.06], [0.18, 0.02], [0.1, 0.12]] as [number, number][]) {
+    ctx.beginPath(); ctx.arc(x + size * dx, y + size * dy, size * 0.075, 0, Math.PI * 2); ctx.fill()
+  }
+}
+function drawCrescent(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, accent: string) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(cx, cy, radius, -Math.PI * 0.72, Math.PI * 0.72)
+  ctx.quadraticCurveTo(cx + radius * 0.42, cy - radius * 0.72, cx + radius * 0.22, cy - radius * 0.93)
+  ctx.arc(cx, cy, radius * 0.78, Math.PI * 0.67, -Math.PI * 0.67, true)
+  ctx.closePath()
+  ctx.fillStyle = accent; ctx.fill()
+  ctx.restore()
+}
 function drawThemeDecor(ctx: CanvasRenderingContext2D, w: number, h: number, occasion: Occasion, accent: string, template: string, time: number) {
   const unit = Math.min(w, h)
+  const preset = TEMPLATE_PRESETS.find(item => item.id === template)
+  const pattern = preset?.pattern || template
   const glow = ctx.createRadialGradient(w * 0.52, h * 0.35, unit * 0.02, w * 0.52, h * 0.35, unit * 0.78)
   glow.addColorStop(0, 'rgba(255,255,255,.13)'); glow.addColorStop(0.5, 'rgba(255,255,255,.035)'); glow.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h)
   ctx.save()
-  if (template === 'pearl' || template === 'minimal' || template === 'botanical') ctx.globalAlpha = 0.27
-  const line = occasion === 'christmas' ? 'rgba(255,255,255,.22)' : 'rgba(228,202,143,.22)'
-  ctx.strokeStyle = line; ctx.lineWidth = Math.max(1, unit * 0.0013)
-  const inset = unit * 0.035
-  if (template === 'ornate' || template === 'heritage' || template === 'royal') {
+  const lightArtwork = ['pearl', 'minimal', 'botanical', 'winter-holly', 'mughal-arch'].includes(template)
+  ctx.globalAlpha = lightArtwork ? 0.54 : 0.72
+  ctx.strokeStyle = accent
+  ctx.fillStyle = accent
+  ctx.lineWidth = Math.max(1, unit * 0.0018)
+  const inset = unit * 0.038
+  const border = pattern === 'minimal' ? 0 : pattern === 'arch' || pattern === 'arabesque' || pattern === 'victorian' || pattern === 'geometry' ? 3 : 1
+  for (let i = 0; i < border; i++) {
+    const gap = inset + i * unit * 0.012
+    ctx.strokeRect(gap, gap, w - gap * 2, h - gap * 2)
+  }
+
+  if (pattern === 'arch') {
+    ctx.globalAlpha = 0.42
     for (let i = 0; i < 4; i++) {
-      const gap = inset + i * unit * 0.012
-      ctx.strokeRect(gap, gap, w - gap * 2, h - gap * 2)
+      ctx.lineWidth = unit * (0.004 - i * 0.00055)
+      drawPointedArch(ctx, w * 0.5, h * 0.97 - i * unit * 0.008, w * (0.88 - i * 0.035), h * (0.94 - i * 0.045))
+      ctx.stroke()
     }
-    for (const x of [inset * 1.5, w - inset * 1.5]) for (const y of [inset * 1.5, h - inset * 1.5]) {
-      ctx.beginPath(); ctx.arc(x, y, unit * 0.07, 0, Math.PI * 2); ctx.stroke()
-      ctx.beginPath(); ctx.arc(x, y, unit * 0.048, 0, Math.PI * 2); ctx.stroke()
+    ctx.globalAlpha = 0.7
+    drawFlower(ctx, w * 0.13, h * 0.14, unit * 0.052, accent, '#f2d8a0')
+    drawFlower(ctx, w * 0.87, h * 0.14, unit * 0.052, accent, '#f2d8a0')
+    drawEightPointStar(ctx, w * 0.5, h * 0.13, unit * 0.035); ctx.fill()
+    for (const x of [w * 0.09, w * 0.91]) {
+      ctx.beginPath(); ctx.arc(x, h * 0.52, unit * 0.022, 0, Math.PI * 2); ctx.stroke()
+      ctx.beginPath(); ctx.arc(x, h * 0.52, unit * 0.009, 0, Math.PI * 2); ctx.fill()
     }
-  } else if (template !== 'minimal') {
-    ctx.strokeRect(inset, inset, w - inset * 2, h - inset * 2)
+  } else if (pattern === 'arabesque' || pattern === 'victorian') {
+    ctx.globalAlpha = 0.58
+    for (const side of [0, 1]) {
+      const x = side === 0 ? inset * 1.8 : w - inset * 1.8
+      ctx.save(); ctx.translate(x, h * 0.05); if (side) ctx.scale(-1, 1)
+      ctx.strokeStyle = accent; ctx.lineWidth = unit * 0.003
+      ctx.beginPath()
+      ctx.moveTo(0, 0); ctx.bezierCurveTo(unit * 0.18, unit * 0.12, -unit * 0.04, unit * 0.2, unit * 0.1, unit * 0.32)
+      ctx.bezierCurveTo(unit * 0.2, unit * 0.42, unit * 0.03, unit * 0.48, 0, unit * 0.58); ctx.stroke()
+      for (let i = 0; i < 6; i++) {
+        const py = unit * (0.08 + i * 0.08)
+        drawLeaf(ctx, unit * (i % 2 ? 0.06 : 0.1), py, unit * 0.075, i % 2 ? -0.65 : 0.7, accent)
+      }
+      ctx.restore()
+    }
+    drawFlower(ctx, inset * 2.2, inset * 2.2, unit * 0.035, accent, '#f4d995')
+    drawFlower(ctx, w - inset * 2.2, h - inset * 2.2, unit * 0.035, accent, '#f4d995')
+    if (pattern === 'victorian') {
+      ctx.globalAlpha = 0.32
+      for (let i = 0; i < 5; i++) {
+        const r = unit * (0.018 + i * 0.008)
+        for (const [x, y] of [[inset * 2, inset * 2], [w - inset * 2, inset * 2], [inset * 2, h - inset * 2], [w - inset * 2, h - inset * 2]]) {
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke()
+        }
+      }
+    }
+  } else if (pattern === 'geometry' || pattern === 'mosaic' || pattern === 'crescent') {
+    ctx.globalAlpha = 0.4
+    const rows = [0.11, 0.88]
+    const cols = [0.12, 0.34, 0.66, 0.88]
+    for (const y of rows) for (const x of cols) {
+      drawEightPointStar(ctx, w * x, h * y, unit * 0.045); ctx.stroke()
+      ctx.beginPath(); ctx.arc(w * x, h * y, unit * 0.055, 0, Math.PI * 2); ctx.stroke()
+    }
+    ctx.globalAlpha = 0.58
+    if (pattern === 'crescent') {
+      drawCrescent(ctx, w * 0.5, h * 0.17, unit * 0.09, accent)
+      for (let i = 0; i < 7; i++) {
+        const x = w * (0.18 + i * 0.105), y = h * (0.11 + (i % 2) * 0.055)
+        drawEightPointStar(ctx, x, y, unit * 0.012); ctx.fill()
+      }
+    }
+  } else if (pattern === 'lanterns') {
+    ctx.globalAlpha = 0.64
+    const lanterns = [{ x: 0.16, y: 0.12, s: 0.14 }, { x: 0.5, y: 0.085, s: 0.18 }, { x: 0.84, y: 0.12, s: 0.14 }]
+    lanterns.forEach(item => drawLantern(ctx, w * item.x, h * item.y, unit * item.s, accent))
+    ctx.globalAlpha = 0.3
+    for (let i = 0; i < 13; i++) {
+      const x = w * (0.08 + i * 0.07)
+      ctx.beginPath(); ctx.arc(x, h * (0.31 + (i % 2) * 0.035), unit * 0.0035, 0, Math.PI * 2); ctx.fill()
+    }
+  } else if (pattern === 'moon-garden') {
+    ctx.globalAlpha = 0.65
+    drawCrescent(ctx, w * 0.5, h * 0.17, unit * 0.085, accent)
+    drawFlower(ctx, w * 0.12, h * 0.16, unit * 0.045, accent, '#f7dfab')
+    drawFlower(ctx, w * 0.88, h * 0.16, unit * 0.045, accent, '#f7dfab')
+    for (let i = 0; i < 6; i++) {
+      const x = w * (0.19 + i * 0.125)
+      drawEightPointStar(ctx, x, h * (0.12 + (i % 2) * 0.025), unit * 0.014); ctx.fill()
+    }
+  } else if (pattern === 'wreath' || pattern === 'holly') {
+    ctx.globalAlpha = 0.76
+    drawPineBranch(ctx, w * 0.04, h * 0.08, unit * 0.4, 0.42, '#527c63', accent)
+    drawPineBranch(ctx, w * 0.96, h * 0.08, unit * 0.4, Math.PI - 0.42, '#527c63', accent)
+    drawPineBranch(ctx, w * 0.04, h * 0.92, unit * 0.4, -0.42, '#527c63', accent)
+    drawPineBranch(ctx, w * 0.96, h * 0.92, unit * 0.4, Math.PI + 0.42, '#527c63', accent)
+    if (pattern === 'holly') {
+      drawHollyCluster(ctx, w * 0.09, h * 0.12, unit * 0.12, '#315f47', '#aa3540')
+      drawHollyCluster(ctx, w * 0.91, h * 0.12, unit * 0.12, '#315f47', '#aa3540')
+      drawHollyCluster(ctx, w * 0.09, h * 0.88, unit * 0.12, '#315f47', '#aa3540')
+      drawHollyCluster(ctx, w * 0.91, h * 0.88, unit * 0.12, '#315f47', '#aa3540')
+    }
+  } else if (pattern === 'poinsettia' || pattern === 'bloom') {
+    ctx.globalAlpha = 0.62
+    drawFlower(ctx, w * 0.12, h * 0.13, unit * 0.072, '#c94f55', '#e6c36f')
+    drawFlower(ctx, w * 0.88, h * 0.86, unit * 0.064, '#c94f55', '#e6c36f')
+    drawLeaf(ctx, w * 0.17, h * 0.16, unit * 0.11, 0.7, '#557b59')
+    drawLeaf(ctx, w * 0.84, h * 0.82, unit * 0.11, -2.4, '#557b59')
+  } else if (pattern === 'ornaments') {
+    ctx.globalAlpha = 0.66
+    for (const item of [{ x: 0.15, y: 0.2, r: 0.065 }, { x: 0.5, y: 0.12, r: 0.09 }, { x: 0.85, y: 0.2, r: 0.065 }]) {
+      ctx.strokeStyle = accent; ctx.lineWidth = unit * 0.0025
+      ctx.beginPath(); ctx.moveTo(w * item.x, 0); ctx.lineTo(w * item.x, h * item.y - unit * item.r); ctx.stroke()
+      ctx.beginPath(); ctx.arc(w * item.x, h * item.y, unit * item.r, 0, Math.PI * 2)
+      ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill(); ctx.stroke()
+      ctx.beginPath(); ctx.arc(w * item.x, h * item.y, unit * item.r * 0.72, 0, Math.PI * 2); ctx.stroke()
+      ctx.fillStyle = accent; ctx.fillRect(w * item.x - unit * item.r * 0.18, h * item.y - unit * item.r * 1.08, unit * item.r * 0.36, unit * item.r * 0.16)
+    }
+  } else if (pattern === 'botanical') {
+    ctx.globalAlpha = 0.48
+    for (let i = 0; i < 5; i++) {
+      const x = w * (0.06 + i * 0.22)
+      drawLeaf(ctx, x, h * 0.12, unit * 0.12, 0.5, '#527761')
+      drawLeaf(ctx, x + unit * 0.02, h * 0.12, unit * 0.12, -0.75, '#6b876e')
+    }
+  } else if (pattern === 'ornate') {
+    ctx.globalAlpha = 0.5
+    for (const [x, y] of [[inset * 1.5, inset * 1.5], [w - inset * 1.5, inset * 1.5], [inset * 1.5, h - inset * 1.5], [w - inset * 1.5, h - inset * 1.5]]) {
+      for (let r = 0; r < 3; r++) {
+        ctx.beginPath(); ctx.arc(x, y, unit * (0.025 + r * 0.014), 0, Math.PI * 2); ctx.stroke()
+      }
+      drawEightPointStar(ctx, x, y, unit * 0.025); ctx.fill()
+    }
+  } else if (pattern === 'stars' || pattern === 'confetti' || pattern === 'glow') {
+    ctx.globalAlpha = pattern === 'stars' ? 0.52 : 0.3
+    for (let i = 0; i < 16; i++) {
+      const x = w * (0.08 + ((i * 0.137) % 0.84)), y = h * (0.12 + ((i * 0.177) % 0.76))
+      if (pattern === 'stars') { drawEightPointStar(ctx, x, y, unit * (0.009 + (i % 3) * 0.004)); ctx.fill() }
+      else { ctx.beginPath(); ctx.arc(x, y, unit * (0.004 + (i % 3) * 0.002), 0, Math.PI * 2); ctx.fill() }
+    }
   }
-  if (occasion === 'ramzan' || occasion === 'eid') {
+
+  if (occasion === 'christmas' && ['wreath', 'holly', 'poinsettia', 'victorian', 'ornaments'].includes(pattern)) {
+    ctx.globalAlpha = 0.32
     for (let i = 0; i < 8; i++) {
-      const x = (i + 0.5) * w / 8
-      const y = h * 0.11 + Math.sin(i * 1.5) * unit * 0.025
-      ctx.globalAlpha = 0.2
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, y); ctx.stroke()
-      ctx.beginPath(); ctx.arc(x, y + unit * 0.045, unit * 0.027, 0, Math.PI * 2); ctx.stroke()
-      ctx.beginPath(); ctx.arc(x, y + unit * 0.045, unit * 0.012, 0, Math.PI * 2); ctx.stroke()
+      const x = w * (0.12 + i * 0.11), y = h * (0.33 + (i % 2) * 0.018)
+      drawEightPointStar(ctx, x, y, unit * 0.008); ctx.fill()
     }
-    ctx.globalAlpha = 0.38
-    const cx = w * 0.5, cy = h * 0.19, r = unit * 0.1
-    ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill()
-    ctx.fillStyle = 'rgba(0,0,0,.42)'; ctx.beginPath(); ctx.arc(cx + r * 0.36, cy - r * 0.25, r * 0.92, 0, Math.PI * 2); ctx.fill()
-    for (let i = 0; i < 7; i++) {
-      const x = w * (0.13 + i * 0.125), y = h * (0.13 + (i % 2) * 0.035)
-      ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(x, y, unit * 0.004, 0, Math.PI * 2); ctx.fill()
-    }
-  } else {
-    ctx.globalAlpha = 0.25
-    for (let i = 0; i < 7; i++) {
-      const x = w * (0.12 + (i * 0.137) % 0.77), y = h * (0.14 + (i % 3) * 0.08), r = unit * (0.025 + (i % 2) * 0.01)
-      ctx.strokeStyle = accent; ctx.lineWidth = unit * 0.002
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke()
-      ctx.beginPath(); ctx.moveTo(x - r * 1.6, y); ctx.lineTo(x + r * 1.6, y); ctx.moveTo(x, y - r * 1.6); ctx.lineTo(x, y + r * 1.6); ctx.stroke()
-    }
-  }
-  if (occasion === 'christmas') {
-    ctx.globalAlpha = 0.35
+  } else if ((occasion === 'ramzan' || occasion === 'eid') && ['arch', 'arabesque', 'lanterns', 'crescent', 'moon-garden'].includes(pattern)) {
+    ctx.globalAlpha = 0.24
     for (let i = 0; i < 9; i++) {
-      const x = w * (0.08 + ((i * 0.113) % 0.84)), y = h * (0.12 + ((i * 0.177) % 0.74))
-      ctx.strokeStyle = i % 2 ? accent : '#fff'
-      ctx.lineWidth = unit * 0.003
-      ctx.beginPath(); ctx.moveTo(x, y - unit * 0.018); ctx.lineTo(x, y + unit * 0.018); ctx.moveTo(x - unit * 0.018, y); ctx.lineTo(x + unit * 0.018, y); ctx.stroke()
+      const x = w * (0.08 + i * 0.105)
+      ctx.beginPath(); ctx.arc(x, h * 0.94, unit * 0.018, Math.PI, Math.PI * 2); ctx.stroke()
     }
   }
+
   if (time > 0) {
-    ctx.globalAlpha = 0.68
-    for (let i = 0; i < 36; i++) {
+    ctx.globalAlpha = 0.55
+    for (let i = 0; i < 24; i++) {
       const x = ((i * 173.3 + time * (5 + i % 3) * 7) % w)
       const y = ((i * 97.7 + time * (2 + i % 4) * 5) % h)
       const r = unit * (0.0018 + (i % 4) * 0.0008)
@@ -329,6 +560,7 @@ function drawThemeDecor(ctx: CanvasRenderingContext2D, w: number, h: number, occ
   }
   ctx.restore()
 }
+
 type ScriptLine = { text: string; direction: 'ltr' | 'rtl' }
 function wrapMixedLines(
   ctx: CanvasRenderingContext2D, text: string, maxWidth: number,
@@ -649,6 +881,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] })
   const dragRef = useRef<{ face: FaceKey; id: string; x: number; y: number; startX: number; startY: number; project: Project } | null>(null)
   const design = project.faces[project.activeFace]
+  const availableTemplates = TEMPLATE_PRESETS.filter(item => !item.occasions || item.occasions.includes(occasion))
   const currentSize = CARD_SIZES[project.size]
   const selectedPaper = PRINT_SIZES[project.print.paper]
   const triFoldAspect = isLandscapePaper(project.print.paper) ? selectedPaper.w / selectedPaper.h : selectedPaper.h / selectedPaper.w
@@ -1140,7 +1373,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const greetingsCategoryList = ['All', ...Array.from(new Set(availableGreetings.map(g => g.category)))]
 
   return (
-    <section className="mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]">
+    <section className="premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]">
       <div className="relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_80%_-35%,rgba(211,177,105,.2),transparent_42%),linear-gradient(120deg,#102c27,#071814_62%,#101c2a)] px-4 py-5 text-white sm:px-7 sm:py-6">
         <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full border border-[#e4c77f1c] shadow-[0_0_120px_40px_rgba(212,177,105,.08)]" />
         <div className="relative flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -1168,8 +1401,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         </div>
       </div>
 
-      <div className="grid min-h-[780px] lg:grid-cols-[minmax(0,1fr)_430px]">
-        <div className="relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-6">
+      <div className="grid min-h-[640px] lg:grid-cols-[minmax(0,1fr)_430px]">
+        <div className="relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#cbb47c]">{project.mode === 'trifold' ? (sheetInside ? 'INSIDE SPREAD' : 'OUTSIDE SPREAD') : 'LIVE CANVAS'}</p>
@@ -1180,14 +1413,14 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <button type="button" className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-[11px] font-semibold ' + (animate ? 'border-[#cbb47c] bg-[#cbb47c] text-[#172820]' : 'border-white/10 bg-white/[.05] text-white/75')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
             </div>
           </div>
-          <div className="relative flex min-h-[380px] flex-1 items-center justify-center overflow-hidden rounded-[24px] border border-white/[.07] bg-[radial-gradient(ellipse_at_50%_52%,rgba(255,255,255,.075),transparent_58%),linear-gradient(135deg,rgba(255,255,255,.035),rgba(255,255,255,0))] p-3 sm:min-h-[560px] sm:p-7">
+          <div className="relative flex min-h-[300px] flex-1 items-start justify-center overflow-hidden rounded-[24px] border border-white/[.07] bg-[radial-gradient(ellipse_at_50%_52%,rgba(255,255,255,.075),transparent_58%),linear-gradient(135deg,rgba(255,255,255,.035),rgba(255,255,255,0))] px-3 pb-3 pt-3 sm:min-h-[420px] sm:px-5 sm:pb-5 sm:pt-4">
             <div className="pointer-events-none absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(225,203,151,.35) .65px,transparent .65px)', backgroundSize: '22px 22px' }} />
             <div className="pointer-events-none absolute left-[12%] top-[15%] h-28 w-28 rounded-full bg-[#d9bd7b]/10 blur-3xl" />
             <div className="pointer-events-none absolute bottom-[9%] right-[14%] h-36 w-36 rounded-full bg-[#8fb6ac]/10 blur-3xl" />
             <div className="relative z-10 max-h-full max-w-full rounded-[3px] shadow-[0_35px_70px_-24px_rgba(0,0,0,.88)] ring-1 ring-white/10" style={{ aspectRatio: displayAspect, width: project.mode === 'trifold' ? '100%' : 'auto', height: 'auto' }}>
               <canvas ref={canvasRef} role="img" aria-label={project.mode === 'trifold' ? 'Tri-fold outside or inside panel preview' : theme.name + ' card design preview'}
                 onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
-                className={'block max-h-[64vh] max-w-full touch-none ' + (project.mode === 'trifold' ? 'w-full' : 'h-auto w-auto')}
+                className={'block max-h-[58vh] max-w-full touch-none ' + (project.mode === 'trifold' ? 'w-full' : 'h-auto w-auto')}
                 style={{ aspectRatio: displayAspect, maxWidth: '100%', objectFit: 'contain' }} />
             </div>
             {!preview && project.mode === 'card' && <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/10 bg-black/30 px-3 py-1.5 text-[10px] text-white/55 backdrop-blur">Select a layer on the artwork, drag to reposition · edit exact values in Elements</p>}
@@ -1251,12 +1484,14 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           <div className="min-h-[500px] flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
             {tab === 'design' && <>
               <div>
-                <div className="mb-2 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#748078]">Art direction</p><span className="text-[10px] text-[#a28d60]">12 curated looks</span></div>
+                <div className="mb-2 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#748078]">Art direction</p><span className="text-[10px] text-[#a28d60]">{availableTemplates.length} curated looks</span></div>
                 <div className="grid grid-cols-2 gap-2">
-                  {TEMPLATE_PRESETS.map(t => <button key={t.id} type="button" onClick={() => applyTemplate(t.id)} aria-pressed={design.template === t.id}
+                  {availableTemplates.map(t => <button key={t.id} type="button" onClick={() => applyTemplate(t.id)} aria-pressed={design.template === t.id}
                     className={'group overflow-hidden rounded-xl border p-2 text-left transition ' + (design.template === t.id ? 'border-[#ad925e] bg-white shadow-md ring-1 ring-[#ad925e]/35' : 'border-[#e1e2da] bg-white/65 hover:border-[#c2b58f]')}>
-                    <span className="flex h-14 items-center justify-center rounded-lg" style={{ background: 'radial-gradient(circle at 50% 30%,' + t.accent + '45,transparent 42%),linear-gradient(135deg,' + t.a + ',' + t.b + ')' }}>
-                      <span className="font-serif text-[13px]" style={{ color: t.title }}>Aa</span>
+                    <span className="relative flex h-16 items-center justify-center overflow-hidden rounded-lg" style={{ background: 'radial-gradient(circle at 50% 30%,' + t.accent + '55,transparent 46%),linear-gradient(135deg,' + t.a + ',' + t.b + ')' }}>
+                      <span className="absolute left-[12%] top-1/2 -translate-y-1/2 font-serif text-[21px] opacity-80" style={{ color: t.accent }}>{templateGlyph(t.pattern)}</span>
+                      <span className="font-serif text-[15px]" style={{ color: t.title }}>Aa</span>
+                      <span className="absolute bottom-1 right-[12%] font-serif text-[17px] opacity-80" style={{ color: t.accent }}>{templateGlyph(t.pattern)}</span>
                     </span>
                     <span className="mt-2 block text-[11px] font-bold text-[#2c4038]">{t.name}</span>
                     <span className="mt-0.5 block text-[9px] text-[#8b968d]">{t.note}</span>
