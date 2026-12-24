@@ -548,7 +548,9 @@ function drawTriSheet(
   const ctx = c.getContext('2d')
   if (!ctx) throw new Error('Canvas rendering is not supported in this browser.')
   const panels = inside ? TRI_INSIDE : TRI_OUTSIDE
-  const bleedPx = Math.round(w * (project.print.bleed / 25.4) / (PRINT_SIZES[project.print.paper].w + project.print.bleed * 2 / 25.4))
+  const paper = PRINT_SIZES[project.print.paper]
+  const paperWidth = isLandscapePaper(project.print.paper) ? paper.w : paper.h
+  const bleedPx = Math.round(w * (project.print.bleed / 25.4) / (paperWidth + project.print.bleed * 2 / 25.4))
   const panelW = (w - bleedPx * 2) / 3
   const tuckW = panelW * 0.965
   let x = bleedPx
@@ -612,8 +614,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const isAdha = occasion === 'eid' && design.headline.toLowerCase().includes('adha')
   const stickerCategories = ['All', ...Array.from(new Set([...EMOJI_STICKERS.map(s => s.cat), ...stickerList.map(s => s.cat)]))]
   const filteredStickers = [
-    ...EMOJI_STICKERS.filter(s => stickerCategory === 'All' || s.cat === stickerCategory).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())),
-    ...stickerList.filter(s => stickerCategory === 'All' || stickerCategory === s.cat).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ name: s.name, cat: s.cat, emoji: '', src: s.src, id: s.id })),
+    ...EMOJI_STICKERS.filter(s => stickerCategory === 'All' || s.cat === stickerCategory).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ id: s.name, name: s.name, cat: s.cat, emoji: s.emoji, src: undefined as string | undefined })),
+    ...stickerList.filter(s => stickerCategory === 'All' || stickerCategory === s.cat).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ id: s.id, name: s.name, cat: s.cat, emoji: '', src: s.src })),
   ]
 
   const snapshot = useCallback(() => JSON.stringify(project), [project])
@@ -851,17 +853,6 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }
   const onPointerUp = () => { if (dragRef.current) { historyRef.current.past.push(JSON.stringify(dragRef.current.project)); dragRef.current = null } }
 
-  const activeFaceCanvas = (face: FaceKey, quality = 1) => {
-    if (project.mode === 'card') {
-      const s = CARD_SIZES[project.size]
-      return makeFaceCanvas(project, face, occasion, fonts, imagesRef.current, s.w * quality, s.h * quality)
-    }
-    const paper = PRINT_SIZES[project.print.paper]
-    const landscape = project.print.paper === 'a4' || project.print.paper === 'letter' || project.mode === 'trifold'
-    const sw = Math.round((landscape ? paper.w : paper.h) * quality)
-    const sh = Math.round((landscape ? paper.h : paper.w) * quality)
-    return drawTriSheet(project, face === 'insideLeft' || TRI_INSIDE.includes(face), occasion, fonts, imagesRef.current, sw, sh)
-  }
   const pngForFace = async (face: FaceKey, type: 'image/png' | 'image/jpeg' = 'image/png') => {
     const dpi = Number(project.print.quality)
     const bleed = project.print.bleed / 25.4
@@ -1059,7 +1050,6 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const primaryButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#163e36] px-4 py-2.5 text-sm font-semibold text-[#fff4d7] shadow-lg shadow-[#0d332b22] transition hover:bg-[#1f5447] disabled:cursor-not-allowed disabled:opacity-50'
   const faceList: FaceKey[] = project.mode === 'card' ? ['front', 'back'] : (sheetInside ? TRI_INSIDE : TRI_OUTSIDE)
   const displayAspect = project.mode === 'trifold' ? '1.52 / 1' : currentSize.w + ' / ' + currentSize.h
-  const currentTemplate = TEMPLATE_PRESETS.find(t => t.id === design.template) || TEMPLATE_PRESETS[0]
   const greetingsCategoryList = ['All', ...Array.from(new Set(availableGreetings.map(g => g.category)))]
 
   return (
@@ -1308,7 +1298,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <div className="grid grid-cols-2 gap-2"><div><label className={labelClass}>Email</label><div className="relative"><Mail className="absolute left-3 top-3 text-[#9aa39c]" size={14} /><input className={inputClass + ' pl-8'} value={project.brand.email} onChange={e => patchBrand({ email: e.target.value })} placeholder="hello@..." /></div></div><div><label className={labelClass}>Phone</label><div className="relative"><Phone className="absolute left-3 top-3 text-[#9aa39c]" size={14} /><input className={inputClass + ' pl-8'} value={project.brand.phone} onChange={e => patchBrand({ phone: e.target.value })} placeholder="+92 ..." /></div></div></div>
               <div><label className={labelClass}>Address / location</label><input className={inputClass} value={project.brand.address} onChange={e => patchBrand({ address: e.target.value })} placeholder="Business address" /></div>
               <div><label className={labelClass}>Call to action</label><input className={inputClass} value={project.brand.cta} onChange={e => patchBrand({ cta: e.target.value })} placeholder="Book a consultation · Visit us" /></div>
-              <div><label className={labelClass}>Logo file</label><label className={smallButton + ' w-full cursor-pointer'}><Upload size={14} /> {project.brand.logo ? 'Replace business logo' : 'Upload transparent logo'}<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="sr-only" onChange={e => { const file = e.target.files?.[0]; if (!file) return; if (file.size > 5 * 1024 * 1024) { setStatus('Logo must be smaller than 5 MB.'); return } const reader = new FileReader(); reader.onload = () => patchBrand({ logo: String(reader.result || ''), enabled: true }); reader.readAsDataURL(file); e.currentTarget.value = '' }} /></label>{project.brand.logo && <button type="button" onClick={() => patchBrand({ logo: '' })} className="mt-2 text-[10px] font-semibold text-[#a15f56]">Remove logo</button>}</div>
+              <div><label className={labelClass}>Logo file</label><label className={smallButton + ' w-full cursor-pointer'}><Upload size={14} /> {project.brand.logo ? 'Replace business logo' : 'Upload transparent logo'}<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.currentTarget.value = ''; if (!file) return; if (file.size > 5 * 1024 * 1024) { setStatus('Logo must be smaller than 5 MB.'); return } const reader = new FileReader(); reader.onload = () => patchBrand({ logo: String(reader.result || ''), enabled: true }); reader.readAsDataURL(file) }} /></label>{project.brand.logo && <button type="button" onClick={() => patchBrand({ logo: '' })} className="mt-2 text-[10px] font-semibold text-[#a15f56]">Remove logo</button>}</div>
               <label className="flex min-h-11 items-center gap-2 text-xs text-[#68766d]"><input type="checkbox" checked={project.brand.qrEnabled} onChange={e => patchBrand({ qrEnabled: e.target.checked })} className="h-4 w-4 accent-[#315c4d]" /><QrCode size={15} /> Add a scannable QR code to the back / contact panel</label>
               <div className="rounded-xl border border-[#e2e4dd] bg-[#f0f2ec] p-3 text-[10px] leading-relaxed text-[#728078]">Business name, logo, contact details and QR are designed for the reverse side or inside-right panel. Review placement and safe margins before sending to print.</div>
             </>}
