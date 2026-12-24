@@ -379,7 +379,7 @@ export function LetterheadMaker() {
     const current = templates.find(item => item.id === design.template)
     const keep = (value: string, dummy?: string) => value.trim() && value !== dummy ? value : undefined
     update({ template: template.id, primary: template.primary, accent: template.accent, ink: template.ink, layout: template.layout, company: keep(design.company, current?.company) ?? template.company, tagline: keep(design.tagline, current?.tagline) ?? template.tagline, footer: keep(design.footer, current?.footer) ?? template.footer })
-    setActivePanel(null); setStatus(`${template.name} selected. Your customized company details were kept.`)
+    setStatus(`${template.name} selected. Your customized company details were kept.`)
   }
 
   async function uploadLogo(event: React.ChangeEvent<HTMLInputElement>) {
