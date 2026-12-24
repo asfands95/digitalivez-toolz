@@ -161,10 +161,10 @@ function makeSvg(design: LetterheadDesign, body = '', qrSvg = '', includeOverlay
   const title = design.company || (design.template === 'blank' ? '' : 'Your Company Name')
   const titleWidth = estimateTextWidth(title, headingFontSize) * 1.08
   const fittedTitleSize = titleWidth > identityWidth ? Math.max(12.5, headingFontSize * identityWidth / titleWidth) : headingFontSize
-  const headingLineCount = Math.max(1, wrapDocumentText(title, identityWidth, fittedTitleSize).length)
+  const headingLineCount = Math.min(2, Math.max(1, wrapDocumentText(title, identityWidth, fittedTitleSize).length))
   const headingY = headerTop + fittedTitleSize
   const taglineFontSize = Math.max(8, pageWidth * 0.016)
-  const taglineLineCount = design.tagline ? Math.max(1, wrapDocumentText(design.tagline, identityWidth, taglineFontSize).length) : 0
+  const taglineLineCount = design.tagline ? Math.min(2, Math.max(1, wrapDocumentText(design.tagline, identityWidth, taglineFontSize).length)) : 0
   const taglineY = headingY + fittedTitleSize * 1.25 * headingLineCount
   const detailY = taglineY + taglineFontSize * 1.35 * taglineLineCount + 5
   const personLine = [design.person, design.title].filter(Boolean).join(' · ')
@@ -173,7 +173,7 @@ function makeSvg(design: LetterheadDesign, body = '', qrSvg = '', includeOverlay
   const contactLines = [personLine, design.email, design.phone, design.website].filter(Boolean).flatMap(value => wrapDocumentText(value, contactWidth, contactFontSize))
   const addressLines = wrapDocumentText(design.address, isCentered ? contentWidth : contactWidth, contactFontSize)
   const centeredContactLines = wrapDocumentText(contactLines.join('  ·  '), contentWidth, contactFontSize)
-  const visibleContactLines = isCentered ? centeredContactLines.length + addressLines.length : contactLines.length + addressLines.length
+  const visibleContactLines = isCentered ? Math.min(centeredContactLines.length, 5) + Math.min(addressLines.length, 3) : Math.min(contactLines.length, 4) + Math.min(addressLines.length, 3)
   const contactStartY = isCentered ? detailY : headerTop + 12
   const identityEndY = taglineLineCount ? taglineY + (taglineLineCount - 1) * taglineFontSize * 1.42 + taglineFontSize : headingY + (headingLineCount - 1) * fittedTitleSize * 1.3
   const contactEndY = visibleContactLines ? contactStartY + (visibleContactLines - 1) * contactLineHeight + 10 : headerTop
@@ -236,12 +236,12 @@ function makeSvg(design: LetterheadDesign, body = '', qrSvg = '', includeOverlay
   ].join('') : ''
   const qrMarkup = design.qr && qrSvg ? `<image href="${dataUrlFromSvg(qrSvg)}" x="${pageWidth - margin - qrSize}" y="${footerY - qrSize - 18}" width="${qrSize}" height="${qrSize}" preserveAspectRatio="xMidYMid meet"/>` : ''
   const contactColor = isDarkHeader ? headerTextOnPrimary : design.ink
-  const taglineLines = svgTextLines(design.tagline, identityX, taglineY, identityWidth, taglineFontSize, isDarkHeader ? headerMutedOnPrimary : design.ink, 'Arial, sans-serif', '400', 1.35, identityAnchor)
+  const taglineLines = svgTextLines(design.tagline, identityX, taglineY, identityWidth, taglineFontSize, isDarkHeader ? headerMutedOnPrimary : design.ink, 'Arial, sans-serif', '400', 1.42, identityAnchor, 2)
   const contactsMarkup = isCentered
     ? `${svgTextLines(contactLines.join('  ·  '), pageWidth / 2, contactStartY, contentWidth, contactFontSize, contactColor, 'Arial, sans-serif', '400', 1.5, 'middle', 5)}${addressLines.slice(0, 3).map((line, index) => `<text x="${pageWidth / 2}" y="${contactStartY + (Math.min(centeredContactLines.length, 5) + index) * contactLineHeight}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${contactFontSize}" fill="${contactColor}">${xml(line)}</text>`).join('')}`
     : `${contactLines.slice(0, 4).map((line, index) => svgTextLines(line, contactX - contactWidth, contactStartY + index * contactLineHeight, contactWidth, contactFontSize, contactColor, 'Arial, sans-serif', '400', 1.5, 'end', 1)).join('')}${addressLines.slice(0, 3).map((line, index) => svgTextLines(line, contactX - contactWidth, contactStartY + (Math.min(contactLines.length, 4) + index) * contactLineHeight, contactWidth, contactFontSize, contactColor, 'Arial, sans-serif', '400', 1.5, 'end', 1)).join('')}`
   const background = `<rect width="${pageWidth}" height="${pageHeight}" fill="#ffffff"/>`
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${pageWidth} ${pageHeight}" width="${pageWidth}" height="${pageHeight}">${background}${shape}${watermarkMarkup}${monogramMarkup}${logoMarkup}${svgTextLines(title, identityX, headingY, identityWidth, fittedTitleSize, titleColor, design.font.split(',')[0], '700', 1.25, identityAnchor)}${taglineLines}${contactsMarkup}${letterFields}${design.template === 'blank' ? '' : `<rect x="${margin}" y="${footerY - 14}" width="${contentWidth}" height="1" fill="${design.accent}"/>`}${svgTextLines(footerText, margin, footerY, footerWidth, 8.5, design.ink)}${qrMarkup}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${pageWidth} ${pageHeight}" width="${pageWidth}" height="${pageHeight}">${background}${shape}${watermarkMarkup}${monogramMarkup}${logoMarkup}${svgTextLines(title, identityX, headingY, identityWidth, fittedTitleSize, titleColor, design.font.split(',')[0], '700', 1.3, identityAnchor, 2)}${taglineLines}${contactsMarkup}${letterFields}${design.template === 'blank' ? '' : `<rect x="${margin}" y="${footerY - 14}" width="${contentWidth}" height="1" fill="${design.accent}"/>`}${svgTextLines(footerText, margin, footerY, footerWidth, 8.5, design.ink)}${qrMarkup}</svg>`
 }
 
 function safeSvgData(svgText: string) {
@@ -362,7 +362,7 @@ export function LetterheadMaker() {
     const current = templates.find(item => item.id === design.template)
     const keep = (value: string, dummy?: string) => value.trim() && value !== dummy ? value : undefined
     update({ template: template.id, primary: template.primary, accent: template.accent, ink: template.ink, layout: template.layout, company: keep(design.company, current?.company) ?? template.company, tagline: keep(design.tagline, current?.tagline) ?? template.tagline, footer: keep(design.footer, current?.footer) ?? template.footer })
-    setSection('preview'); setStatus(`${template.name} selected. Your customized company details were kept.`)
+    setSection('brand'); setStatus(`${template.name} selected. Your customized company details were kept.`)
   }
 
   async function uploadLogo(event: React.ChangeEvent<HTMLInputElement>) {
