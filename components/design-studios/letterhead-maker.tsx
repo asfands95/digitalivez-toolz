@@ -448,6 +448,7 @@ export function LetterheadMaker() {
       </div>
       <div className="studio-top-actions">
         <label className="studio-name-input"><span className="sr-only">Project name</span><input value={projectName} onChange={event => setProjectName(event.target.value)} aria-label="Project name" /></label>
+        <button type="button" className="studio-secondary" onClick={() => { update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' }); setActivePanel(null); setStatus('Blank letterhead ready.') }}><Plus size={15}/> Blank letter</button>
         <button type="button" className="studio-secondary" onClick={() => void saveNamedProject()}><Save size={15}/> Save</button>
         <button type="button" className="studio-primary" onClick={() => void downloadPdf()}><Download size={15}/> Export PDF</button>
       </div>
@@ -489,7 +490,7 @@ export function LetterheadMaker() {
               <label className="studio-search"><Search size={15}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search templates" aria-label="Search letterhead templates" /></label>
               <div className="studio-filter-row">{['All','Corporate','Minimal','Professional','Creative'].map(group => <button type="button" key={group} className={category === group ? 'is-active' : ''} onClick={() => setCategory(group)}>{group}</button>)}</div>
               <div className="letter-template-list">{filteredTemplates.map(template => <button key={template.id} type="button" className={design.template === template.id ? 'letter-template-card is-selected' : 'letter-template-card'} onClick={() => selectTemplate(template)}><span className={'letter-template-thumb layout-' + template.layout} style={{ '--template-primary': template.primary, '--template-accent': template.accent } as React.CSSProperties}><i/><b/><small/></span><span className="letter-template-copy"><strong>{template.name}</strong><small>{template.group}</small></span></button>)}</div>
-              <button type="button" className="studio-text-button studio-blank-template" onClick={() => { update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' }); setActivePanel(null) }}><Plus size={14}/> Blank page</button>
+              <button type="button" className="studio-text-button studio-blank-template" onClick={() => { update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' }); setActivePanel(null); setStatus('Blank letterhead ready.') }}><Plus size={14}/> Start with a blank page</button>
             </div>}
 
             {activePanel === 'identity' && <>
