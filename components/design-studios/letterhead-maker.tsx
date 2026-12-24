@@ -362,7 +362,7 @@ export function LetterheadMaker() {
     const current = templates.find(item => item.id === design.template)
     const keep = (value: string, dummy?: string) => value.trim() && value !== dummy ? value : undefined
     update({ template: template.id, primary: template.primary, accent: template.accent, ink: template.ink, layout: template.layout, company: keep(design.company, current?.company) ?? template.company, tagline: keep(design.tagline, current?.tagline) ?? template.tagline, footer: keep(design.footer, current?.footer) ?? template.footer })
-    setSection('brand'); setStatus(`${template.name} selected. Your customized company details were kept.`)
+    setSection('preview'); setStatus(`${template.name} selected. Your customized company details were kept.`)
   }
 
   async function uploadLogo(event: React.ChangeEvent<HTMLInputElement>) {
@@ -428,7 +428,7 @@ export function LetterheadMaker() {
     <div className="studio-topbar"><div className="studio-project-name"><span className="studio-app-mark letterhead-mark"><FileText size={17}/></span><div><strong>Letterhead studio</strong><span>{saved || status}</span></div></div><div className="studio-top-actions"><label className="studio-name-input"><span className="sr-only">Project name</span><input value={projectName} onChange={event => setProjectName(event.target.value)} aria-label="Project name" /></label><button type="button" className="studio-secondary" onClick={() => void saveNamedProject()}><Save size={15}/> Save</button><button type="button" className="studio-primary" onClick={() => void downloadPdf()}><Download size={15}/> Export</button></div></div>
     <div className="studio-mobile-tabs" role="tablist" aria-label="Letterhead settings">{(['templates','preview','brand','letter','files'] as const).map(name => <button type="button" role="tab" aria-selected={section === name} key={name} onClick={() => setSection(name)}>{name === 'brand' ? 'Brand' : name[0].toUpperCase() + name.slice(1)}</button>)}</div>
     <nav className="studio-workspace-nav letterhead-workspace-nav" aria-label="Letterhead workflow">
-      <button type="button" aria-pressed={section === 'brand'} onClick={() => setSection('brand')}><Palette size={15}/> Brand & layout</button>
+      <button type="button" aria-pressed={section === 'brand' || section === 'preview'} onClick={() => setSection('brand')}><Palette size={15}/> Brand & layout</button>
       <button type="button" aria-pressed={section === 'letter'} onClick={() => { update({ mode: 'letter' }); setSection('letter') }}><FileText size={15}/> Letter content</button>
       <button type="button" aria-pressed={section === 'files'} onClick={() => setSection('files')}><Download size={15}/> Print & export</button>
       <span className="studio-workspace-nav-note">Changes appear in the live page preview</span>
