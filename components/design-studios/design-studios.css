@@ -125,3 +125,5 @@
   .stamp-full-art img{max-width:92vw;max-height:65vh}
   .letterhead-full-preview .stamp-full-art img{max-width:92vw;max-height:65vh}
 }
+
+.letterhead-controls-panel[data-active-section="preview"] [data-editor-section="letter"],.letterhead-controls-panel[data-active-section="preview"] [data-editor-section="files"]{display:none}
