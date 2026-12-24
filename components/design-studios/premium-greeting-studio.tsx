@@ -11,7 +11,7 @@ import {
   Layers3, LayoutTemplate, Link2, LoaderCircle, Mail, Move, PanelBottom,
   PanelTop, Palette, Phone, Plus, Printer, QrCode, Redo2, RotateCcw, RotateCw,
   Save, Search, Settings2, Share2, ShieldCheck, SlidersHorizontal, Sparkles,
-  Star, Trash2, Type, Undo2, Upload, WandSparkles, X
+  Star, Trash2, Type, Undo2, Upload, WandSparkles, ExternalLink, X
 } from 'lucide-react'
 import { encodeGif } from './gif-encoder'
 
@@ -1371,6 +1371,78 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const faceList: FaceKey[] = project.mode === 'card' ? ['front', 'back'] : (sheetInside ? TRI_INSIDE : TRI_OUTSIDE)
   const displayAspect = project.mode === 'trifold' ? String(triFoldAspect) : currentSize.w + ' / ' + currentSize.h
   const greetingsCategoryList = ['All', ...Array.from(new Set(availableGreetings.map(g => g.category)))]
+  const linearChannel = (channel: number) => { const value = channel / 255; return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2) }
+  const colorLuminance = (value: string) => {
+    const hex = /^#[\\da-f]{6}$/i.test(value) ? value.slice(1) : 'ffffff'
+    return 0.2126 * linearChannel(parseInt(hex.slice(0, 2), 16)) + 0.7152 * linearChannel(parseInt(hex.slice(2, 4), 16)) + 0.0722 * linearChannel(parseInt(hex.slice(4, 6), 16))
+  }
+  const cardLuminance = (colorLuminance(design.backgroundA) + colorLuminance(design.backgroundB)) / 2
+  const lightCard = cardLuminance > 0.54
+  const previewStageColor = lightCard ? '#202d27' : '#e9eeea'
+  const previewEdgeColor = lightCard ? 'rgba(255,255,255,.52)' : 'rgba(24,42,33,.35)'
+  const openPreviewInNewTab = () => {
+    const canvas = canvasRef.current
+    if (!canvas) { setStatus('The preview is not ready yet. Try again in a moment.'); return }
+    let imageData = ''
+    try { imageData = canvas.toDataURL('image/png') } catch { setStatus('The current artwork could not be captured for preview.'); return }
+    const previewWindow = window.open('', '_blank')
+    if (!previewWindow) { setStatus('Allow pop-ups for this site to open the full preview in a new tab.'); return }
+    const page = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Greeting card preview · Digitalivez</title>
+<style>
+:root{color-scheme:dark;--auto-background:${previewStageColor};--auto-edge:${previewEdgeColor};font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{min-height:100%;margin:0}
+body{background:#101915;color:#f7f5ee}
+.toolbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 20px;background:#101915;border-bottom:1px solid #ffffff20}
+.brand{font-size:12px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:#e7d3a1}
+.toolbar p{margin:4px 0 0;color:#a7b2aa;font-size:11px}
+.actions{display:flex;gap:7px;flex-wrap:wrap}
+button{min-height:36px;padding:7px 12px;border:1px solid #ffffff30;border-radius:9px;background:#ffffff0b;color:#f7f5ee;font:600 11px inherit;cursor:pointer}
+button.is-active{border-color:#d9bd7b;background:#d9bd7b;color:#1b2922}
+main{display:grid;min-height:calc(100vh - 74px);place-items:center;padding:26px;transition:background .18s ease}
+body[data-surface="auto"] main{background:var(--auto-background)}
+body[data-surface="light"] main{background:#edf1ed}
+body[data-surface="dark"] main{background:#1e2924}
+body[data-surface="checker"] main{background-color:#eef1ee;background-image:conic-gradient(#d8ded9 25%,#f5f7f4 0 50%,#d8ded9 0 75%,#f5f7f4 0);background-size:26px 26px}
+.preview-frame{display:grid;place-items:center;max-width:100%;padding:10px;border:1px solid var(--auto-edge);border-radius:4px;background:transparent;box-shadow:0 28px 75px #0005}
+body[data-surface="light"] .preview-frame,body[data-surface="checker"] .preview-frame{border-color:#26382e66}
+body[data-surface="dark"] .preview-frame{border-color:#ffffff80}
+.preview-frame img{display:block;max-width:min(94vw,1500px);max-height:calc(100vh - 150px);width:auto;height:auto;object-fit:contain}
+@media(max-width:640px){.toolbar{padding:11px 13px}.actions{width:100%}button{flex:1}main{min-height:calc(100vh - 120px);padding:12px}.preview-frame{padding:5px}}
+</style>
+</head>
+<body data-surface="auto">
+<header class="toolbar">
+  <div><div class="brand">Digitalivez · Greeting preview</div><p>Full-size artwork · Choose a contrast-safe viewing surface</p></div>
+  <nav class="actions" aria-label="Preview background">
+    <button class="is-active" type="button" data-surface="auto" aria-pressed="true">Auto contrast</button>
+    <button type="button" data-surface="light" aria-pressed="false">Light</button>
+    <button type="button" data-surface="dark" aria-pressed="false">Dark</button>
+    <button type="button" data-surface="checker" aria-pressed="false">Checkerboard</button>
+  </nav>
+</header>
+<main><div class="preview-frame"><img src="${imageData}" alt="Greeting card artwork preview"></div></main>
+<script>
+(function(){
+  var buttons=Array.prototype.slice.call(document.querySelectorAll('[data-surface]'));
+  buttons.forEach(function(button){button.addEventListener('click',function(){
+    document.body.setAttribute('data-surface',button.getAttribute('data-surface'));
+    buttons.forEach(function(item){var active=item===button;item.classList.toggle('is-active',active);item.setAttribute('aria-pressed',String(active));});
+  });});
+})();
+</script>
+</body>
+</html>`
+    previewWindow.document.open()
+    previewWindow.document.write(page)
+    previewWindow.document.close()
+    setStatus('Full-size preview opened in a new tab.')
+  }
 
   return (
     <section className="premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]">
@@ -1401,7 +1473,36 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         </div>
       </div>
 
-      <div className="grid min-h-[640px] lg:grid-cols-[minmax(0,1fr)_430px]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e5de] bg-[#f7f6f1] px-3 py-3 sm:px-5">
+        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
+          {tabButton('design', 'Design', Palette)}
+          {tabButton('content', 'Content', Type)}
+          {tabButton('elements', 'Elements', Layers3)}
+          {tabButton('brand', 'Business', BadgeCheck)}
+          {tabButton('print', 'Print', Printer)}
+        </div>
+        <span className="hidden shrink-0 text-[10px] font-semibold text-[#8b958d] sm:block">{project.mode === 'trifold' ? 'Six-panel brochure' : 'Two-sided greeting card'} · {faceName(project.activeFace)}</span>
+      </div>
+
+      <div className="grid min-h-[760px] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_390px] xl:grid-cols-[240px_minmax(0,1fr)_390px]">
+        <aside className="min-w-0 border-b border-[#e4e3dc] bg-[#f7f6f1] text-[#24342f] lg:col-span-2 xl:col-span-1 xl:border-b-0 xl:border-r" aria-label="Template library">
+          <div className="flex items-center justify-between gap-3 border-b border-[#e6e5de] p-4">
+            <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#9a8456]">START WITH A STYLE</p><p className="mt-1 text-base font-semibold text-[#21352e]">Template library <span className="ml-1 text-[10px] font-medium text-[#909991]">{availableTemplates.length} designs</span></p></div>
+            <Sparkles size={18} className="shrink-0 text-[#a58b5a]" />
+          </div>
+          <div className="grid max-h-[300px] grid-cols-2 gap-2 overflow-y-auto p-3 sm:grid-cols-3 xl:max-h-[calc(100vh-250px)] xl:grid-cols-1">
+            {availableTemplates.map(t => <button key={t.id} type="button" onClick={() => applyTemplate(t.id)} aria-pressed={design.template === t.id}
+              className={'group flex min-w-0 items-center gap-2 rounded-xl border p-2 text-left transition ' + (design.template === t.id ? 'border-[#ad925e] bg-white shadow-md ring-1 ring-[#ad925e]/35' : 'border-[#e1e2da] bg-white/65 hover:border-[#c2b58f]')}>
+              <span className="relative flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg" style={{ background: 'radial-gradient(circle at 50% 30%,' + t.accent + '55,transparent 46%),linear-gradient(135deg,' + t.a + ',' + t.b + ')' }}>
+                <span className="absolute left-[8%] top-1/2 -translate-y-1/2 font-serif text-[18px] opacity-80" style={{ color: t.accent }}>{templateGlyph(t.pattern)}</span>
+                <span className="font-serif text-[14px]" style={{ color: t.title }}>Aa</span>
+                <span className="absolute bottom-0.5 right-[8%] font-serif text-[15px] opacity-80" style={{ color: t.accent }}>{templateGlyph(t.pattern)}</span>
+              </span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-[10px] font-bold text-[#2c4038]">{t.name}</span><span className="mt-0.5 block text-[9px] leading-relaxed text-[#8b968d]">{t.note}</span></span>
+            </button>)}
+          </div>
+          <div className="border-t border-[#e6e5de] px-4 py-3 text-[10px] leading-relaxed text-[#89938b]">Choose a design here, then fine-tune colours, typography, message and elements from the top navigation.</div>
+        </aside>
         <div className="relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1410,14 +1511,15 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             </div>
             <div className="flex items-center gap-1.5">
               <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[.05] px-3 text-[11px] font-semibold text-white/75 hover:bg-white/10" onClick={() => { setPreview(!preview); setSelectedLayer(null) }}><Eye size={14} /> {preview ? 'Exit preview' : 'Clean preview'}</button>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[.05] px-3 text-[11px] font-semibold text-white/75 hover:bg-white/10" onClick={openPreviewInNewTab}><ExternalLink size={14} /> New tab preview</button>
               <button type="button" className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-[11px] font-semibold ' + (animate ? 'border-[#cbb47c] bg-[#cbb47c] text-[#172820]' : 'border-white/10 bg-white/[.05] text-white/75')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
             </div>
           </div>
-          <div className="relative flex min-h-[300px] flex-1 items-start justify-center overflow-hidden rounded-[24px] border border-white/[.07] bg-[radial-gradient(ellipse_at_50%_52%,rgba(255,255,255,.075),transparent_58%),linear-gradient(135deg,rgba(255,255,255,.035),rgba(255,255,255,0))] px-3 pb-3 pt-3 sm:min-h-[420px] sm:px-5 sm:pb-5 sm:pt-4">
+          <div className="relative flex min-h-[360px] flex-1 items-start justify-center overflow-hidden rounded-[24px] border px-3 pb-3 pt-3 sm:min-h-[480px] sm:px-5 sm:pb-5 sm:pt-4" style={{ backgroundColor: previewStageColor, borderColor: previewEdgeColor }}>
             <div className="pointer-events-none absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(225,203,151,.35) .65px,transparent .65px)', backgroundSize: '22px 22px' }} />
             <div className="pointer-events-none absolute left-[12%] top-[15%] h-28 w-28 rounded-full bg-[#d9bd7b]/10 blur-3xl" />
             <div className="pointer-events-none absolute bottom-[9%] right-[14%] h-36 w-36 rounded-full bg-[#8fb6ac]/10 blur-3xl" />
-            <div className="relative z-10 max-h-full max-w-full rounded-[3px] shadow-[0_35px_70px_-24px_rgba(0,0,0,.88)] ring-1 ring-white/10" style={{ aspectRatio: displayAspect, width: project.mode === 'trifold' ? '100%' : 'auto', height: 'auto' }}>
+            <div className="relative z-10 max-h-full max-w-full rounded-[3px]" style={{ aspectRatio: displayAspect, width: project.mode === 'trifold' ? '100%' : 'auto', height: 'auto', border: '1px solid ' + previewEdgeColor, boxShadow: '0 28px 70px -20px rgba(0,0,0,.48)' }}>
               <canvas ref={canvasRef} role="img" aria-label={project.mode === 'trifold' ? 'Tri-fold outside or inside panel preview' : theme.name + ' card design preview'}
                 onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
                 className={'block max-h-[58vh] max-w-full touch-none ' + (project.mode === 'trifold' ? 'w-full' : 'h-auto w-auto')}
@@ -1473,31 +1575,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#9a8456]">CREATIVE WORKSPACE</p><p className="mt-1 text-base font-semibold tracking-tight text-[#21352e]">Edit your design</p></div>
               <button type="button" onClick={clearProject} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-[#7c8880] hover:bg-white hover:text-[#9b4138]"><RotateCcw size={13} /> New</button>
             </div>
-            <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio tools">
-              {tabButton('design', 'Design', Palette)}
-              {tabButton('content', 'Content', Type)}
-              {tabButton('elements', 'Elements', Layers3)}
-              {tabButton('brand', 'Business', BadgeCheck)}
-              {tabButton('print', 'Print', Printer)}
-            </div>
           </div>
           <div className="min-h-[500px] flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
             {tab === 'design' && <>
-              <div>
-                <div className="mb-2 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[.14em] text-[#748078]">Art direction</p><span className="text-[10px] text-[#a28d60]">{availableTemplates.length} curated looks</span></div>
-                <div className="grid grid-cols-2 gap-2">
-                  {availableTemplates.map(t => <button key={t.id} type="button" onClick={() => applyTemplate(t.id)} aria-pressed={design.template === t.id}
-                    className={'group overflow-hidden rounded-xl border p-2 text-left transition ' + (design.template === t.id ? 'border-[#ad925e] bg-white shadow-md ring-1 ring-[#ad925e]/35' : 'border-[#e1e2da] bg-white/65 hover:border-[#c2b58f]')}>
-                    <span className="relative flex h-16 items-center justify-center overflow-hidden rounded-lg" style={{ background: 'radial-gradient(circle at 50% 30%,' + t.accent + '55,transparent 46%),linear-gradient(135deg,' + t.a + ',' + t.b + ')' }}>
-                      <span className="absolute left-[12%] top-1/2 -translate-y-1/2 font-serif text-[21px] opacity-80" style={{ color: t.accent }}>{templateGlyph(t.pattern)}</span>
-                      <span className="font-serif text-[15px]" style={{ color: t.title }}>Aa</span>
-                      <span className="absolute bottom-1 right-[12%] font-serif text-[17px] opacity-80" style={{ color: t.accent }}>{templateGlyph(t.pattern)}</span>
-                    </span>
-                    <span className="mt-2 block text-[11px] font-bold text-[#2c4038]">{t.name}</span>
-                    <span className="mt-0.5 block text-[9px] text-[#8b968d]">{t.note}</span>
-                  </button>)}
-                </div>
-              </div>
               <div className="border-t border-[#e5e5de] pt-4">
                 <label className={labelClass}>Canvas format</label>
                 <select className={inputClass} value={project.size} onChange={e => setProject(old => ({ ...old, size: e.target.value as Project['size'] }))}>
