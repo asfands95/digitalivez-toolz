@@ -17,6 +17,8 @@ Digitalivez Tools offers practical planning calculators, business document build
 - [Freelancer tools](https://tools.digitalivez.com/freelancer-tools): Hourly rates, billable hours, project pricing, and pay estimates.
 - [Business documents](https://tools.digitalivez.com/business-documents): Create invoices, quotations, receipts, company stamps, and letterheads.
 - [Stamp Generator](https://tools.digitalivez.com/business-documents/stamp-generator): Design company stamps and seals with editable text, shapes, ink, and local exports.
+- [Design tools](https://tools.digitalivez.com/design-tools): Free browser-based design makers with clean previews and downloads.
+- [Christmas Card Maker](https://tools.digitalivez.com/design-tools/christmas-card-maker): Create Christmas and New Year greeting cards with templates, photos, fonts and ready-made messages; download PNG, JPG, print PDF (5x7/A6), animated GIF or live MP4/WebM, or share directly. No signup, no watermark, photos stay on device.
 - [Letterhead Maker](https://tools.digitalivez.com/business-documents/letterhead-maker): Design branded company stationery, write a letter, and export editable files.
 - [PDF tools](https://tools.digitalivez.com/pdf-tools): Edit, watermark, rotate, merge, split, compress, and convert PDFs locally.
 - [PDF editor](https://tools.digitalivez.com/pdf-tools/pdf-editor): Add and adjust text, signatures, shapes, images, and watermarks in the browser.

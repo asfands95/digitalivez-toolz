@@ -13,6 +13,7 @@ const collectionRoutes = [
   '/website-tools',
   '/pdf-tools',
   '/image-tools',
+  '/design-tools',
   '/guides',
 ]
 const informationalRoutes = ['/about', '/contact', '/privacy', '/terms', '/disclaimer']
