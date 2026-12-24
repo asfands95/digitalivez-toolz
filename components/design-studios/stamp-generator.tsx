@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Download, Expand, FileImage, FileJson, FileText, ImagePlus, Layers3, Minus, Plus, Redo2, RotateCcw, Save, Search, Shield, Undo2, Upload, X } from 'lucide-react'
+import { Check, ChevronDown, Download, Expand, Eye, FileImage, FileJson, FileText, ImagePlus, Layers3, Minus, Palette, Plus, Redo2, RotateCcw, Save, Search, Shield, Undo2, Upload, X } from 'lucide-react'
 import { PDFDocument } from 'pdf-lib'
 import { listBrands, listProjects, removeProject, saveBrand, saveProject, type StudioProject } from './storage'
 
