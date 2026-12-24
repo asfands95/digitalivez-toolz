@@ -624,7 +624,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const eidKind = design.headline.toLowerCase().includes('adha') ? 'adha' : 'fitr'
     if (occasion !== 'eid') return all
     return all.filter(item => !item.kind || item.kind === eidKind)
-  }, [occasion, project.faces.front.headline])
+  }, [occasion, design.headline])
   const filteredGreetings = availableGreetings.filter(item => greetingCategory === 'All' || item.category === greetingCategory)
   const isAdha = occasion === 'eid' && design.headline.toLowerCase().includes('adha')
   const stickerCategories = ['All', ...Array.from(new Set([...EMOJI_STICKERS.map(s => s.cat), ...stickerList.map(s => s.cat)]))]
