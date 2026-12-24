@@ -245,8 +245,8 @@ const christmasCardFaqs=[
 function ChristmasCardPage({tool}:{tool:Tool}){
  const related=tools.filter(item=>['/design-tools/ramzan-card-maker','/design-tools/eid-card-maker','/calculators/zakat-calculator','/business-documents/stamp-generator','/image-tools/social-media-resizer'].includes(item.route))
  return <><Header/><main className="inner-main design-studio-page design-studio-first"><ToolSchema tool={tool}/>
- <ChristmasCardMaker fonts={christmasFonts}/>
  <Crumbs items={[{label:'Design Tools',href:'/design-tools'},{label:tool.name}]}/>
+ <ChristmasCardMaker fonts={christmasFonts}/>
  <header className="tool-page-head"><span className="eyebrow">DESIGN TOOLS · FREE BROWSER TOOL</span><h1>Free Christmas Card Maker</h1><p>Create a beautiful Christmas greeting card in English, Urdu or Roman Urdu with festive templates, your photo, Nastaliq and Khatati-style fonts, and ready-made messages. Preview the finished card, then download a print-ready PDF, PNG, animated GIF or live video card — or share it directly. Free, no signup, no watermark, and your photo never leaves your device.</p></header>
  <section className="prose-block file-tool-guide studio-seo-guide">
  <span className="eyebrow">HOW TO MAKE A CHRISTMAS CARD</span>
@@ -299,8 +299,8 @@ function GreetingCardPage({tool,kind}:{tool:Tool;kind:'ramzan'|'eid'}){
  const faqs=isRamzan?ramzanCardFaqs:eidCardFaqs
  const related=tools.filter(item=>['/design-tools/ramzan-card-maker','/design-tools/eid-card-maker','/design-tools/christmas-card-maker','/calculators/zakat-calculator'].includes(item.route)&&item.route!==tool.route)
  return <><Header/><main className="inner-main design-studio-page design-studio-first"><ToolSchema tool={tool}/>
- {isRamzan?<RamzanCardMaker fonts={greetingFonts}/>:<EidCardMaker fonts={greetingFonts}/>}
  <Crumbs items={[{label:'Design Tools',href:'/design-tools'},{label:tool.name}]}/>
+ {isRamzan?<RamzanCardMaker fonts={greetingFonts}/>:<EidCardMaker fonts={greetingFonts}/>}
  <header className="tool-page-head"><span className="eyebrow">DESIGN TOOLS · FREE BROWSER TOOL</span><h1>{isRamzan?'Free Ramzan Card Maker':'Free Eid Card Maker'}</h1><p>{isRamzan?'Create a beautiful Ramzan (Ramadan) greeting card online in English, Urdu or Roman Urdu, with premium lantern and mosque templates, your photo, Nastaliq and Khatati fonts, duas and 36 ready-made wishes. Preview the finished card, then download a print-ready PDF, PNG, animated GIF or live video card — or share it on WhatsApp. Free, no signup, no watermark, and your photo never leaves your device.':'Create a beautiful Eid greeting card online in English, Urdu or Roman Urdu for Eid ul Fitr and Eid ul Adha, with premium templates, your photo, Eidi, mehndi and bangle stickers, Nastaliq and Khatati fonts, plus greeting suggestions tailored to the selected Eid. Preview the finished card, then download a print-ready PDF, PNG, animated GIF or live video card — or share it on WhatsApp. Free, no signup, no watermark, and your photo never leaves your device.'}</p></header>
  <section className="prose-block file-tool-guide studio-seo-guide">
  <span className="eyebrow">{isRamzan?'HOW TO MAKE A RAMZAN CARD':'HOW TO MAKE AN EID CARD'}</span>
