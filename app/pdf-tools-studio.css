@@ -1,0 +1,68 @@
+/* PDF Tools category studio standard (owner, 2026-12-25) — same shell as
+   Image Tools / letterhead: blue #142338→#263d54 header, gold primary,
+   76px left rail, no-scroll desktop studio with the complete page in a
+   fixed stage and the right panel scrolling internally, default mobile
+   App view (fixed 100dvh, preview top Hide/Show manual only, bottom nav
+   always visible with safe-area, Back/Next, Close app returns to page),
+   letterhead full preview. This file only adds PDF-specific stage,
+   page-grid and editor rules on top of image-tools-studio.css. */
+
+/* Complete page in the fixed stage, never stretched */
+.img-studio[data-pdf-studio] .img-frame{background:#fff}
+.img-studio[data-pdf-studio] .img-frame>img{object-fit:contain;background:#fff}
+.pdf-studio-result-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.pdf-page-sheet{position:absolute;inset:0;display:grid;place-items:stretch;background:#fff}
+.pdf-page-sheet>img{width:100%;height:100%;min-height:0}
+.pdf-frame-excluded>img{opacity:.45}
+.pdf-excluded-badge{position:absolute;top:10px;left:10px;z-index:6;padding:4px 9px;border-radius:99px;background:rgba(20,35,54,.82);color:#fff;font-size:10.5px;font-weight:750;pointer-events:none}
+.pdf-number-overlay{position:absolute;z-index:5;font-weight:650;line-height:1;pointer-events:none}
+.pdf-stage-page-label{display:inline-flex;align-items:center;padding:0 4px;font-size:11.5px;font-weight:750;color:#52636c}
+.pdf-output-icon{display:grid;place-items:center;width:52px;height:52px;flex:none;border:1px solid #e2e8f0;border-radius:7px;background:#f8fafc;color:#b03a2e}
+.pdf-full-frame{width:min(92vw,820px);height:76vh;border:0;background:#fff;box-shadow:0 10px 20px rgba(16,24,40,.22)}
+
+/* Watermark overlay sits above page content and receives pointer events
+   (z-index lesson from the document tools); handles/guides never export. */
+.img-studio[data-pdf-studio] .img-frame .watermark-positioner{z-index:20;pointer-events:auto}
+.img-studio[data-pdf-studio] .img-frame .wm-overlay-text{color:#667085}
+
+/* Page picker inside the scrolling panel */
+.img-panel-scroll .pdf-page-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.img-panel-scroll .pdf-page-card{padding:7px;border:1px solid #d8e0e9;border-radius:10px;background:#fff}
+.img-panel-scroll .pdf-page-card.pdf-page-selected{border-color:#c4a46c;background:#fff8e9}
+.img-panel-scroll .pdf-page-choice{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:#243b59;cursor:pointer}
+.img-panel-scroll .pdf-thumb-frame{margin-top:6px;aspect-ratio:3/4;display:grid;place-items:center;overflow:hidden;border:1px solid #e2e8f0;border-radius:6px;background:#f8fafc}
+.img-panel-scroll .pdf-thumb-frame img{max-width:100%;max-height:100%;object-fit:contain}
+.img-panel-scroll .page-rotate-actions{display:flex;gap:6px;margin-top:6px}
+.img-panel-scroll .page-rotate-actions button{flex:1;display:grid;place-items:center;min-height:34px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#243b59;cursor:pointer}
+.img-panel-scroll .page-rotate-actions button:hover{background:#f5f8fc}
+
+/* PDF editor inside the studio shell: stage is the page, panel is tools */
+.pdf-editor-stage{position:relative;width:100%;height:100%;display:grid;place-items:center;min-height:0}
+.pdf-editor-page{position:relative;background:#fff;box-shadow:0 10px 28px rgba(20,35,54,.16);touch-action:none}
+.pdf-editor-page>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.pdf-editor-mark-layer{position:absolute;inset:0;z-index:10}
+.pdf-editor-mark{position:absolute;z-index:11;cursor:grab;touch-action:none;transform-origin:center}
+.pdf-editor-mark.is-selected{outline:2px dashed #c4a46c;outline-offset:2px}
+.pdf-editor-mark-content{display:block;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.25}
+.pdf-editor-mark>img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.pdf-editor-resize-handle{position:absolute;z-index:30;width:16px;height:16px;padding:0;border:2px solid #142338;border-radius:50%;background:#c4a46c;cursor:nwse-resize;touch-action:none;transform:translate(-50%,-50%)}
+.pdf-editor-resize-handle.is-nw{left:0;top:0}.pdf-editor-resize-handle.is-n{left:50%;top:0;cursor:ns-resize}.pdf-editor-resize-handle.is-ne{left:100%;top:0;cursor:nesw-resize}
+.pdf-editor-resize-handle.is-e{left:100%;top:50%;cursor:ew-resize}.pdf-editor-resize-handle.is-se{left:100%;top:100%}
+.pdf-editor-resize-handle.is-s{left:50%;top:100%;cursor:ns-resize}.pdf-editor-resize-handle.is-sw{left:0;top:100%;cursor:nesw-resize}.pdf-editor-resize-handle.is-w{left:0;top:50%;cursor:ew-resize}
+.pdf-editor-rotate-handle{position:absolute;z-index:31;left:50%;top:-34px;display:grid;place-items:center;width:26px;height:26px;padding:0;border:2px solid #142338;border-radius:50%;background:#fff;color:#142338;cursor:grab;touch-action:none;transform:translateX(-50%)}
+.pdf-editor-rotate-handle svg{width:14px;height:14px}
+.pdf-editor-center-guide{position:absolute;z-index:9;pointer-events:none}
+.pdf-editor-center-guide-x{left:50%;top:0;bottom:0;border-left:1.5px dotted #c4a46c}
+.pdf-editor-center-guide-y{top:50%;left:0;right:0;border-top:1.5px dotted #c4a46c}
+.img-panel-scroll .pdf-editor-thumbnails{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.img-panel-scroll .pdf-editor-thumbnails button{display:grid;gap:4px;padding:6px;border:1px solid #d8e0e9;border-radius:9px;background:#fff;color:#243b59;font-size:11px;font-weight:700;cursor:pointer}
+.img-panel-scroll .pdf-editor-thumbnails button.is-active{border-color:#c4a46c;background:#fff8e9}
+.img-panel-scroll .pdf-editor-thumbnails img{width:100%;aspect-ratio:3/4;object-fit:contain;border:1px solid #e2e8f0;border-radius:5px;background:#f8fafc}
+.pdf-editor-swatches{display:flex;gap:7px;flex-wrap:wrap;padding:5px 0}
+.pdf-editor-swatch{width:28px;height:28px;padding:0;border-radius:99px;border:1px solid #dfe8e4;cursor:pointer}
+.pdf-editor-swatch.is-active{outline:2px solid #172b3c;outline-offset:1px}
+
+@media(max-width:900px){
+  .pdf-full-frame{height:62vh}
+  .img-panel-scroll .pdf-page-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+}
