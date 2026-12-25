@@ -785,7 +785,8 @@
 .stamp-studio .stamp-focused-shell>.studio-canvas-column{min-width:0;width:100%;min-height:0}
 .stamp-studio .stamp-floating-panel.is-closed{display:none!important}
 .stamp-studio .stamp-floating-panel.is-open{position:absolute;z-index:12;top:14px;right:14px;bottom:14px;width:min(360px,38%);min-width:265px;height:auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #d8e0e9;border-radius:15px;background:rgba(255,255,255,.985);box-shadow:0 18px 48px rgba(15,23,42,.2),0 3px 10px rgba(15,23,42,.08);backdrop-filter:blur(14px)}
-.stamp-studio .stamp-floating-panel .studio-panel-heading{position:sticky;top:0;z-index:5;min-height:64px;flex:0 0 auto;background:#fff;border-bottom:1px solid #e7ebf0}\n.stamp-studio .stamp-panel-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.stamp-studio .stamp-floating-panel .studio-panel-heading{position:sticky;top:0;z-index:5;min-height:64px;flex:0 0 auto;background:#fff;border-bottom:1px solid #e7ebf0}
+.stamp-studio .stamp-panel-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .stamp-studio .stamp-floating-panel .studio-mobile-close{display:grid;flex:0 0 auto}
 .stamp-studio .stamp-floating-panel .studio-sheet-toggle{display:none}
 .stamp-studio .stamp-template-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
@@ -858,3 +859,10 @@
  .stamp-studio .stamp-focused-shell .stamp-canvas-wrap{min-height:clamp(300px,42svh,390px);padding:8px 10px}
  .stamp-studio .stamp-floating-panel.is-open{right:8px;bottom:8px;left:8px}
 }
+
+/* Keep mobile Stamp Maker panel actions in one aligned row. */
+.stamp-studio .stamp-floating-panel .studio-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.stamp-studio .stamp-floating-panel .studio-panel-heading>div:first-child{flex:1 1 auto;min-width:0}
+.stamp-studio .stamp-panel-actions{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-end;flex:0 0 auto;gap:8px;min-width:max-content;margin-left:auto}
+.stamp-studio .stamp-panel-actions>button{position:static!important;inset:auto!important;display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;float:none!important;width:auto;min-width:34px;height:34px;margin:0;transform:none!important}
+.stamp-studio .stamp-panel-actions .studio-mobile-close{width:34px;min-width:34px}
