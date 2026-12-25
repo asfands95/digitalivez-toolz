@@ -932,8 +932,8 @@
 .stamp-studio .stamp-panel-actions>button{position:static!important;inset:auto!important;display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;float:none!important;width:auto;min-width:34px;height:34px;margin:0;transform:none!important}
 .stamp-studio .stamp-panel-actions .studio-mobile-close{width:34px;min-width:34px}
 
-/* Christmas Card Maker — shared Digitalivez studio system. */
-.christmas-greeting-studio{
+/* Greeting app studio (Christmas/Ramzan) — Letterhead-standard shared system. */
+.greeting-app-studio{
   --cc-ink:#1e293b;--cc-blue:#2563eb;--cc-gold:#f59e0b;--cc-paper:#fff;
   --cc-pearl:#f5f6f8;--cc-muted:#667085;--cc-line:#e4e7ec;
   width:100%;max-width:1108px!important;height:clamp(600px,calc(100dvh - 190px),860px);
@@ -944,109 +944,109 @@
   box-shadow:0 18px 45px rgba(20,35,54,.08)!important;
   font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.45;
 }
-.christmas-greeting-studio>.greeting-studio-header{
+.greeting-app-studio>.greeting-studio-header{
   grid-column:1/-1;grid-row:1;min-width:0;padding:12px 18px!important;
   background:#fff!important;color:var(--cc-ink)!important;border:0!important;
   border-bottom:1px solid var(--cc-line)!important;
 }
-.christmas-greeting-studio>.greeting-studio-header>.pointer-events-none{display:none}
-.christmas-greeting-studio .greeting-studio-header .relative.flex.flex-col{gap:8px}
-.christmas-greeting-studio .greeting-studio-header h2{
+.greeting-app-studio>.greeting-studio-header>.pointer-events-none{display:none}
+.greeting-app-studio .greeting-studio-header .relative.flex.flex-col{gap:8px}
+.greeting-app-studio .greeting-studio-header h2{
   margin:0;color:var(--cc-ink)!important;font-family:Arial,Helvetica,sans-serif!important;
   font-size:22px!important;font-weight:750!important;line-height:1.2;letter-spacing:-.45px;
 }
-.christmas-greeting-studio .greeting-studio-header p{max-width:650px;color:#667085!important;font-size:12px!important;line-height:1.45}
-.christmas-greeting-studio .greeting-studio-header .mb-2{margin-bottom:3px}
-.christmas-greeting-studio .greeting-studio-header .mb-2,
-.christmas-greeting-studio .greeting-studio-header .mb-2 span{color:#8a6a2d!important;font-size:9px;letter-spacing:.12em}
-.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2{gap:6px}
-.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button{
+.greeting-app-studio .greeting-studio-header p{max-width:650px;color:#667085!important;font-size:12px!important;line-height:1.45}
+.greeting-app-studio .greeting-studio-header .mb-2{margin-bottom:3px}
+.greeting-app-studio .greeting-studio-header .mb-2,
+.greeting-app-studio .greeting-studio-header .mb-2 span{color:#8a6a2d!important;font-size:9px;letter-spacing:.12em}
+.greeting-app-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2{gap:6px}
+.greeting-app-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button{
   min-height:35px!important;padding:0 11px!important;border:1px solid var(--cc-line)!important;
   border-radius:8px!important;background:#fff!important;color:#475569!important;
   box-shadow:none!important;font:600 11px Arial,Helvetica,sans-serif!important;
 }
-.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button:last-child{
+.greeting-app-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button:last-child{
   border-color:var(--cc-blue)!important;background:var(--cc-blue)!important;color:#fff!important;
 }
-.christmas-greeting-studio>.greeting-navigation-row{
+.greeting-app-studio>.greeting-navigation-row{
   grid-column:1;grid-row:2;min-width:0;display:flex!important;align-items:stretch;
   justify-content:flex-start;padding:12px 8px!important;border:0!important;
   border-right:1px solid var(--cc-line)!important;background:#fff!important;
 }
-.christmas-greeting-studio .greeting-tool-launchers{
+.greeting-app-studio .greeting-tool-launchers{
   width:100%;min-width:0;display:flex;flex-direction:column;align-items:stretch;
   gap:6px;overflow:visible;padding:0;margin:0;
 }
-.christmas-greeting-studio .greeting-tool-launchers button,
-.christmas-greeting-studio .greeting-open-project{
+.greeting-app-studio .greeting-tool-launchers button,
+.greeting-app-studio .greeting-open-project{
   width:100%;min-height:58px;flex:0 0 auto;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:5px;padding:7px 3px;
   border:1px solid transparent;border-radius:10px;background:transparent;
   color:#59687d;font:650 10px/1.2 Arial,Helvetica,sans-serif;text-align:center;
   white-space:normal;cursor:pointer;
 }
-.christmas-greeting-studio .greeting-tool-launchers button:hover,
-.christmas-greeting-studio .greeting-open-project:hover{border-color:#dce4ee;background:#f5f8fc;color:#243b59}
-.christmas-greeting-studio .greeting-tool-launchers button[aria-expanded=true],
-.christmas-greeting-studio .greeting-tool-launchers button[aria-pressed=true]{
+.greeting-app-studio .greeting-tool-launchers button:hover,
+.greeting-app-studio .greeting-open-project:hover{border-color:#dce4ee;background:#f5f8fc;color:#243b59}
+.greeting-app-studio .greeting-tool-launchers button[aria-expanded=true],
+.greeting-app-studio .greeting-tool-launchers button[aria-pressed=true]{
   border-color:#e4d3ad;background:#fff8e9;color:#785316;
 }
-.christmas-greeting-studio .greeting-tool-launchers button svg,
-.christmas-greeting-studio .greeting-open-project svg{width:18px;height:18px;flex:0 0 auto}
-.christmas-greeting-studio .greeting-open-project{border-top:1px solid var(--cc-line);border-radius:0;margin-top:4px;padding-top:10px}
-.christmas-greeting-studio .greeting-navigation-row>span{display:none!important}
-.christmas-greeting-studio>.greeting-studio-workspace{
+.greeting-app-studio .greeting-tool-launchers button svg,
+.greeting-app-studio .greeting-open-project svg{width:18px;height:18px;flex:0 0 auto}
+.greeting-app-studio .greeting-open-project{border-top:1px solid var(--cc-line);border-radius:0;margin-top:4px;padding-top:10px}
+.greeting-app-studio .greeting-navigation-row>span{display:none!important}
+.greeting-app-studio>.greeting-studio-workspace{
   grid-column:2;grid-row:2;position:relative;min-width:0;min-height:0!important;
   display:block!important;overflow:hidden;background:#e9edf3;
 }
-.christmas-greeting-studio>div:last-child{
+.greeting-app-studio>div:last-child{
   grid-column:1/-1;grid-row:3;min-height:0;background:#fff!important;
   color:#667085!important;border-color:var(--cc-line)!important;
 }
-.christmas-greeting-studio .greeting-preview-column{
+.greeting-app-studio .greeting-preview-column{
   position:relative;width:100%;height:100%;min-width:0;min-height:0!important;
   padding:14px!important;background:#e9edf3!important;
 }
-.christmas-greeting-studio .greeting-preview-toolbar{min-height:42px;flex:0 0 auto}
-.christmas-greeting-studio .greeting-preview-action{
+.greeting-app-studio .greeting-preview-toolbar{min-height:42px;flex:0 0 auto}
+.greeting-app-studio .greeting-preview-action{
   min-height:34px;display:inline-flex;align-items:center;justify-content:center;gap:6px;
   padding:0 10px;border:1px solid #dce3eb;border-radius:8px;background:#fff;
   color:#526176;font:650 11px Arial,Helvetica,sans-serif;white-space:nowrap;
 }
-.christmas-greeting-studio .greeting-preview-action:hover{border-color:#bdc9d8;background:#f8fafc}
-.christmas-greeting-studio .greeting-preview-action-primary{border-color:#2563eb;background:#2563eb;color:#fff}
-.christmas-greeting-studio .greeting-preview-action-primary:hover{background:#1d4ed8;color:#fff}
-.christmas-greeting-studio .greeting-preview-action.is-active{border-color:#f59e0b;background:#fff8e9;color:#785316}
-.christmas-greeting-studio .greeting-face-switch-wrap{
+.greeting-app-studio .greeting-preview-action:hover{border-color:#bdc9d8;background:#f8fafc}
+.greeting-app-studio .greeting-preview-action-primary{border-color:#2563eb;background:#2563eb;color:#fff}
+.greeting-app-studio .greeting-preview-action-primary:hover{background:#1d4ed8;color:#fff}
+.greeting-app-studio .greeting-preview-action.is-active{border-color:#f59e0b;background:#fff8e9;color:#785316}
+.greeting-app-studio .greeting-face-switch-wrap{
   min-height:40px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
   gap:10px;margin:0 0 10px;padding:4px 10px;border:1px solid #dce3eb;
   border-radius:10px;background:rgba(255,255,255,.82);
 }
-.christmas-greeting-studio .greeting-face-switch-wrap>span{
+.greeting-app-studio .greeting-face-switch-wrap>span{
   color:#667085;font-size:10px;font-weight:750;letter-spacing:.08em;
 }
-.christmas-greeting-studio .greeting-face-switch{
+.greeting-app-studio .greeting-face-switch{
   display:inline-flex;align-items:center;gap:3px;padding:3px;
   border:1px solid #e4e7ec;border-radius:8px;background:#f5f6f8;
 }
-.christmas-greeting-studio .greeting-face-switch button{
+.greeting-app-studio .greeting-face-switch button{
   min-width:82px;min-height:29px;padding:0 12px;border:1px solid transparent;
   border-radius:6px;background:transparent;color:#526176;
   font:650 11px Arial,Helvetica,sans-serif;cursor:pointer;
 }
-.christmas-greeting-studio .greeting-face-switch button[aria-pressed=true]{
+.greeting-app-studio .greeting-face-switch button[aria-pressed=true]{
   border-color:#dce3eb;background:#fff;color:#1e293b;
   box-shadow:0 1px 3px rgba(15,23,42,.09);
 }
-.christmas-greeting-studio .greeting-canvas-stage{
+.greeting-app-studio .greeting-canvas-stage{
   min-height:0!important;flex:1 1 0;padding:14px!important;
   border:1px solid #dce3eb!important;border-radius:14px!important;
   background:#e9edf3!important;
 }
-.christmas-greeting-studio .greeting-preview-column .greeting-canvas-stage canvas{max-height:58vh}
-.christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:380px!important}
-.christmas-greeting-studio .greeting-floating-panel.is-closed{display:none!important}
-.christmas-greeting-studio .greeting-floating-panel.is-open{
+.greeting-app-studio .greeting-preview-column .greeting-canvas-stage canvas{max-height:58vh}
+.greeting-app-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:380px!important}
+.greeting-app-studio .greeting-floating-panel.is-closed{display:none!important}
+.greeting-app-studio .greeting-floating-panel.is-open{
   position:absolute;z-index:12;top:12px;right:12px;bottom:12px;
   width:min(360px,38%);min-width:265px;max-height:calc(100% - 24px);
   display:flex;flex-direction:column;overflow:hidden;border:1px solid #d8e0e9;
@@ -1054,126 +1054,126 @@
   box-shadow:0 18px 48px rgba(15,23,42,.16),0 3px 10px rgba(15,23,42,.06);
   backdrop-filter:blur(14px);
 }
-.christmas-greeting-studio .greeting-floating-heading{
+.greeting-app-studio .greeting-floating-heading{
   min-height:60px!important;flex:0 0 auto;padding:12px 14px!important;
   background:#fff!important;border-bottom:1px solid #e7ebf0!important;
 }
-.christmas-greeting-studio .greeting-panel-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
-.christmas-greeting-studio .greeting-panel-actions button{
+.greeting-app-studio .greeting-panel-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.greeting-app-studio .greeting-panel-actions button{
   width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;
   border:1px solid #e2e7ed;border-radius:8px;background:#fff;color:#5b6a7d;
 }
-.christmas-greeting-studio .greeting-panel-actions button:hover{border-color:#bdc9d8;background:#f8fafc}
-.christmas-greeting-studio .greeting-controls-floating-panel>div:nth-child(2),
-.christmas-greeting-studio .greeting-template-floating-panel>div:nth-child(2){
+.greeting-app-studio .greeting-panel-actions button:hover{border-color:#bdc9d8;background:#f8fafc}
+.greeting-app-studio .greeting-controls-floating-panel>div:nth-child(2),
+.greeting-app-studio .greeting-template-floating-panel>div:nth-child(2){
   min-height:0!important;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;
   padding:14px!important;background:#fff;
 }
-.christmas-greeting-studio .greeting-controls-floating-panel>div:nth-child(2)>*{margin-bottom:12px}
-.christmas-greeting-studio [class*="text-[10px]"]{font-size:12px!important;line-height:1.45}
-.christmas-greeting-studio [class*="text-[9px]"]{font-size:11px!important;line-height:1.4}
-.christmas-greeting-studio [class*="text-[8px]"]{font-size:10px!important;line-height:1.35}
-.christmas-greeting-studio .greeting-floating-panel button,
-.christmas-greeting-studio .greeting-floating-panel input,
-.christmas-greeting-studio .greeting-floating-panel select,
-.christmas-greeting-studio .greeting-floating-panel textarea{font-family:Arial,Helvetica,sans-serif}
-.christmas-greeting-studio .greeting-floating-panel button{font-size:12px}
-.christmas-greeting-studio .greeting-navigation-row button:focus-visible,
-.christmas-greeting-studio .greeting-open-project:focus-visible,
-.christmas-greeting-studio .greeting-panel-actions button:focus-visible,
-.christmas-greeting-studio .greeting-face-switch button:focus-visible,
-.christmas-greeting-studio .greeting-preview-action:focus-visible{
+.greeting-app-studio .greeting-controls-floating-panel>div:nth-child(2)>*{margin-bottom:12px}
+.greeting-app-studio [class*="text-[10px]"]{font-size:12px!important;line-height:1.45}
+.greeting-app-studio [class*="text-[9px]"]{font-size:11px!important;line-height:1.4}
+.greeting-app-studio [class*="text-[8px]"]{font-size:10px!important;line-height:1.35}
+.greeting-app-studio .greeting-floating-panel button,
+.greeting-app-studio .greeting-floating-panel input,
+.greeting-app-studio .greeting-floating-panel select,
+.greeting-app-studio .greeting-floating-panel textarea{font-family:Arial,Helvetica,sans-serif}
+.greeting-app-studio .greeting-floating-panel button{font-size:12px}
+.greeting-app-studio .greeting-navigation-row button:focus-visible,
+.greeting-app-studio .greeting-open-project:focus-visible,
+.greeting-app-studio .greeting-panel-actions button:focus-visible,
+.greeting-app-studio .greeting-face-switch button:focus-visible,
+.greeting-app-studio .greeting-preview-action:focus-visible{
   outline:2px solid #2563eb;outline-offset:2px;
 }
-.christmas-greeting-studio .greeting-preview-column .mt-4.flex.flex-wrap.justify-center{display:none}
+.greeting-app-studio .greeting-preview-column .mt-4.flex.flex-wrap.justify-center{display:none}
 @media(max-width:1120px) and (min-width:901px){
-  .christmas-greeting-studio{grid-template-columns:68px minmax(0,1fr)}
-  .christmas-greeting-studio .greeting-tool-launchers button,
-  .christmas-greeting-studio .greeting-open-project{font-size:10px}
-  .christmas-greeting-studio .greeting-floating-panel.is-open{width:min(330px,40%);min-width:250px}
-  .christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:345px!important}
+  .greeting-app-studio{grid-template-columns:68px minmax(0,1fr)}
+  .greeting-app-studio .greeting-tool-launchers button,
+  .greeting-app-studio .greeting-open-project{font-size:10px}
+  .greeting-app-studio .greeting-floating-panel.is-open{width:min(330px,40%);min-width:250px}
+  .greeting-app-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:345px!important}
 }
 @media(max-width:900px){
-  .christmas-greeting-studio{
+  .greeting-app-studio{
     height:clamp(570px,calc(100dvh - 180px),820px);min-height:570px;
     display:flex!important;flex-direction:column;grid-template-columns:minmax(0,1fr);
     grid-template-rows:auto minmax(0,1fr) auto;
   }
-  .christmas-greeting-studio>.greeting-studio-header{order:0;padding:11px 13px!important}
-  .christmas-greeting-studio>.greeting-navigation-row{
+  .greeting-app-studio>.greeting-studio-header{order:0;padding:11px 13px!important}
+  .greeting-app-studio>.greeting-navigation-row{
     order:2;position:relative;flex:0 0 68px;min-height:68px;max-width:100%;
     padding:7px 9px calc(7px + env(safe-area-inset-bottom))!important;
     overflow-x:auto;overflow-y:hidden;border:0!important;border-top:1px solid var(--cc-line)!important;
   }
-  .christmas-greeting-studio .greeting-tool-launchers{
+  .greeting-app-studio .greeting-tool-launchers{
     width:max-content;min-width:100%;flex-direction:row;align-items:stretch;gap:5px;
     overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
     scrollbar-color:#94a3b8 #e8edf3;-webkit-overflow-scrolling:touch;
   }
-  .christmas-greeting-studio .greeting-tool-launchers button,
-  .christmas-greeting-studio .greeting-open-project{
+  .greeting-app-studio .greeting-tool-launchers button,
+  .greeting-app-studio .greeting-open-project{
     width:76px;min-width:76px;min-height:52px;flex:0 0 76px;
     padding:5px 3px;font-size:10px;
   }
-  .christmas-greeting-studio .greeting-open-project{margin:0;padding-top:5px;border-top:0;border-left:1px solid var(--cc-line)}
-  .christmas-greeting-studio>.greeting-studio-workspace{order:1;min-height:0!important;flex:1 1 0;overflow:visible}
-  .christmas-greeting-studio .greeting-preview-column{height:100%;min-height:0;padding:9px!important}
-  .christmas-greeting-studio .greeting-preview-column.has-floating-panel{padding-bottom:0!important}
-  .christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:9px!important}
-  .christmas-greeting-studio .greeting-canvas-stage{min-height:0!important;padding:8px!important}
-  .christmas-greeting-studio .greeting-floating-panel.is-open{
+  .greeting-app-studio .greeting-open-project{margin:0;padding-top:5px;border-top:0;border-left:1px solid var(--cc-line)}
+  .greeting-app-studio>.greeting-studio-workspace{order:1;min-height:0!important;flex:1 1 0;overflow:visible}
+  .greeting-app-studio .greeting-preview-column{height:100%;min-height:0;padding:9px!important}
+  .greeting-app-studio .greeting-preview-column.has-floating-panel{padding-bottom:0!important}
+  .greeting-app-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:9px!important}
+  .greeting-app-studio .greeting-canvas-stage{min-height:0!important;padding:8px!important}
+  .greeting-app-studio .greeting-floating-panel.is-open{
     position:absolute;top:auto;right:9px;bottom:9px;left:9px;width:auto;min-width:0;
     height:45%;min-height:220px;max-height:45%;z-index:20;border-radius:14px;
   }
-  .christmas-greeting-studio .greeting-floating-panel.is-open.is-expanded{height:75%;max-height:75%}
-  .christmas-greeting-studio .greeting-floating-heading{min-height:54px!important;padding:9px 12px!important}
-  .christmas-greeting-studio .greeting-controls-floating-panel>div:nth-child(2),
-  .christmas-greeting-studio .greeting-template-floating-panel>div:nth-child(2){padding:12px!important}
-  .christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-bottom:47%!important}
-  .christmas-greeting-studio .greeting-preview-column .greeting-canvas-stage canvas{max-height:38svh}
+  .greeting-app-studio .greeting-floating-panel.is-open.is-expanded{height:75%;max-height:75%}
+  .greeting-app-studio .greeting-floating-heading{min-height:54px!important;padding:9px 12px!important}
+  .greeting-app-studio .greeting-controls-floating-panel>div:nth-child(2),
+  .greeting-app-studio .greeting-template-floating-panel>div:nth-child(2){padding:12px!important}
+  .greeting-app-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-bottom:47%!important}
+  .greeting-app-studio .greeting-preview-column .greeting-canvas-stage canvas{max-height:38svh}
 }
 @media(max-width:600px){
-  .christmas-greeting-studio{height:clamp(540px,calc(100dvh - 160px),760px);min-height:540px;border-radius:14px!important}
-  .christmas-greeting-studio .greeting-studio-header{padding:10px 11px!important}
-  .christmas-greeting-studio .greeting-studio-header h2{font-size:20px!important}
-  .christmas-greeting-studio .greeting-studio-header p{font-size:11px!important}
-  .christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button{min-height:34px!important;padding:0 8px!important;font-size:11px!important}
-  .christmas-greeting-studio .greeting-navigation-row{padding:6px 7px calc(6px + env(safe-area-inset-bottom))!important}
-  .christmas-greeting-studio .greeting-tool-launchers button,
-  .christmas-greeting-studio .greeting-open-project{width:72px;min-width:72px;flex-basis:72px;min-height:52px;font-size:10px}
-  .christmas-greeting-studio .greeting-preview-column{padding:8px!important}
-  .christmas-greeting-studio .greeting-preview-toolbar{align-items:flex-start}
-  .christmas-greeting-studio .greeting-preview-toolbar>div:last-child{justify-content:flex-start}
-  .christmas-greeting-studio .greeting-preview-action{min-height:32px;padding:0 8px;font-size:10px}
-  .christmas-greeting-studio .greeting-face-switch-wrap{justify-content:space-between;min-height:38px;padding:4px 8px}
-  .christmas-greeting-studio .greeting-face-switch button{min-width:76px;min-height:28px}
-  .christmas-greeting-studio .greeting-canvas-stage{min-height:0!important;padding:7px!important}
-  .christmas-greeting-studio .greeting-floating-panel.is-open{right:7px;bottom:7px;left:7px}
-  .christmas-greeting-studio .greeting-floating-heading{min-height:52px!important}
-  .christmas-greeting-studio .greeting-panel-actions button{width:34px;height:34px}
+  .greeting-app-studio{height:clamp(540px,calc(100dvh - 160px),760px);min-height:540px;border-radius:14px!important}
+  .greeting-app-studio .greeting-studio-header{padding:10px 11px!important}
+  .greeting-app-studio .greeting-studio-header h2{font-size:20px!important}
+  .greeting-app-studio .greeting-studio-header p{font-size:11px!important}
+  .greeting-app-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button{min-height:34px!important;padding:0 8px!important;font-size:11px!important}
+  .greeting-app-studio .greeting-navigation-row{padding:6px 7px calc(6px + env(safe-area-inset-bottom))!important}
+  .greeting-app-studio .greeting-tool-launchers button,
+  .greeting-app-studio .greeting-open-project{width:72px;min-width:72px;flex-basis:72px;min-height:52px;font-size:10px}
+  .greeting-app-studio .greeting-preview-column{padding:8px!important}
+  .greeting-app-studio .greeting-preview-toolbar{align-items:flex-start}
+  .greeting-app-studio .greeting-preview-toolbar>div:last-child{justify-content:flex-start}
+  .greeting-app-studio .greeting-preview-action{min-height:32px;padding:0 8px;font-size:10px}
+  .greeting-app-studio .greeting-face-switch-wrap{justify-content:space-between;min-height:38px;padding:4px 8px}
+  .greeting-app-studio .greeting-face-switch button{min-width:76px;min-height:28px}
+  .greeting-app-studio .greeting-canvas-stage{min-height:0!important;padding:7px!important}
+  .greeting-app-studio .greeting-floating-panel.is-open{right:7px;bottom:7px;left:7px}
+  .greeting-app-studio .greeting-floating-heading{min-height:52px!important}
+  .greeting-app-studio .greeting-panel-actions button{width:34px;height:34px}
 }
 
 /* Keep the mobile layout order: header, preview, bottom rail, then status/footer. */
-@media(max-width:900px){.christmas-greeting-studio>div:last-child{order:3}}
+@media(max-width:900px){.greeting-app-studio>div:last-child{order:3}}
 
 /* Match Letterhead Maker's compact white topbar. */
-.christmas-greeting-studio>.greeting-studio-header{min-height:66px!important;padding:10px 16px!important;display:flex;align-items:center;background:#fff!important;color:#1e293b!important;border-bottom:1px solid #dce3ed!important;box-shadow:none!important}
-.christmas-greeting-studio .greeting-studio-header>.relative.flex.flex-col{width:100%;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}
-.christmas-greeting-studio .greeting-studio-header>.relative.flex.flex-col>div:first-child{min-width:0;flex:1}
-.christmas-greeting-studio .greeting-studio-header .mb-2,.christmas-greeting-studio .greeting-studio-header .mb-2 span{display:none!important}
-.christmas-greeting-studio .greeting-studio-header h2{margin:0;color:#1e293b!important;font:700 15px/1.25 Arial,Helvetica,sans-serif!important;letter-spacing:-.2px}
-.christmas-greeting-studio .greeting-studio-header p{margin:3px 0 0;color:#64748b!important;font:400 11px/1.35 Arial,Helvetica,sans-serif!important}
-.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2{display:flex;align-items:center;gap:6px;flex:0 0 auto}
-.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button{min-height:34px!important;padding:0 11px!important;display:inline-flex;align-items:center;gap:6px;border:1px solid #dce3ed!important;border-radius:8px!important;background:#fff!important;color:#475569!important;font:600 11px Arial,Helvetica,sans-serif!important;box-shadow:none!important}
-.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button:last-child{border-color:#2563eb!important;background:#2563eb!important;color:#fff!important}
-.christmas-greeting-studio .greeting-preview-action.greeting-remove-sticker{border-color:#f0c9c5;background:#fff7f6;color:#a33b35}
-.christmas-greeting-studio .greeting-preview-action.greeting-remove-sticker:hover{border-color:#e7aaa4;background:#fff0ee}
-@media(max-width:600px){.christmas-greeting-studio>.greeting-studio-header{min-height:60px!important;padding:8px 10px!important;gap:8px}.christmas-greeting-studio .greeting-studio-header h2{font-size:13px!important}.christmas-greeting-studio .greeting-studio-header p{font-size:10px!important}.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2{gap:4px}.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button{min-height:32px!important;padding:0 7px!important;font-size:10px!important}.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button svg{width:13px;height:13px}}
+.greeting-app-studio>.greeting-studio-header{min-height:66px!important;padding:10px 16px!important;display:flex;align-items:center;background:#fff!important;color:#1e293b!important;border-bottom:1px solid #dce3ed!important;box-shadow:none!important}
+.greeting-app-studio .greeting-studio-header>.relative.flex.flex-col{width:100%;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}
+.greeting-app-studio .greeting-studio-header>.relative.flex.flex-col>div:first-child{min-width:0;flex:1}
+.greeting-app-studio .greeting-studio-header .mb-2,.greeting-app-studio .greeting-studio-header .mb-2 span{display:none!important}
+.greeting-app-studio .greeting-studio-header h2{margin:0;color:#1e293b!important;font:700 15px/1.25 Arial,Helvetica,sans-serif!important;letter-spacing:-.2px}
+.greeting-app-studio .greeting-studio-header p{margin:3px 0 0;color:#64748b!important;font:400 11px/1.35 Arial,Helvetica,sans-serif!important}
+.greeting-app-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.greeting-app-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button{min-height:34px!important;padding:0 11px!important;display:inline-flex;align-items:center;gap:6px;border:1px solid #dce3ed!important;border-radius:8px!important;background:#fff!important;color:#475569!important;font:600 11px Arial,Helvetica,sans-serif!important;box-shadow:none!important}
+.greeting-app-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button:last-child{border-color:#2563eb!important;background:#2563eb!important;color:#fff!important}
+.greeting-app-studio .greeting-preview-action.greeting-remove-sticker{border-color:#f0c9c5;background:#fff7f6;color:#a33b35}
+.greeting-app-studio .greeting-preview-action.greeting-remove-sticker:hover{border-color:#e7aaa4;background:#fff0ee}
+@media(max-width:600px){.greeting-app-studio>.greeting-studio-header{min-height:60px!important;padding:8px 10px!important;gap:8px}.greeting-app-studio .greeting-studio-header h2{font-size:13px!important}.greeting-app-studio .greeting-studio-header p{font-size:10px!important}.greeting-app-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2{gap:4px}.greeting-app-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button{min-height:32px!important;padding:0 7px!important;font-size:10px!important}.greeting-app-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button svg{width:13px;height:13px}}
 
 /* Christmas Card Maker: Letterhead-style integrated app.
    Fixed centre preview, left tool rail on desktop, bottom rail on mobile,
    floating inspector panel (right on desktop, bottom sheet on mobile). */
-.christmas-greeting-studio{
+.greeting-app-studio{
   --studio-ink:#1e293b;--studio-blue:#2563eb;--studio-gold:#b45309;--studio-line:#e4e7ec;
   display:grid!important;
   grid-template-columns:108px minmax(0,1fr);
@@ -1187,127 +1187,127 @@
   box-shadow:0 18px 45px rgba(20,35,54,.08)!important;
   font-family:Arial,Helvetica,sans-serif;
 }
-.christmas-greeting-studio>.greeting-studio-header{
+.greeting-app-studio>.greeting-studio-header{
   grid-column:1/-1;grid-row:1;
   padding:12px 18px!important;
   background:#fff!important;border-bottom:1px solid var(--studio-line)!important;color:var(--studio-ink)!important;
 }
-.christmas-greeting-studio>.greeting-studio-header h2{color:var(--studio-ink)!important;font-family:Arial,Helvetica,sans-serif!important;font-size:17px!important;font-weight:750!important;letter-spacing:-.2px}
-.christmas-greeting-studio>.greeting-studio-header p{color:#667085!important;font-size:11px!important}
-.christmas-greeting-studio>.greeting-studio-header button{
+.greeting-app-studio>.greeting-studio-header h2{color:var(--studio-ink)!important;font-family:Arial,Helvetica,sans-serif!important;font-size:17px!important;font-weight:750!important;letter-spacing:-.2px}
+.greeting-app-studio>.greeting-studio-header p{color:#667085!important;font-size:11px!important}
+.greeting-app-studio>.greeting-studio-header button{
   border:1px solid var(--studio-line)!important;background:#fff!important;color:var(--studio-ink)!important;
   border-radius:8px!important;min-height:35px!important;font-size:11px!important;box-shadow:none!important;
 }
-.christmas-greeting-studio>.greeting-studio-header button:last-child{border-color:var(--studio-blue)!important;background:var(--studio-blue)!important;color:#fff!important}
-.christmas-greeting-studio>.greeting-navigation-row{
+.greeting-app-studio>.greeting-studio-header button:last-child{border-color:var(--studio-blue)!important;background:var(--studio-blue)!important;color:#fff!important}
+.greeting-app-studio>.greeting-navigation-row{
   grid-column:1;grid-row:2;min-height:0;
   display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
   padding:10px 8px!important;background:#fff!important;border-right:1px solid var(--studio-line);border-bottom:0!important;
   overflow:hidden;
 }
-.christmas-greeting-studio .greeting-tool-launchers{
+.greeting-app-studio .greeting-tool-launchers{
   flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;
   overflow-y:auto;overflow-x:hidden;padding:0 2px 4px;scrollbar-width:thin;
 }
-.christmas-greeting-studio .greeting-tool-launchers>button,
-.christmas-greeting-studio .greeting-tool-launchers>label{
+.greeting-app-studio .greeting-tool-launchers>button,
+.greeting-app-studio .greeting-tool-launchers>label{
   flex:0 0 auto;width:100%;min-height:54px!important;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
   padding:7px 4px!important;border:1px solid #e0e6ee;border-radius:10px;
   background:#fff;color:#526176;font-size:10px!important;font-weight:650;line-height:1.15;text-align:center;cursor:pointer;
 }
-.christmas-greeting-studio .greeting-tool-launchers>button:hover,
-.christmas-greeting-studio .greeting-tool-launchers>label:hover{border-color:#c5d3e6;background:#f6f9fd;color:#233b5b}
-.christmas-greeting-studio .greeting-tool-launchers>button[aria-expanded="true"]{
+.greeting-app-studio .greeting-tool-launchers>button:hover,
+.greeting-app-studio .greeting-tool-launchers>label:hover{border-color:#c5d3e6;background:#f6f9fd;color:#233b5b}
+.greeting-app-studio .greeting-tool-launchers>button[aria-expanded="true"]{
   border-color:#d7b876;background:#fff8e9!important;color:#79551c!important;box-shadow:inset 0 0 0 1px #f5e7c9;
 }
-.christmas-greeting-studio>.greeting-navigation-row>span{display:none!important}
-.christmas-greeting-studio>.greeting-studio-workspace{
+.greeting-app-studio>.greeting-navigation-row>span{display:none!important}
+.greeting-app-studio>.greeting-studio-workspace{
   grid-column:2;grid-row:2;min-height:0!important;height:100%;position:relative;
 }
-.christmas-greeting-studio .greeting-preview-column{
+.greeting-app-studio .greeting-preview-column{
   height:100%;min-height:0;padding:12px 16px!important;
   background:#e9edf3!important;
 }
-.christmas-greeting-studio .greeting-preview-toolbar{flex:0 0 auto;margin-bottom:8px!important}
-.christmas-greeting-studio .greeting-face-switch-wrap{flex:0 0 auto}
-.christmas-greeting-studio .greeting-canvas-stage{
+.greeting-app-studio .greeting-preview-toolbar{flex:0 0 auto;margin-bottom:8px!important}
+.greeting-app-studio .greeting-face-switch-wrap{flex:0 0 auto}
+.greeting-app-studio .greeting-canvas-stage{
   flex:1 1 0;min-height:0!important;
   display:flex;align-items:center!important;justify-content:center;
   border-radius:12px!important;background:#dde3ec!important;
 }
-.christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:min(410px,42%)!important}
-.christmas-greeting-studio .greeting-canvas-stage canvas{max-height:calc(100dvh - 360px)!important;max-width:100%}
-.christmas-greeting-studio .greeting-floating-panel.is-open{
+.greeting-app-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:min(410px,42%)!important}
+.greeting-app-studio .greeting-canvas-stage canvas{max-height:calc(100dvh - 360px)!important;max-width:100%}
+.greeting-app-studio .greeting-floating-panel.is-open{
   top:12px;right:12px;bottom:12px;width:min(390px,42%);min-width:285px;max-height:none;
   border:1px solid #d8e0e9;border-radius:14px;background:rgba(255,255,255,.98);
   box-shadow:0 18px 48px rgba(15,23,42,.2),0 3px 10px rgba(15,23,42,.08);
 }
-.christmas-greeting-studio>.greeting-studio-footer{
+.greeting-app-studio>.greeting-studio-footer{
   grid-column:1/-1;grid-row:3;padding:7px 16px!important;
   background:#fff!important;border-top:1px solid var(--studio-line)!important;color:#667085!important;
 }
 @media(max-width:860px){
-  .christmas-greeting-studio{
+  .greeting-app-studio{
     grid-template-columns:minmax(0,1fr);
     grid-template-rows:auto minmax(0,1fr) auto auto;
     height:clamp(600px,calc(100dvh - 120px),900px);min-height:600px;border-radius:14px!important;
   }
-  .christmas-greeting-studio>.greeting-studio-header{grid-column:1;grid-row:1;padding:10px 12px!important}
-  .christmas-greeting-studio>.greeting-studio-workspace{grid-column:1;grid-row:2}
-  .christmas-greeting-studio>.greeting-navigation-row{
+  .greeting-app-studio>.greeting-studio-header{grid-column:1;grid-row:1;padding:10px 12px!important}
+  .greeting-app-studio>.greeting-studio-workspace{grid-column:1;grid-row:2}
+  .greeting-app-studio>.greeting-navigation-row{
     grid-column:1;grid-row:3;padding:7px 8px!important;
     border-right:0;border-top:1px solid var(--studio-line);background:#fff!important;z-index:40;
   }
-  .christmas-greeting-studio .greeting-tool-launchers{
+  .greeting-app-studio .greeting-tool-launchers{
     flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:0 2px 2px;scrollbar-width:none;
   }
-  .christmas-greeting-studio .greeting-tool-launchers>button,
-  .christmas-greeting-studio .greeting-tool-launchers>label{
+  .greeting-app-studio .greeting-tool-launchers>button,
+  .greeting-app-studio .greeting-tool-launchers>label{
     flex:0 0 auto;width:auto;min-width:64px;min-height:52px!important;padding:6px 8px!important;
   }
-  .christmas-greeting-studio>.greeting-studio-footer{grid-column:1;grid-row:4;display:none!important}
-  .christmas-greeting-studio .greeting-preview-column{padding:10px!important}
-  .christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:12px!important;padding-bottom:46%!important}
-  .christmas-greeting-studio .greeting-canvas-stage canvas{max-height:calc(100dvh - 330px)!important}
-  .christmas-greeting-studio .greeting-floating-panel.is-open{
+  .greeting-app-studio>.greeting-studio-footer{grid-column:1;grid-row:4;display:none!important}
+  .greeting-app-studio .greeting-preview-column{padding:10px!important}
+  .greeting-app-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:12px!important;padding-bottom:46%!important}
+  .greeting-app-studio .greeting-canvas-stage canvas{max-height:calc(100dvh - 330px)!important}
+  .greeting-app-studio .greeting-floating-panel.is-open{
     position:absolute;top:auto;right:8px;bottom:8px;left:8px;width:auto;min-width:0;
     height:45%;max-height:45%;border-radius:14px;z-index:30;
   }
-  .christmas-greeting-studio .greeting-floating-panel.is-open.is-expanded{height:75%;max-height:75%}
+  .greeting-app-studio .greeting-floating-panel.is-open.is-expanded{height:75%;max-height:75%}
 }
 @media(max-width:520px){
-  .christmas-greeting-studio{height:clamp(580px,calc(100dvh - 105px),860px);min-height:580px}
-  .christmas-greeting-studio .greeting-floating-panel.is-open{right:7px;bottom:7px;left:7px}
+  .greeting-app-studio{height:clamp(580px,calc(100dvh - 105px),860px);min-height:580px}
+  .greeting-app-studio .greeting-floating-panel.is-open{right:7px;bottom:7px;left:7px}
 }
 
 /* Christmas QA fix 2026-12-25: letterhead blue header, scrolling bottom rail,
    full-height preview, on-canvas layer delete/duplicate. */
-.christmas-greeting-studio>.greeting-studio-header{
+.greeting-app-studio>.greeting-studio-header{
   background:linear-gradient(112deg,#142338 0%,#1e344d 58%,#263d54 100%)!important;
   border-bottom:1px solid #30475f!important;color:#fff!important;
 }
-.christmas-greeting-studio>.greeting-studio-header h2{color:#fff!important}
-.christmas-greeting-studio>.greeting-studio-header p{color:#c7d2df!important}
-.christmas-greeting-studio>.greeting-studio-header button{
+.greeting-app-studio>.greeting-studio-header h2{color:#fff!important}
+.greeting-app-studio>.greeting-studio-header p{color:#c7d2df!important}
+.greeting-app-studio>.greeting-studio-header button{
   border-color:rgba(255,255,255,.19)!important;background:rgba(255,255,255,.06)!important;color:#f8fafc!important;
 }
-.christmas-greeting-studio>.greeting-studio-header button:hover{background:rgba(255,255,255,.11)!important}
-.christmas-greeting-studio>.greeting-studio-header button:last-child{
+.greeting-app-studio>.greeting-studio-header button:hover{background:rgba(255,255,255,.11)!important}
+.greeting-app-studio>.greeting-studio-header button:last-child{
   border-color:#e9b959!important;background:#e9b959!important;color:#172435!important;
 }
 /* Preview fills the stage: canvas keeps its own aspect, no vh cap letterboxing it. */
-.christmas-greeting-studio .greeting-canvas-stage{padding:8px!important}
-.christmas-greeting-studio .greeting-canvas-wrap{
+.greeting-app-studio .greeting-canvas-stage{padding:8px!important}
+.greeting-app-studio .greeting-canvas-wrap{
   width:100%;height:100%;min-width:0;min-height:0;
   display:flex;align-items:center;justify-content:center;
 }
-.christmas-greeting-studio .greeting-card-canvas{
+.greeting-app-studio .greeting-card-canvas{
   width:auto;height:auto;max-width:100%;max-height:100%;
   border-radius:3px;cursor:grab;
 }
-.christmas-greeting-studio .greeting-card-canvas:active{cursor:grabbing}
-.christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:min(410px,42%)!important}
+.greeting-app-studio .greeting-card-canvas:active{cursor:grabbing}
+.greeting-app-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:min(410px,42%)!important}
 .greeting-layer-quick-actions{
   position:absolute;z-index:25;display:flex;flex-direction:column;gap:6px;
 }
@@ -1319,11 +1319,11 @@
 .greeting-layer-quick-btn.is-delete{background:#dc2626}
 .greeting-layer-quick-btn:active{transform:scale(.94)}
 @media(max-width:860px){
-  .christmas-greeting-studio>.greeting-navigation-row{
+  .greeting-app-studio>.greeting-navigation-row{
     min-width:0;max-width:100%;overflow:hidden;
     padding:7px 0 calc(7px + env(safe-area-inset-bottom))!important;
   }
-  .christmas-greeting-studio .greeting-tool-launchers{
+  .greeting-app-studio .greeting-tool-launchers{
     width:100%;min-width:0;max-width:100%;flex:1 1 auto;
     flex-direction:row;flex-wrap:nowrap;gap:6px;
     overflow-x:auto!important;overflow-y:hidden!important;
@@ -1334,45 +1334,45 @@
     mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 26px),transparent 100%);
     -webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 26px),transparent 100%);
   }
-  .christmas-greeting-studio .greeting-tool-launchers::-webkit-scrollbar{height:5px}
-  .christmas-greeting-studio .greeting-tool-launchers::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:99px}
-  .christmas-greeting-studio .greeting-tool-launchers::-webkit-scrollbar-track{background:#e8edf3}
-  .christmas-greeting-studio .greeting-tool-launchers>button,
-  .christmas-greeting-studio .greeting-tool-launchers>label{
+  .greeting-app-studio .greeting-tool-launchers::-webkit-scrollbar{height:5px}
+  .greeting-app-studio .greeting-tool-launchers::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:99px}
+  .greeting-app-studio .greeting-tool-launchers::-webkit-scrollbar-track{background:#e8edf3}
+  .greeting-app-studio .greeting-tool-launchers>button,
+  .greeting-app-studio .greeting-tool-launchers>label{
     flex:0 0 68px;width:68px;min-width:68px;scroll-snap-align:start;
   }
-  .christmas-greeting-studio .greeting-preview-column{padding:8px!important}
-  .christmas-greeting-studio .greeting-preview-toolbar{margin-bottom:6px!important}
-  .christmas-greeting-studio .greeting-face-switch-wrap{margin-bottom:6px;padding:3px 6px;gap:6px}
-  .christmas-greeting-studio .greeting-face-switch{overflow-x:auto;max-width:100%}
-  .christmas-greeting-studio .greeting-face-switch button{min-width:62px;padding:0 8px;white-space:nowrap}
-  .christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:8px!important;padding-bottom:46%!important}
-  .christmas-greeting-studio .greeting-canvas-stage{padding:6px!important}
+  .greeting-app-studio .greeting-preview-column{padding:8px!important}
+  .greeting-app-studio .greeting-preview-toolbar{margin-bottom:6px!important}
+  .greeting-app-studio .greeting-face-switch-wrap{margin-bottom:6px;padding:3px 6px;gap:6px}
+  .greeting-app-studio .greeting-face-switch{overflow-x:auto;max-width:100%}
+  .greeting-app-studio .greeting-face-switch button{min-width:62px;padding:0 8px;white-space:nowrap}
+  .greeting-app-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:8px!important;padding-bottom:46%!important}
+  .greeting-app-studio .greeting-canvas-stage{padding:6px!important}
 }
 
 /* Christmas QA2 2026-12-25: exact Letterhead rail, larger desktop preview,
    discreet layer quick buttons. Mobile layout/scroll unchanged. */
 /* Rail: same background, button, hover and active treatment as Letterhead
    (.letterhead-tool-launchers final rules above). */
-.christmas-greeting-studio>.greeting-navigation-row{
+.greeting-app-studio>.greeting-navigation-row{
   background:linear-gradient(180deg,#fff,#f8fafc)!important;
   border-right:1px solid #e3e8ef!important;
 }
-.christmas-greeting-studio .greeting-tool-launchers>button,
-.christmas-greeting-studio .greeting-tool-launchers>label{
+.greeting-app-studio .greeting-tool-launchers>button,
+.greeting-app-studio .greeting-tool-launchers>label{
   border:1px solid transparent!important;border-radius:10px;background:transparent!important;
   color:#59687d!important;box-shadow:none!important;
 }
-.christmas-greeting-studio .greeting-tool-launchers>button:hover,
-.christmas-greeting-studio .greeting-tool-launchers>label:hover{
+.greeting-app-studio .greeting-tool-launchers>button:hover,
+.greeting-app-studio .greeting-tool-launchers>label:hover{
   border-color:#dce4ee!important;background:#f5f8fc!important;color:#243b59!important;
 }
-.christmas-greeting-studio .greeting-tool-launchers>button[aria-expanded="true"],
-.christmas-greeting-studio .greeting-tool-launchers>button[aria-pressed="true"]{
+.greeting-app-studio .greeting-tool-launchers>button[aria-expanded="true"],
+.greeting-app-studio .greeting-tool-launchers>button[aria-pressed="true"]{
   border-color:#e4d3ad!important;background:#fff8e9!important;color:#785316!important;box-shadow:none!important;
 }
-.christmas-greeting-studio .greeting-tool-launchers>button svg,
-.christmas-greeting-studio .greeting-tool-launchers>label svg{width:17px;height:17px;flex:0 0 auto}
+.greeting-app-studio .greeting-tool-launchers>button svg,
+.greeting-app-studio .greeting-tool-launchers>label svg{width:17px;height:17px;flex:0 0 auto}
 /* Discreet on-canvas delete/duplicate. */
 .greeting-layer-quick-actions{gap:4px}
 .greeting-layer-quick-btn{
@@ -1381,46 +1381,46 @@
 }
 @media(min-width:861px){
   /* Letterhead rail width + button metrics. */
-  .christmas-greeting-studio{
+  .greeting-app-studio{
     grid-template-columns:76px minmax(0,1fr);
     height:clamp(700px,calc(100dvh - 118px),980px);min-height:700px;
   }
-  .christmas-greeting-studio>.greeting-navigation-row{padding:12px 8px!important}
-  .christmas-greeting-studio .greeting-tool-launchers{gap:6px;padding:0}
-  .christmas-greeting-studio .greeting-tool-launchers>button,
-  .christmas-greeting-studio .greeting-tool-launchers>label{
+  .greeting-app-studio>.greeting-navigation-row{padding:12px 8px!important}
+  .greeting-app-studio .greeting-tool-launchers{gap:6px;padding:0}
+  .greeting-app-studio .greeting-tool-launchers>button,
+  .greeting-app-studio .greeting-tool-launchers>label{
     width:100%;min-height:58px!important;padding:7px 3px!important;gap:5px;
     font-size:9px!important;font-weight:650;line-height:1.2;
   }
   /* Preview fills the stage: size from stage height x card aspect, capped by
      stage width. Overrides the old calc(100dvh - 360px) cap that shrank it. */
-  .christmas-greeting-studio .greeting-preview-column{padding:10px 12px!important}
-  .christmas-greeting-studio .greeting-canvas-stage{container-type:size;padding:6px!important}
-  .christmas-greeting-studio .greeting-canvas-wrap{
+  .greeting-app-studio .greeting-preview-column{padding:10px 12px!important}
+  .greeting-app-studio .greeting-canvas-stage{container-type:size;padding:6px!important}
+  .greeting-app-studio .greeting-canvas-wrap{
     width:100%;height:100%;display:flex;align-items:center;justify-content:center;
   }
-  .christmas-greeting-studio .greeting-card-canvas{
+  .greeting-app-studio .greeting-card-canvas{
     width:min(calc(100cqw - 12px),calc((100cqh - 12px) * var(--card-aspect,0.8)))!important;
     height:auto!important;max-width:100%!important;max-height:100%!important;
   }
-  .christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{
+  .greeting-app-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{
     padding-right:min(410px,42%)!important;
   }
 }
 @media(max-width:860px){
   /* Keep perfect mobile layout; only match Letterhead rail colours. */
-  .christmas-greeting-studio>.greeting-navigation-row{background:#fff!important;border-top:1px solid #e3e8ef!important}
+  .greeting-app-studio>.greeting-navigation-row{background:#fff!important;border-top:1px solid #e3e8ef!important}
 }
 
 /* Christmas QA3 2026-12-25: smaller quick buttons, visible resize handle,
    Letterhead top gap. Letterhead module (.design-studio) sits 18px below
    the page crumbs (14px at <=700px); Christmas section had no top margin. */
-.christmas-greeting-studio{margin-top:18px}
+.greeting-app-studio{margin-top:18px}
 @media(max-width:700px){
-  .christmas-greeting-studio{margin-top:14px}
+  .greeting-app-studio{margin-top:14px}
 }
-.christmas-greeting-studio .greeting-layer-quick-actions{gap:3px}
-.christmas-greeting-studio .greeting-layer-quick-btn{
+.greeting-app-studio .greeting-layer-quick-actions{gap:3px}
+.greeting-app-studio .greeting-layer-quick-btn{
   width:22px;height:22px;border-width:1.5px;
   box-shadow:0 2px 7px rgba(15,23,42,.3);
 }
@@ -1437,19 +1437,19 @@
    Root cause: desktop width was forced while max-height:100% could clamp
    height independently, distorting aspect. Derive BOTH dimensions from
    the same formula, lock aspect-ratio, and stop flex shrinking. */
-.christmas-greeting-studio .greeting-card-canvas{
+.greeting-app-studio .greeting-card-canvas{
   aspect-ratio:var(--card-aspect,0.8) / 1;
   flex:none;
 }
 @media(min-width:861px){
-  .christmas-greeting-studio .greeting-card-canvas{
+  .greeting-app-studio .greeting-card-canvas{
     width:min(calc(100cqw - 12px),calc((100cqh - 12px) * var(--card-aspect,0.8)))!important;
     height:min(calc((100cqw - 12px) / var(--card-aspect,0.8)),calc(100cqh - 12px))!important;
     max-width:none!important;max-height:none!important;
   }
 }
 @media(max-width:860px){
-  .christmas-greeting-studio .greeting-card-canvas{
+  .greeting-app-studio .greeting-card-canvas{
     width:auto;height:auto;max-width:100%;max-height:100%;
     object-fit:contain;
   }
@@ -1457,17 +1457,17 @@
 
 /* Christmas QA5 2026-12-25: desktop editor stretch, deselect handles, top gap.
    Root cause: legacy rule
-   .christmas-greeting-studio .greeting-preview-column .greeting-canvas-stage canvas
+   .greeting-app-studio .greeting-preview-column .greeting-canvas-stage canvas
    {max-height:calc(100dvh - 360px)!important} has higher specificity than the
    QA4 override, so height was clamped while width stayed wide -> card and
    stickers stretched wide on desktop (mobile/full preview unaffected).
    Canvas display size is now also set in JS from the measured stage box at
    exact card aspect; these high-specificity rules stop any clamp distorting it. */
-.christmas-greeting-studio .greeting-preview-column .greeting-canvas-stage canvas.greeting-card-canvas{
+.greeting-app-studio .greeting-preview-column .greeting-canvas-stage canvas.greeting-card-canvas{
   max-width:100%!important;max-height:100%!important;object-fit:contain;flex:none;
 }
 @media(min-width:861px){
-  .christmas-greeting-studio .greeting-preview-column .greeting-canvas-stage canvas.greeting-card-canvas{
+  .greeting-app-studio .greeting-preview-column .greeting-canvas-stage canvas.greeting-card-canvas{
     /* JS inline width/height (exact aspect) wins; no independent clamp. */
     max-width:none!important;max-height:none!important;
   }
@@ -1477,9 +1477,9 @@
    <nav class=breadcrumbs> followed by a JSON-LD <script>, so the studio
    is not the nav's immediate sibling. Use a general sibling + direct
    child selector, and the larger Letterhead-scale gap. */
-.design-studio-first>.breadcrumbs~.christmas-greeting-studio,
-.design-studio-first>.christmas-greeting-studio{margin-top:28px!important}
+.design-studio-first>.breadcrumbs~.greeting-app-studio,
+.design-studio-first>.greeting-app-studio{margin-top:28px!important}
 @media(max-width:700px){
-  .design-studio-first>.breadcrumbs~.christmas-greeting-studio,
-  .design-studio-first>.christmas-greeting-studio{margin-top:20px!important}
+  .design-studio-first>.breadcrumbs~.greeting-app-studio,
+  .design-studio-first>.greeting-app-studio{margin-top:20px!important}
 }

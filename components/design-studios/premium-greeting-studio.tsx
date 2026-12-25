@@ -879,6 +879,8 @@ function drawTriSheet(
   return c
 }
 export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion; fonts: StudioFonts }) {
+  // Christmas/Ramzan use the Letterhead-standard app studio; Eid keeps legacy layout until its turn.
+  const isAppStudio = occasion === 'christmas' || occasion === 'ramzan'
   const theme = OCCASION_THEME[occasion]
   const storageKey = 'digitalivez-premium-studio-' + occasion + '-v1'
   const [project, setProject] = useState<Project>(() => createProject(occasion))
@@ -963,7 +965,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     }
   }, [activePanel])
   const design = project.faces[project.activeFace]
-  const availableTemplates = TEMPLATE_PRESETS.filter(item => !item.occasions || item.occasions.includes(occasion)).sort((a, b) => occasion === 'christmas' ? Number(b.id === 'blank') - Number(a.id === 'blank') : 0)
+  const availableTemplates = TEMPLATE_PRESETS.filter(item => !item.occasions || item.occasions.includes(occasion)).sort((a, b) => isAppStudio ? Number(b.id === 'blank') - Number(a.id === 'blank') : 0)
   const currentSize = CARD_SIZES[project.size]
   const selectedPaper = PRINT_SIZES[project.print.paper]
   const triFoldAspect = isLandscapePaper(project.print.paper) ? selectedPaper.w / selectedPaper.h : selectedPaper.h / selectedPaper.w
@@ -982,10 +984,11 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }, [occasion, design.headline])
   const filteredGreetings = availableGreetings.filter(item => greetingCategory === 'All' || item.category === greetingCategory)
   const isAdha = occasion === 'eid' && design.headline.toLowerCase().includes('adha')
-  const stickerCategories = ['All', ...Array.from(new Set([...EMOJI_STICKERS.map(s => s.cat), ...stickerList.map(s => s.cat)]))]
+  const occasionEmoji = EMOJI_STICKERS.filter(s => s.cat !== 'Christmas' || occasion === 'christmas').filter(s => s.cat !== 'Ramzan' || occasion !== 'christmas')
+  const stickerCategories = ['All', ...Array.from(new Set([...occasionEmoji.map(s => s.cat), ...stickerList.map(s => s.cat)]))]
   const filteredStickers = [
     ...stickerList.filter(s => stickerCategory === 'All' || stickerCategory === s.cat).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ id: s.id, name: s.name, cat: s.cat, emoji: '', src: s.src, ar: (s as any).ar as number | undefined })),
-    ...EMOJI_STICKERS.filter(s => stickerCategory === 'All' || s.cat === stickerCategory).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ id: s.name, name: s.name, cat: s.cat, emoji: s.emoji, src: undefined as string | undefined, ar: undefined as number | undefined })),
+    ...occasionEmoji.filter(s => stickerCategory === 'All' || s.cat === stickerCategory).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ id: s.name, name: s.name, cat: s.cat, emoji: s.emoji, src: undefined as string | undefined, ar: undefined as number | undefined })),
   ]
 
   const snapshot = useCallback(() => JSON.stringify(project), [project])
@@ -1181,7 +1184,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }, [project.brand.qrEnabled, project.brand.website, theme.accent, theme.backgroundA])
 
   const drawDragGuides = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => {
-    if (!dragGuides || preview || occasion !== 'christmas') return
+    if (!dragGuides || preview || !isAppStudio) return
     const cx = x + w / 2, cy = y + h / 2
     ctx.save()
     ctx.lineCap = 'round'
@@ -1398,7 +1401,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     // layer centre nears the card/panel centre, snap exactly and show the
     // dotted guide for that axis until the pointer is released.
     let snapX: number | null = null, snapY: number | null = null
-    if (drag.mode === 'move' && occasion === 'christmas') {
+    if (drag.mode === 'move' && isAppStudio) {
       const canvas = canvasRef.current
       const rect = canvas?.getBoundingClientRect()
       const panelFraction = project.mode === 'trifold' ? panelFractions()[currentSheet.indexOf(drag.face)] : 1
@@ -1671,7 +1674,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }
 
   return (
-    <section className={"premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]" + (occasion === "christmas" ? " christmas-greeting-studio" : "")}>
+    <section className={"premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]" + (isAppStudio ? " greeting-app-studio" : "")}>
       <div className="greeting-studio-header relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_80%_-35%,rgba(211,177,105,.2),transparent_42%),linear-gradient(120deg,#102c27,#071814_62%,#101c2a)] px-4 py-5 text-white sm:px-7 sm:py-6">
         <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full border border-[#e4c77f1c] shadow-[0_0_120px_40px_rgba(212,177,105,.08)]" />
         <div className="relative flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -1680,11 +1683,11 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <Sparkles size={13} /> DIGITALIVEZ CREATIVE SUITE <span className="h-px w-7 bg-[#d7bb7b66]" />
               <span className="text-white/45">{theme.eyebrow}</span>
             </div>
-            <h2 className="font-serif text-2xl font-medium tracking-tight text-[#fff5df] sm:text-3xl">{occasion === "christmas" ? "Christmas Card Maker" : theme.name + " Card & Print Studio"}</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">{occasion === "christmas" ? "Create a personalised Christmas card, customise every detail and export a polished design for sharing or print." : "Design a keepsake, create a two-sided card or build a six-panel business brochure. One project, every side, print-ready."}</p>
+            <h2 className="font-serif text-2xl font-medium tracking-tight text-[#fff5df] sm:text-3xl">{isAppStudio ? theme.name + " Card Maker" : theme.name + " Card & Print Studio"}</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">{occasion === "christmas" ? "Create a personalised Christmas card, customise every detail and export a polished design for sharing or print." : occasion === "ramzan" ? "Create a personalised Ramzan card in English, Urdu or Roman Urdu, customise every detail and export a polished design for sharing or print." : "Design a keepsake, create a two-sided card or build a six-panel business brochure. One project, every side, print-ready."}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {occasion === 'christmas' ? <>
+            {isAppStudio ? <>
               <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
               <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
               <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#d9bd7b] px-3 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => { setTab('print'); setActivePanel('print') }}><Download size={15} /> Export</button>
@@ -1697,7 +1700,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             </>}
           </div>
         </div>
-        {occasion !== 'christmas' && <div className="relative mt-5 flex flex-wrap items-center gap-2">
+        {!isAppStudio && <div className="relative mt-5 flex flex-wrap items-center gap-2">
           <span className="mr-1 text-[10px] font-bold uppercase tracking-[.16em] text-white/40">Project type</span>
           <button type="button" onClick={() => switchMode('card')} aria-pressed={project.mode === 'card'} className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ' + (project.mode === 'card' ? 'border-[#d7bd7d] bg-[#d7bd7d] text-[#152820]' : 'border-white/15 bg-white/[.05] text-white/75 hover:bg-white/10')}><PanelTop size={15} /> Two-sided card</button>
           <button type="button" onClick={() => switchMode('trifold')} aria-pressed={project.mode === 'trifold'} className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ' + (project.mode === 'trifold' ? 'border-[#d7bd7d] bg-[#d7bd7d] text-[#152820]' : 'border-white/15 bg-white/[.05] text-white/75 hover:bg-white/10')}><LayoutTemplate size={15} /> Tri-fold business brochure</button>
@@ -1707,16 +1710,16 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
 
       <div className="greeting-navigation-row flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e5de] bg-[#f7f6f1] px-3 py-3 sm:px-5">
         <div className="greeting-tool-launchers flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
-          {occasion === 'christmas' && <button type="button" onClick={() => { historyRef.current = { past: [], future: [] }; setProject(createProject(occasion)); setSelectedLayer(null); setPanelExpanded(false); setActivePanel(null); setStatus('A blank Christmas card is ready to design.') }} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d9bd7b]/60 bg-[#fff8e9] px-3.5 text-sm font-semibold text-[#785316] transition hover:bg-white"><Plus size={16}/> Start with Blank</button>}
+          {isAppStudio && <button type="button" onClick={() => { historyRef.current = { past: [], future: [] }; setProject(createProject(occasion)); setSelectedLayer(null); setPanelExpanded(false); setActivePanel(null); setStatus('A blank ' + theme.name + ' card is ready to design.') }} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d9bd7b]/60 bg-[#fff8e9] px-3.5 text-sm font-semibold text-[#785316] transition hover:bg-white"><Plus size={16}/> Start with Blank</button>}
           <button type="button" onClick={() => setActivePanel(current => current === 'templates' ? null : 'templates')} aria-expanded={activePanel === 'templates'} aria-pressed={activePanel === 'templates'} className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (activePanel === 'templates' ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}><LayoutTemplate size={16}/> Templates</button>
 
           {tabButton('design', 'Design', Palette)}
           {tabButton('content', 'Content', Type)}
           {tabButton('elements', 'Stickers', Layers3)}
           {tabButton('brand', 'Business', BadgeCheck)}
-          {tabButton('print', occasion === 'christmas' ? 'Export' : 'Print', Printer)}
-          {occasion === 'christmas' && tabButton('share', 'Share & Send', Share2)}
-          {occasion === 'christmas' && <label className="greeting-open-project" title="Open a saved project"><FolderOpen size={16}/><span>Open project</span><input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }}/></label>}
+          {tabButton('print', isAppStudio ? 'Export' : 'Print', Printer)}
+          {isAppStudio && tabButton('share', 'Share & Send', Share2)}
+          {isAppStudio && <label className="greeting-open-project" title="Open a saved project"><FolderOpen size={16}/><span>Open project</span><input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }}/></label>}
         </div>
         <span className="hidden shrink-0 text-[10px] font-semibold text-[#8b958d] sm:block">{project.mode === 'trifold' ? 'Six-panel brochure' : 'Two-sided greeting card'} · {faceName(project.activeFace, project.mode)}</span>
       </div>
@@ -1756,7 +1759,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <button type="button" className={'greeting-preview-action ' + (animate ? 'is-active' : '')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
             </div>
           </div>
-          {occasion === 'christmas' && <div className="greeting-face-switch-wrap" role="group" aria-label={project.mode === 'trifold' ? 'Choose brochure spread' : 'Choose card side'}>
+          {isAppStudio && <div className="greeting-face-switch-wrap" role="group" aria-label={project.mode === 'trifold' ? 'Choose brochure spread' : 'Choose card side'}>
             <span>{project.mode === 'trifold' ? 'BROCHURE VIEW' : 'CARD SIDE'}</span>
             <div className="greeting-face-switch">
               {project.mode === 'card' ? <>
@@ -1801,7 +1804,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                   <button type="button" className={btn} aria-label={'Duplicate selected ' + layer.kind} title="Duplicate"
                     onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); duplicateLayer(layer) }}><Copy size={9} /></button>
                 </div>
-                {occasion === 'christmas' && <button type="button" className="greeting-layer-resize-handle" aria-label={'Resize selected ' + layer.kind} title="Drag to resize"
+                {isAppStudio && <button type="button" className="greeting-layer-resize-handle" aria-label={'Resize selected ' + layer.kind} title="Drag to resize"
                   style={{ left: Math.max(2, Math.min(canvasBox.x + canvasBox.w - 28, bottomRight.x - 13)), top: Math.max(2, Math.min(canvasBox.y + canvasBox.h - 28, bottomRight.y - 13)) }}
                   onPointerDown={e => { e.stopPropagation(); onPointerDown(e, true) }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}><MoveDiagonal size={13} /></button>}
                 </>
@@ -1969,7 +1972,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <div className="rounded-xl border border-[#e2e4dd] bg-[#f0f2ec] p-3 text-[10px] leading-relaxed text-[#728078]">Business name, logo, contact details and QR are designed for the reverse side or inside-right panel. Review placement and safe margins before sending to print.</div>
             </>}
 
-            {tab === 'share' && occasion === 'christmas' && <>
+            {tab === 'share' && isAppStudio && <>
               <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
                 <p className="text-sm font-bold text-[#31473b]">Share your card</p>
                 <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Share the current design using your device or a social channel.</p>
@@ -1996,7 +1999,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             </>}
 
             {tab === 'print' && <>
-              {occasion === 'christmas' && <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
+              {isAppStudio && <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
                 <p className="text-sm font-bold text-[#31473b]">Quick exports</p>
                 <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Download the current card face or share it directly.</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
