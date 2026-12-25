@@ -885,7 +885,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const imagesRef = useRef(new Map<string, HTMLImageElement>())
   const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] })
-  const dragRef = useRef<{ face: FaceKey; id: string; x: number; y: number; startX: number; startY: number; project: Project } | null>(null)
+  const dragRef = useRef<{ face: FaceKey; id: string; mode: 'move' | 'resize'; x: number; y: number; w: number; h: number; startX: number; startY: number; project: Project } | null>(null)
 
   useEffect(() => {
     if (!fullPreview) return
@@ -1117,6 +1117,19 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       ctx.scale(dpr, dpr)
       const designCanvas = makeFaceCanvas(project, project.activeFace, occasion, fonts, imagesRef.current, Math.round(canvasW * scale), Math.round(canvasH * scale))
       ctx.drawImage(designCanvas, 0, 0)
+      if (!preview && selectedLayer) {
+        const selected = design.layers.find(layer => layer.id === selectedLayer)
+        if (selected) {
+          const x = selected.x * designCanvas.width, y = selected.y * designCanvas.height
+          const w = selected.w * designCanvas.width, h = selected.h * designCanvas.height
+          ctx.save()
+          ctx.strokeStyle = '#d9bd7b'; ctx.lineWidth = Math.max(2, designCanvas.width * 0.0025); ctx.setLineDash([designCanvas.width * 0.008, designCanvas.width * 0.005])
+          ctx.strokeRect(x, y, w, h); ctx.setLineDash([])
+          ctx.fillStyle = '#d9bd7b'; ctx.strokeStyle = '#172820'; ctx.lineWidth = Math.max(1, designCanvas.width * 0.0015)
+          ctx.beginPath(); ctx.arc(x + w, y + h, Math.max(7, designCanvas.width * 0.012), 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+          ctx.restore()
+        }
+      }
       if (!preview) {
         const printDim = cardPrintDimensions(project)
         const safePxX = designCanvas.width * project.print.safeMargin / (printDim.w * 25.4)
@@ -1160,29 +1173,42 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [project])
-  useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate, preview])
+  useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate, preview, selectedLayer])
 
   const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     if (preview || project.mode === 'trifold') return
     const canvas = canvasRef.current
     if (!canvas) return
     const rect = canvas.getBoundingClientRect()
-    const px = (e.clientX - rect.left) / rect.width, py = (e.clientY - rect.top) / rect.height
-    const found = [...design.layers].reverse().find(layer => Math.abs(px - layer.x) < layer.w / 2 && Math.abs(py - layer.y) < layer.h / 2)
+    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+    const selected = design.layers.find(layer => layer.id === selectedLayer)
+    const handleRadius = Math.max(0.018, 12 / Math.max(1, rect.width))
+    const onResizeHandle = !!selected && px >= selected.x + selected.w - handleRadius && px <= selected.x + selected.w + handleRadius && py >= selected.y + selected.h - handleRadius && py <= selected.y + selected.h + handleRadius
+    const found = onResizeHandle ? selected : [...design.layers].reverse().find(layer => px >= layer.x && px <= layer.x + layer.w && py >= layer.y && py <= layer.y + layer.h)
     if (!found) { setSelectedLayer(null); return }
+    e.preventDefault()
     setSelectedLayer(found.id)
-    dragRef.current = { face: project.activeFace, id: found.id, x: found.x, y: found.y, startX: px, startY: py, project }
+    dragRef.current = { face: project.activeFace, id: found.id, mode: onResizeHandle ? 'resize' : 'move', x: found.x, y: found.y, w: found.w, h: found.h, startX: px, startY: py, project }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
-  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const onPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current
     const canvas = canvasRef.current
     if (!drag || !canvas) return
     const rect = canvas.getBoundingClientRect()
-    const px = (e.clientX - rect.left) / rect.width, py = (e.clientY - rect.top) / rect.height
-    const x = Math.max(0.04, Math.min(0.96, drag.x + px - drag.startX))
-    const y = Math.max(0.04, Math.min(0.96, drag.y + py - drag.startY))
-    setProject(old => ({ ...old, faces: { ...old.faces, [drag.face]: { ...old.faces[drag.face], layers: old.faces[drag.face].layers.map(l => l.id === drag.id ? { ...l, x, y } : l) } } }))
+    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+    const dx = px - drag.startX, dy = py - drag.startY
+    setProject(old => ({ ...old, faces: { ...old.faces, [drag.face]: { ...old.faces[drag.face], layers: old.faces[drag.face].layers.map(layer => {
+      if (layer.id !== drag.id) return layer
+      if (drag.mode === 'resize') {
+        const w = Math.max(0.035, Math.min(1 - drag.x, drag.w + dx))
+        const h = Math.max(0.035, Math.min(1 - drag.y, drag.h + dy))
+        return { ...layer, w, h }
+      }
+      return { ...layer, x: Math.max(0, Math.min(1 - drag.w, drag.x + dx)), y: Math.max(0, Math.min(1 - drag.h, drag.y + dy)) }
+    }) } } }))
   }
   const onPointerUp = () => { if (dragRef.current) { historyRef.current.past.push(JSON.stringify(dragRef.current.project)); dragRef.current = null } }
 
@@ -1443,7 +1469,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             {occasion === 'christmas' ? <>
               <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
               <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
-              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#d9bd7b] px-3 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={exportProject}><FileJson size={15} /> Save project</button>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#d9bd7b] px-3 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => { setTab('print'); setActivePanel('print') }}><Download size={15} /> Export</button>
             </> : <>
               <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
               <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
@@ -1463,6 +1489,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
 
       <div className="greeting-navigation-row flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e5de] bg-[#f7f6f1] px-3 py-3 sm:px-5">
         <div className="greeting-tool-launchers flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
+          {occasion === 'christmas' && <button type="button" onClick={() => { historyRef.current = { past: [], future: [] }; setProject(createProject(occasion)); setSelectedLayer(null); setPanelExpanded(false); setActivePanel(null); setStatus('A blank Christmas card is ready to design.') }} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d9bd7b]/60 bg-[#fff8e9] px-3.5 text-sm font-semibold text-[#785316] transition hover:bg-white"><Plus size={16}/> Start with Blank</button>}
           <button type="button" onClick={() => setActivePanel(current => current === 'templates' ? null : 'templates')} aria-expanded={activePanel === 'templates'} aria-pressed={activePanel === 'templates'} className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (activePanel === 'templates' ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}><LayoutTemplate size={16}/> Templates</button>
           {tabButton('design', 'Design', Palette)}
           {tabButton('content', 'Content', Type)}
@@ -1518,7 +1545,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 className={'block max-h-[58vh] max-w-full touch-none ' + (project.mode === 'trifold' ? 'w-full' : 'h-auto w-auto')}
                 style={{ aspectRatio: displayAspect, maxWidth: '100%', objectFit: 'contain' }} />
             </div>
-            {!preview && project.mode === 'card' && <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/10 bg-black/30 px-3 py-1.5 text-[10px] text-white/55 backdrop-blur">Select a layer on the artwork, drag to reposition · edit exact values in Elements</p>}
+
           </div>
           <div className="mt-4">
             <div className="mb-2 flex items-center justify-between gap-2">
