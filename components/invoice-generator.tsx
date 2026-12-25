@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ClipboardList, Copy, Download, Eye, FileText, ImagePlus, Palette, Plus, Printer, RotateCcw, Share2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react'
+import { Check, ClipboardList, Copy, Download, Eye, FileText, ImagePlus, Minus, Palette, Plus, Printer, RotateCcw, Share2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react'
 import { currencies } from '@/lib/tools'
 
 type Line = { id: string; description: string; quantity: string; price: string }
@@ -96,6 +96,9 @@ export function InvoiceGenerator() {
   const [copied, setCopied] = useState(false)
   const [restored, setRestored] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewBackground, setPreviewBackground] = useState<'checkerboard' | 'white' | 'contrast'>('contrast')
+  const [previewZoom, setPreviewZoom] = useState(100)
+  const openFullPreview = () => { setPreviewBackground('contrast'); setPreviewZoom(100); setPreviewOpen(true) }
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -388,7 +391,7 @@ export function InvoiceGenerator() {
       </nav>
 
       <aside className="invoice-stage" aria-label="Live invoice preview">
-        <div className="invoice-stage-toolbar"><span className="invoice-stage-label">LIVE PREVIEW</span><button type="button" className="invoice-full-preview" onClick={() => setPreviewOpen(true)}><Eye size={15} /> Full Preview</button></div>
+        <div className="invoice-stage-toolbar"><span className="invoice-stage-label">LIVE PREVIEW</span><button type="button" className="invoice-full-preview" onClick={openFullPreview}><Eye size={15} /> Full Preview</button></div>
         <div className="document-output invoice-output" tabIndex={0} aria-label="Scrollable invoice preview">
           {paper}
         </div>
@@ -530,7 +533,7 @@ export function InvoiceGenerator() {
             <span>Balance due</span><strong>{fmt(totals.balance)}</strong>
           </div>
           <button type="button" className="invoice-primary" onClick={() => window.print()}><Printer size={17} /> Print or save as PDF</button>
-          <button type="button" className="invoice-secondary invoice-wide" onClick={() => setPreviewOpen(true)}><Eye size={16} /> Full Preview</button>
+          <button type="button" className="invoice-secondary invoice-wide" onClick={openFullPreview}><Eye size={16} /> Full Preview</button>
           <button type="button" className="invoice-secondary invoice-wide" onClick={() => void downloadPng()}><Download size={16} /> Download PNG</button>
           <button type="button" className="invoice-secondary invoice-wide" onClick={() => void share()}><Share2 size={16} /> Share invoice</button>
           <button type="button" className="invoice-secondary invoice-wide" onClick={() => void copySummary()}>{copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy summary'}</button>
@@ -538,18 +541,28 @@ export function InvoiceGenerator() {
         </div>}
       </div>
     </div>
-    {previewOpen && <div className="doc-full-preview-overlay" role="dialog" aria-modal="true" aria-label="Invoice full preview" onClick={() => setPreviewOpen(false)}>
-      <div className="doc-full-preview-dialog" onClick={event => event.stopPropagation()}>
-        <div className="doc-full-preview-toolbar">
-          <strong>Invoice Full Preview</strong>
-          <div className="doc-full-preview-actions">
-            <button type="button" className="doc-full-preview-print" onClick={() => window.print()}><Printer size={15} /> Print / PDF</button>
-            <button type="button" className="doc-full-preview-download" onClick={() => void downloadPng()}><Download size={15} /> Download PNG</button>
-            <button type="button" className="doc-full-preview-close" aria-label="Close full preview" onClick={() => setPreviewOpen(false)}><X size={17} /></button>
-          </div>
+    {previewOpen && <div className={'stamp-full-preview preview-' + previewBackground + ' letterhead-full-preview doc-full-preview'} role="dialog" aria-modal="true" aria-label="Full-screen invoice preview">
+      <div className="stamp-full-toolbar">
+        <label>Preview background
+          <select aria-label="Preview background" value={previewBackground} onChange={event => setPreviewBackground(event.target.value as typeof previewBackground)}>
+            <option value="checkerboard">Transparency checkerboard</option>
+            <option value="white">White paper</option>
+            <option value="contrast">Neutral contrast</option>
+          </select>
+        </label>
+        <div>
+          <button type="button" className="studio-secondary" onClick={() => setPreviewZoom(100)}>Fit to window</button>
+          <button type="button" className="studio-secondary" aria-label="Zoom out" onClick={() => setPreviewZoom(value => Math.max(50, value - 10))}><Minus/></button>
+          <span>{previewZoom}%</span>
+          <button type="button" className="studio-secondary" aria-label="Zoom in" onClick={() => setPreviewZoom(value => Math.min(180, value + 10))}><Plus/></button>
+          <button type="button" className="studio-secondary" onClick={() => setPreviewZoom(100)}>Reset zoom</button>
+          <button type="button" className="studio-icon-button" aria-label="Close full preview" onClick={() => setPreviewOpen(false)}><X/></button>
         </div>
-        <div className="doc-full-preview-scroll" tabIndex={0} aria-label="Scrollable invoice full preview">{paper}</div>
       </div>
+      <div className="stamp-full-art letterhead-full-art doc-full-art" tabIndex={0} aria-label="Scrollable invoice full preview">
+        <div className="doc-full-paper" style={{ zoom: previewZoom / 100 } as React.CSSProperties}>{paper}</div>
+      </div>
+      <p>Press Escape to return to the editor</p>
     </div>}
   </section>
 }
