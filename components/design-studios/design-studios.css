@@ -781,11 +781,11 @@
 .stamp-studio .stamp-workspace-nav button[aria-expanded="true"],.stamp-studio .stamp-workspace-nav button[aria-pressed="true"]{border-color:#e4d3ad;background:#fff8e9;color:#785316}
 .stamp-studio .stamp-workspace-nav button svg{width:17px;height:17px;flex:0 0 auto}
 .stamp-studio .stamp-rail-hint{display:none}
-.stamp-studio .stamp-focused-shell{position:relative;display:grid;grid-template-columns:minmax(0,1fr);height:clamp(650px,72svh,790px);min-height:650px;min-width:0}
+.stamp-studio .stamp-focused-shell{position:relative;display:grid;grid-template-columns:minmax(0,1fr);height:clamp(570px,66svh,730px);min-height:570px;min-width:0}
 .stamp-studio .stamp-focused-shell>.studio-canvas-column{min-width:0;width:100%;min-height:0}
 .stamp-studio .stamp-floating-panel.is-closed{display:none!important}
 .stamp-studio .stamp-floating-panel.is-open{position:absolute;z-index:12;top:14px;right:14px;bottom:14px;width:min(360px,38%);min-width:265px;height:auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #d8e0e9;border-radius:15px;background:rgba(255,255,255,.985);box-shadow:0 18px 48px rgba(15,23,42,.2),0 3px 10px rgba(15,23,42,.08);backdrop-filter:blur(14px)}
-.stamp-studio .stamp-floating-panel .studio-panel-heading{position:sticky;top:0;z-index:5;min-height:64px;flex:0 0 auto;background:#fff;border-bottom:1px solid #e7ebf0}
+.stamp-studio .stamp-floating-panel .studio-panel-heading{position:sticky;top:0;z-index:5;min-height:64px;flex:0 0 auto;background:#fff;border-bottom:1px solid #e7ebf0}\n.stamp-studio .stamp-panel-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .stamp-studio .stamp-floating-panel .studio-mobile-close{display:grid;flex:0 0 auto}
 .stamp-studio .stamp-floating-panel .studio-sheet-toggle{display:none}
 .stamp-studio .stamp-template-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
@@ -820,7 +820,7 @@
  .stamp-studio .stamp-rail-hint{display:inline-flex;align-items:center;flex:0 0 auto;padding:0 6px;color:#778397;font-size:8px;white-space:nowrap}
  .stamp-studio .stamp-focused-shell{order:1;height:auto;min-height:0}
  .stamp-studio .stamp-focused-shell .studio-canvas-column{min-height:0}
- .stamp-studio .stamp-focused-shell .stamp-canvas-wrap{min-height:clamp(390px,54svh,540px);padding:20px 12px}
+ .stamp-studio .stamp-focused-shell .stamp-canvas-wrap{min-height:clamp(320px,45svh,440px);padding:10px 12px}
  .stamp-studio .stamp-focused-shell[data-active-panel]:not([data-active-panel=""]) .stamp-canvas-wrap{padding-right:12px!important}
  .stamp-studio .stamp-floating-panel.is-open{position:fixed;top:auto;right:12px;bottom:12px;left:12px;width:auto;min-width:0;height:45svh;min-height:min(250px,45svh);max-height:45svh;z-index:10001;border-radius:16px}
  .stamp-studio .stamp-floating-panel.is-open.is-expanded{height:75svh;max-height:75svh}
@@ -837,6 +837,6 @@
  .stamp-studio .studio-top-actions .studio-secondary,.stamp-studio .studio-top-actions .studio-primary{height:34px;padding-inline:9px;font-size:10px}
  .stamp-studio .stamp-workspace-nav{padding:6px 7px calc(6px + env(safe-area-inset-bottom))}
  .stamp-studio .stamp-workspace-nav button{flex-basis:68px;min-height:52px;font-size:8px}
- .stamp-studio .stamp-focused-shell .stamp-canvas-wrap{min-height:clamp(360px,52svh,470px)}
+ .stamp-studio .stamp-focused-shell .stamp-canvas-wrap{min-height:clamp(300px,42svh,390px);padding:8px 10px}
  .stamp-studio .stamp-floating-panel.is-open{right:8px;bottom:8px;left:8px}
 }
