@@ -218,7 +218,50 @@ export async function watermarkPdf(file: File, options: WatermarkOptions, imageF
   return { name: 'watermarked-document.pdf', blob: new Blob([await document.save({ useObjectStreams: true })], { type: 'application/pdf' }), kind: 'pdf' }
 }
 
-export type ImageOperationOptions = { output: string; quality: number; targetBytes?: number; onProgress?: ProgressUpdate; width?: number; height?: number; crop?: { x: number; y: number; width: number; height: number }; background?: string; tolerance?: number; edge?: number; fitMode?: 'fit' | 'fill'; offsetX?: number; offsetY?: number; mode?: 'compress' | 'resize' | 'convert' | 'crop' | 'remove-background' | 'social' }
+export type ImageWatermark = { type: 'text' | 'image'; text: string; image: string; opacity: number; x: number; y: number; rotation: number; scale: number }
+
+export const hasImageWatermark = (value?: ImageWatermark) => Boolean(value && (value.type === 'image' ? value.image : value.text.trim()))
+
+/** Draw the studio watermark onto a canvas (exports only; no handles/guides). */
+export async function drawImageWatermark(context: CanvasRenderingContext2D, width: number, height: number, value: ImageWatermark) {
+  if (!hasImageWatermark(value)) return
+  context.save()
+  context.beginPath()
+  context.rect(0, 0, width, height)
+  context.clip()
+  context.globalAlpha = Math.min(1, Math.max(0, value.opacity / 100))
+  context.translate(value.x / 100 * width, value.y / 100 * height)
+  context.rotate(value.rotation * Math.PI / 180)
+  context.scale(value.scale, value.scale)
+  if (value.type === 'image') {
+    try {
+      const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = value.image
+      })
+      const boxW = width * 0.34
+      const boxH = height * 0.34
+      const fit = Math.min(boxW / image.width, boxH / image.height)
+      context.drawImage(image, -image.width * fit / 2, -image.height * fit / 2, image.width * fit, image.height * fit)
+    } catch { /* an unreadable watermark image is skipped, never blocks export */ }
+  } else {
+    let fontSize = width * 0.105
+    context.font = `800 ${fontSize}px Arial, sans-serif`
+    const measured = context.measureText(value.text.trim()).width
+    if (measured > width * 0.92) {
+      fontSize = fontSize * width * 0.92 / measured
+      context.font = `800 ${fontSize}px Arial, sans-serif`
+    }
+    context.fillStyle = '#ffffff'
+    context.shadowColor = 'rgba(20,35,54,.45)'
+    context.shadowBlur = Math.max(2, fontSize * 0.08)
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.fillText(value.text.trim().slice(0, 40), 0, 0)
+  }
+  context.restore()
+}
+
+export type ImageOperationOptions = { watermark?: ImageWatermark; output: string; quality: number; targetBytes?: number; onProgress?: ProgressUpdate; width?: number; height?: number; crop?: { x: number; y: number; width: number; height: number }; background?: string; tolerance?: number; edge?: number; fitMode?: 'fit' | 'fill'; offsetX?: number; offsetY?: number; mode?: 'compress' | 'resize' | 'convert' | 'crop' | 'remove-background' | 'social' }
 
 export async function processImage(file: File, options: ImageOperationOptions): Promise<LocalOutput> {
   const image = await decodeImage(file)
@@ -227,9 +270,12 @@ export async function processImage(file: File, options: ImageOperationOptions): 
   if (!context) throw new Error('Your browser could not process this image.')
   const crop = options.crop
   if (options.mode === 'crop' && crop) {
-    canvas.width = Math.max(1, Math.round(crop.width))
-    canvas.height = Math.max(1, Math.round(crop.height))
-    context.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height)
+    // Clamp the selection to the source so rounding can never read outside it.
+    const cropX = Math.max(0, Math.min(image.width - 1, Math.round(crop.x)))
+    const cropY = Math.max(0, Math.min(image.height - 1, Math.round(crop.y)))
+    canvas.width = Math.max(1, Math.min(image.width - cropX, Math.round(crop.width)))
+    canvas.height = Math.max(1, Math.min(image.height - cropY, Math.round(crop.height)))
+    context.drawImage(image, cropX, cropY, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height)
   } else if (options.mode === 'resize') {
     canvas.width = Math.max(1, Math.round(options.width || image.width))
     canvas.height = Math.max(1, Math.round(options.height || image.height))
@@ -252,7 +298,11 @@ export async function processImage(file: File, options: ImageOperationOptions): 
     canvas.height = image.height
     context.drawImage(image, 0, 0)
   }
+  if (canvas.width * canvas.height > 64_000_000) { image.close(); throw new Error('That output is larger than 64 megapixels, which browsers cannot encode reliably. Choose smaller dimensions.') }
   if (options.mode === 'remove-background') removeBackground(context, canvas.width, canvas.height, options.tolerance || 40, options.edge || 12, options.background || 'transparent')
+  // Watermark is drawn before encoding, so compression targets and quality
+  // measurements include it exactly as downloaded.
+  if (options.watermark) await drawImageWatermark(context, canvas.width, canvas.height, options.watermark)
   const format = options.output === 'jpeg' ? 'image/jpeg' : options.output === 'png' ? 'image/png' : options.output === 'webp' ? 'image/webp' : options.output === 'avif' ? 'image/avif' : file.type || 'image/png'
   let outputCanvas = canvas
   if (format === 'image/jpeg') {
@@ -272,22 +322,24 @@ export async function processImage(file: File, options: ImageOperationOptions): 
   if (options.mode === 'compress' && (format === 'image/jpeg' || format === 'image/webp') && options.targetBytes) {
     let low = 0.08
     let high = Math.max(low, Math.min(1, options.quality))
-    let best: Blob | null = null
+    let bestUnder: Blob | null = null
+    let bestOver: Blob | null = null
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const candidateQuality = (low + high) / 2
       options.onProgress?.('Adjusting image quality to approach the requested size', attempt + 1, 10)
       const candidate = await encode(candidateQuality)
-      if (!best || Math.abs(candidate.size - options.targetBytes) < Math.abs(best.size - options.targetBytes)) best = candidate
+      if (candidate.size <= options.targetBytes) { if (!bestUnder || candidate.size > bestUnder.size) bestUnder = candidate }
+      else if (!bestOver || candidate.size < bestOver.size) bestOver = candidate
       if (candidate.size > options.targetBytes) high = candidateQuality
       else low = candidateQuality
     }
-    blob = best || await encode(0.08)
+    blob = bestUnder || bestOver || await encode(0.08)
     if (blob.size > options.targetBytes) compressionStatus = 'The requested file size could not be achieved with this format. Showing the best available result.'
     else compressionStatus = 'The requested file-size target was reached.'
   } else {
     blob = await encode(options.quality)
   }
-  if (options.mode === 'compress' && blob.size > file.size) {
+  if (options.mode === 'compress' && blob.size > file.size && !hasImageWatermark(options.watermark)) {
     blob = file
     compressionStatus = 'No reduction was achieved. The original file is kept because encoding would make it larger.'
   } else if (options.mode === 'compress' && !compressionStatus) {
@@ -337,6 +389,15 @@ function parseHexColor(value: string) {
   return { r: (parsed >> 16) & 255, g: (parsed >> 8) & 255, b: parsed & 255 }
 }
 
+/** Detect an image MIME type from magic bytes (raw Base64 has no prefix). */
+export function sniffImageType(bytes: Uint8Array): string | null {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png'
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg'
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp'
+  if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70 && bytes[8] === 0x61 && bytes[9] === 0x76 && bytes[10] === 0x69 && bytes[11] === 0x66) return 'image/avif'
+  return null
+}
+
 export async function imageDimensions(file: File): Promise<{ width: number; height: number }> {
   const image = await decodeImage(file)
   const size = { width: image.width, height: image.height }
@@ -352,9 +413,27 @@ export async function canEncode(type: string): Promise<boolean> {
   catch { return false }
 }
 
-export async function makeFavicons(file: File, onProgress: ProgressUpdate): Promise<LocalOutput[]> {
+export const FAVICON_SIZES = [16, 32, 48, 64, 128, 180, 192, 512]
+
+export async function makeFavicons(file: File, onProgress: ProgressUpdate, options: { watermark?: ImageWatermark; sizes?: number[] } = {}): Promise<LocalOutput[]> {
   const image = await decodeImage(file)
-  const sizes = [16, 32, 48, 64, 128, 180, 192, 512]
+  const sizes = (options.sizes?.length ? options.sizes : FAVICON_SIZES).filter(size => FAVICON_SIZES.includes(size)).sort((a, b) => a - b)
+  // Compose once at 512px with the source contained (never stretched) on a
+  // transparent square, then downscale — small icons stay sharp and logos
+  // keep their true proportions.
+  const master = document.createElement('canvas')
+  master.width = 512
+  master.height = 512
+  const masterContext = master.getContext('2d')
+  if (!masterContext) { image.close(); throw new Error('Your browser could not generate favicon previews.') }
+  masterContext.imageSmoothingEnabled = true
+  masterContext.imageSmoothingQuality = 'high'
+  const fit = Math.min(512 / image.width, 512 / image.height)
+  const drawWidth = Math.max(1, Math.round(image.width * fit))
+  const drawHeight = Math.max(1, Math.round(image.height * fit))
+  masterContext.drawImage(image, Math.round((512 - drawWidth) / 2), Math.round((512 - drawHeight) / 2), drawWidth, drawHeight)
+  if (options.watermark) await drawImageWatermark(masterContext, 512, 512, options.watermark)
+  image.close()
   const results: LocalOutput[] = []
   for (let index = 0; index < sizes.length; index += 1) {
     const size = sizes[index]
@@ -363,12 +442,30 @@ export async function makeFavicons(file: File, onProgress: ProgressUpdate): Prom
     canvas.height = size
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Your browser could not generate favicon previews.')
-    context.drawImage(image, 0, 0, size, size)
+    context.imageSmoothingEnabled = true
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(master, 0, 0, size, size)
     results.push({ name: `favicon-${size}.png`, blob: await canvasBlob(canvas, 'image/png'), kind: 'image' })
     onProgress('Generating favicon sizes', index + 1, sizes.length)
   }
-  results.push({ name: 'favicon.ico', blob: await pngsToIco(results.slice(0, 4).map(result => result.blob)), kind: 'image' })
-  image.close()
+  const icoSizes = [16, 32, 48, 64]
+  const icoPngs: Blob[] = []
+  for (const size of icoSizes) {
+    const existing = results.find(result => result.name === `favicon-${size}.png`)
+    if (existing) { icoPngs.push(existing.blob); continue }
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Your browser could not generate favicon previews.')
+    context.imageSmoothingEnabled = true
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(master, 0, 0, size, size)
+    icoPngs.push(await canvasBlob(canvas, 'image/png'))
+  }
+  results.push({ name: 'favicon.ico', blob: await pngsToIco(icoPngs), kind: 'image' })
+  master.width = 0
+  master.height = 0
   return results
 }
 

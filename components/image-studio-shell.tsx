@@ -1,0 +1,162 @@
+'use client'
+
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Expand, Maximize2, Minimize2, Minus, Plus, X } from 'lucide-react'
+import { useMobileAppShell } from '@/components/mobile-app-shell'
+
+/**
+ * Image Tools category studio shell (owner standard 2026-12-25, letterhead
+ * reference): blue #142338→#263d54 header with gold primary, 76px left rail
+ * on desktop / bottom nav on mobile, no-scroll desktop studio with the
+ * preview complete in a fixed stage and the right panel scrolling
+ * internally, and a default mobile App view (fixed 100dvh, preview on top
+ * with Hide/Show, panel sheet with internal scroll, bottom nav always
+ * visible, Close app returns to the normal page).
+ */
+export type StudioPanelDef = { id: string; label: string; icon: ReactNode }
+
+export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePanel, onPanelChange, headerAction, stageLabel, stageActions, preview, children }: {
+  slug: string
+  title: string
+  subtitle: string
+  icon: ReactNode
+  panels: StudioPanelDef[]
+  activePanel: string
+  onPanelChange: (panel: string) => void
+  headerAction?: ReactNode
+  stageLabel: string
+  stageActions?: ReactNode
+  preview: ReactNode
+  children: ReactNode
+}) {
+  const [appOpen, setAppOpen] = useState(false)
+  const [previewCollapsed, setPreviewCollapsed] = useState(false)
+  // Default App view on mobile only (owner); desktop is unchanged.
+  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) setAppOpen(true) }, [])
+  useMobileAppShell(appOpen, activePanel, '.img-panel-scroll')
+  const stepIndex = Math.max(0, panels.findIndex(panel => panel.id === activePanel))
+  const goStep = (direction: number) => {
+    const next = panels[Math.min(panels.length - 1, Math.max(0, stepIndex + direction))]
+    if (next) onPanelChange(next.id)
+  }
+  return <section className={`img-studio img-studio-${slug}${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}`} aria-label={`${title} studio`} data-image-studio={slug}>
+    <header className="img-studio-header">
+      <div className="img-studio-title">
+        <span className="img-studio-mark" aria-hidden="true">{icon}</span>
+        <div><h2>{title}</h2><p>{subtitle}</p></div>
+      </div>
+      <div className="img-studio-header-actions">
+        {appOpen && <button type="button" className="img-preview-toggle" onClick={() => setPreviewCollapsed(value => !value)} aria-pressed={previewCollapsed}>{previewCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />} {previewCollapsed ? 'Show preview' : 'Hide preview'}</button>}
+        <button type="button" className="img-app-toggle" onClick={() => setAppOpen(value => !value)} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {appOpen ? 'Close app' : 'App view'}</button>
+        {headerAction}
+      </div>
+    </header>
+    <div className="img-studio-workspace">
+      <nav className="img-rail" aria-label={`${title} panels`}>
+        {panels.map(panel => <button key={panel.id} type="button" className={panel.id === activePanel ? 'is-active' : ''} aria-pressed={panel.id === activePanel} onClick={() => onPanelChange(panel.id)}>{panel.icon}<span>{panel.label}</span></button>)}
+      </nav>
+      <main className="img-stage">
+        <div className="img-stage-toolbar">
+          <span className="img-stage-label"><span className="img-live-dot" aria-hidden="true" />{stageLabel}</span>
+          <div className="img-stage-actions">{stageActions}</div>
+        </div>
+        <div className="img-stage-body">{preview}</div>
+      </main>
+      <aside className="img-panel">
+        <div className="img-panel-scroll">{children}</div>
+        <div className="img-step-nav">
+          <button type="button" disabled={stepIndex <= 0} onClick={() => goStep(-1)}><ChevronLeft size={15} /> Back</button>
+          <span>{panels[stepIndex]?.label} · {stepIndex + 1}/{panels.length}</span>
+          <button type="button" disabled={stepIndex >= panels.length - 1} onClick={() => goStep(1)}>Next <ChevronRight size={15} /></button>
+        </div>
+      </aside>
+    </div>
+  </section>
+}
+
+/**
+ * Preview frame that always shows the complete image at its true aspect
+ * ratio (never stretched, never cropped by the stage). The frame is sized
+ * from the stage box with container-query units, so portrait and landscape
+ * images both fit completely on desktop and in the mobile App view.
+ */
+export function StudioFrame({ width, height, guides, className = '', children, onPointerDown }: {
+  width: number
+  height: number
+  guides?: { x?: boolean; y?: boolean }
+  className?: string
+  children: ReactNode
+  onPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void
+}) {
+  const safeWidth = Math.max(1, width || 4)
+  const safeHeight = Math.max(1, height || 3)
+  return <div className="img-frame-wrap">
+    <div
+      className={`img-frame ${className}`}
+      style={{ '--img-ar': safeWidth / safeHeight, aspectRatio: `${safeWidth} / ${safeHeight}` } as CSSProperties}
+      onPointerDown={onPointerDown}
+    >
+      {children}
+      {guides?.x && <span className="img-center-guide img-center-guide-x" aria-hidden="true" />}
+      {guides?.y && <span className="img-center-guide img-center-guide-y" aria-hidden="true" />}
+    </div>
+  </div>
+}
+
+/** Visual chip selector — the ease-of-use standard instead of dropdowns. */
+export function ChipGroup({ label, value, options, onChange, disabled }: {
+  label: string
+  value: string
+  options: { value: string; label: string; detail?: string }[]
+  onChange: (value: string) => void
+  disabled?: boolean
+}) {
+  return <div className="img-field">
+    <span>{label}</span>
+    <div className="img-chip-row" role="group" aria-label={label}>
+      {options.map(option => <button key={option.value} type="button" disabled={disabled} className={`img-chip${option.value === value ? ' is-active' : ''}`} aria-pressed={option.value === value} onClick={() => onChange(option.value)}>{option.label}{option.detail && <small>{option.detail}</small>}</button>)}
+    </div>
+  </div>
+}
+
+export function FullPreviewButton({ onClick, label = 'Full preview' }: { onClick: () => void; label?: string }) {
+  return <button type="button" className="img-full-preview-trigger" onClick={onClick}><Expand size={14} /> {label}</button>
+}
+
+/**
+ * Full preview identical to the letterhead studio: white toolbar,
+ * background selector, Fit, zoom in/out, reset, Esc (or the close button)
+ * to return. The artwork is shown complete at its true aspect ratio.
+ */
+export function ImageFullPreview({ title, caption, onClose, children }: {
+  title: string
+  caption?: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const [background, setBackground] = useState<'checkerboard' | 'white' | 'contrast' | 'dark'>('checkerboard')
+  const [zoom, setZoom] = useState(100)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return <div className={`img-full-preview preview-${background}`} role="dialog" aria-modal="true" aria-label={title}>
+    <div className="img-full-toolbar">
+      <strong>{title}</strong>
+      <div className="img-full-background" role="group" aria-label="Preview background">
+        {(['checkerboard', 'white', 'contrast', 'dark'] as const).map(value => <button key={value} type="button" className={background === value ? 'is-active' : ''} aria-pressed={background === value} onClick={() => setBackground(value)}>{value[0].toUpperCase() + value.slice(1)}</button>)}
+      </div>
+      <div className="img-full-zoom">
+        <button type="button" onClick={() => setZoom(100)}>Fit</button>
+        <button type="button" aria-label="Zoom out" onClick={() => setZoom(value => Math.max(50, value - 10))}><Minus size={15} /></button>
+        <span aria-live="polite">{zoom}%</span>
+        <button type="button" aria-label="Zoom in" onClick={() => setZoom(value => Math.min(300, value + 10))}><Plus size={15} /></button>
+        <button type="button" onClick={() => setZoom(100)}>Reset zoom</button>
+        <button type="button" className="img-full-close" aria-label="Close full preview" onClick={onClose}><X size={16} /></button>
+      </div>
+    </div>
+    <div className="img-full-art" style={{ transform: `scale(${zoom / 100})` }}>{children}</div>
+    {caption && <p>{caption} Press Esc to close.</p>}
+  </div>
+}
