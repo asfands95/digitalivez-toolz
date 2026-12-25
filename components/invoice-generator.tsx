@@ -295,8 +295,8 @@ export function InvoiceGenerator() {
   }
   const openPrintPreview = async () => {
     const popup = window.open('', '_blank')
-    if (!popup) { setMessage('Allow pop-ups to open the clean print preview, or use Print / PDF.'); return }
-    popup.opener = null; popup.document.title = `Invoice ${draft.number || ''} preview`
+    if (!popup) { setMessage('Allow pop-ups to open Full Preview, or use Print / PDF.'); return }
+    popup.opener = null; popup.document.title = `Invoice ${draft.number || ''} Full Preview`
     const styleLinks = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'))
     const waits = styleLinks.map(source => new Promise<void>(resolve => {
       const link = popup.document.createElement('link'); link.rel = 'stylesheet'; link.href = source.href
@@ -305,11 +305,11 @@ export function InvoiceGenerator() {
     }))
     document.querySelectorAll('style').forEach(source => { const style = popup.document.createElement('style'); style.textContent = source.textContent; popup.document.head.append(style) })
     const pageStyle = popup.document.createElement('style')
-    pageStyle.textContent = 'body{margin:0;padding:28px 16px;background:#e9edf3;font-family:Arial,sans-serif}.invoice-print-shell{max-width:820px;margin:auto}.invoice-print-toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:16px}.invoice-print-toolbar h1{font-size:20px;margin:0;color:#172b3c}.invoice-print-toolbar button{padding:10px 16px;border:0;border-radius:8px;background:#c4a46c;color:#142338;font-weight:700;cursor:pointer}.invoice-paper{max-height:none!important;height:auto!important;overflow:visible!important}.invoice-paper-items{overflow:visible!important}.invoice-paper-terms{-webkit-line-clamp:unset!important}@media print{body{background:#fff;padding:0}.invoice-print-toolbar{display:none}}'
+    pageStyle.textContent = 'body{margin:0;padding:28px 16px;background:#e9edf3;font-family:Arial,sans-serif}.invoice-print-shell{max-width:820px;margin:auto}.invoice-print-toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:16px}.invoice-print-toolbar h1{font-size:20px;margin:0;color:#172b3c}.invoice-print-toolbar button{padding:10px 16px;border:0;border-radius:8px;background:#c4a46c;color:#142338;font-weight:700;cursor:pointer}.invoice-paper{width:100%!important;max-height:none!important;height:auto!important;min-height:0!important;overflow:visible!important}.invoice-paper-notes,.invoice-paper-terms{display:block!important;overflow:visible!important;-webkit-line-clamp:unset!important}.invoice-paper-items{overflow:visible!important}.invoice-paper-terms{-webkit-line-clamp:unset!important}@media print{@page{margin:10mm}body{background:#fff;padding:0}.invoice-print-toolbar{display:none}}'
     popup.document.head.append(pageStyle)
     const shell = popup.document.createElement('main'); shell.className = 'invoice-print-shell'
     const toolbar = popup.document.createElement('header'); toolbar.className = 'invoice-print-toolbar'
-    const heading = popup.document.createElement('h1'); heading.textContent = `Invoice ${draft.number || ''} preview`
+    const heading = popup.document.createElement('h1'); heading.textContent = `Invoice ${draft.number || ''} Full Preview`
     const button = popup.document.createElement('button'); button.type = 'button'; button.textContent = 'Print or save as PDF'
     button.addEventListener('click', () => popup.print()); toolbar.append(heading, button)
     const clone = previewRef.current?.cloneNode(true) as HTMLElement | undefined
@@ -354,8 +354,8 @@ export function InvoiceGenerator() {
       </nav>
 
       <aside className="invoice-stage" aria-label="Live invoice preview">
-        <span className="invoice-stage-label">LIVE PREVIEW</span>
-        <div className="document-output invoice-output">
+        <div className="invoice-stage-toolbar"><span className="invoice-stage-label">LIVE PREVIEW</span><button type="button" className="invoice-full-preview" onClick={() => void openPrintPreview()}><Eye size={15} /> Full Preview</button></div>
+        <div className="document-output invoice-output" tabIndex={0} aria-label="Scrollable invoice preview">
           <article className="document-preview invoice-paper" ref={previewRef} dir="auto" style={{ '--invoice-accent': draft.accent || template.accent, '--invoice-soft': template.soft, '--invoice-ink': template.ink } as React.CSSProperties}>
             {draft.watermark.trim() && <div className="invoice-watermark" style={{ opacity: draft.watermarkOpacity / 100 }} aria-hidden="true">{draft.watermark.trim()}</div>}
             <div className="invoice-paper-top">
@@ -542,7 +542,7 @@ export function InvoiceGenerator() {
             <span>Balance due</span><strong>{fmt(totals.balance)}</strong>
           </div>
           <button type="button" className="invoice-primary" onClick={() => window.print()}><Printer size={17} /> Print or save as PDF</button>
-          <button type="button" className="invoice-secondary invoice-wide" onClick={() => void openPrintPreview()}><Eye size={16} /> Clean preview tab</button>
+          <button type="button" className="invoice-secondary invoice-wide" onClick={() => void openPrintPreview()}><Eye size={16} /> Full Preview</button>
           <button type="button" className="invoice-secondary invoice-wide" onClick={() => void downloadPng()}><Download size={16} /> Download PNG</button>
           <button type="button" className="invoice-secondary invoice-wide" onClick={() => void share()}><Share2 size={16} /> Share invoice</button>
           <button type="button" className="invoice-secondary invoice-wide" onClick={() => void copySummary()}>{copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy summary'}</button>

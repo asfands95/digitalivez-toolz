@@ -543,3 +543,36 @@ body{font-size:17px;line-height:1.7}
 .invoice-paper-items{overflow:visible!important}
 .invoice-paper-notes{-webkit-line-clamp:unset}
 }
+
+/* Document preview in-scroll fix (receipt/quotation/invoice) */
+/* Documents expand downwards: the stage scrolls internally, paper keeps full height. */
+.receipt-stage,.quotation-stage,.invoice-stage{gap:6px}
+.receipt-stage-toolbar,.quotation-stage-toolbar,.invoice-stage-toolbar{flex:none;width:min(620px,100%);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.receipt-full-preview,.quotation-full-preview,.invoice-full-preview{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:750;cursor:pointer;box-shadow:0 2px 8px rgba(25,40,59,.08)}
+.receipt-full-preview,.quotation-full-preview,.invoice-full-preview:hover{background:#fff8e9;border-color:#e4d3ad;color:#785316}
+.receipt-output,.quotation-output,.invoice-output{flex:1;min-height:0;width:100%;display:block;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;padding:2px 4px 16px}
+.receipt-paper,.quotation-paper,.invoice-paper{width:min(620px,100%);height:auto;min-height:100%;margin:0 auto;overflow:visible}
+.receipt-paper-items,.quotation-paper-items,.invoice-paper-items{flex:none;min-height:0;overflow:visible}
+.receipt-paper-notes,.quotation-paper-notes,.invoice-paper-notes,.quotation-paper-terms,.invoice-paper-terms{display:block;overflow:visible;-webkit-line-clamp:unset}
+@media(max-width:900px){
+.receipt-workspace,.quotation-workspace,.invoice-workspace{grid-template-rows:minmax(0,1.35fr) minmax(0,.85fr) auto}
+.receipt-stage,.quotation-stage,.invoice-stage{padding:6px;gap:5px}
+.receipt-stage-toolbar,.quotation-stage-toolbar,.invoice-stage-toolbar{width:100%}
+.receipt-full-preview,.quotation-full-preview,.invoice-full-preview{min-height:36px;padding:7px 11px}
+.receipt-output,.quotation-output,.invoice-output{padding:0 0 10px}
+.receipt-paper,.quotation-paper,.invoice-paper{width:100%;padding:15px 14px}
+.receipt-stage-status,.quotation-stage-status,.invoice-stage-status{max-width:100%;padding:4px 8px;font-size:10.5px;line-height:1.35}
+}
+@media(max-width:480px){
+.receipt-paper-line,.quotation-paper-line,.invoice-paper-line{grid-template-columns:minmax(0,1fr) 30px 62px 70px;gap:5px}
+.receipt-paper-meta,.quotation-paper-meta,.invoice-paper-meta{gap:12px}
+}
+@media print{
+.receipt-studio,.quotation-studio,.invoice-studio,.receipt-workspace,.quotation-workspace,.invoice-workspace,.receipt-stage,.quotation-stage,.invoice-stage{height:auto!important;max-height:none!important;overflow:visible!important}
+.receipt-output,.quotation-output,.invoice-output{position:absolute!important;inset:0 auto auto 0!important;width:100%!important;height:auto!important;max-height:none!important;overflow:visible!important;padding:0!important}
+.receipt-stage-toolbar,.quotation-stage-toolbar,.invoice-stage-toolbar,.receipt-stage-status,.quotation-stage-status,.invoice-stage-status{display:none!important}
+.receipt-paper,.quotation-paper,.invoice-paper{width:100%!important;height:auto!important;min-height:0!important;overflow:visible!important;padding:12mm!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.receipt-paper-items,.quotation-paper-items,.invoice-paper-items{overflow:visible!important}
+.receipt-paper-line,.quotation-paper-line,.invoice-paper-line,.receipt-paper-totals,.quotation-paper-totals,.invoice-paper-totals,.receipt-paper-foot,.quotation-paper-foot,.invoice-paper-foot,.quotation-accept{break-inside:avoid;page-break-inside:avoid}
+.receipt-paper-notes,.quotation-paper-notes,.invoice-paper-notes,.quotation-paper-terms,.invoice-paper-terms{-webkit-line-clamp:unset!important;overflow:visible!important}
+}
