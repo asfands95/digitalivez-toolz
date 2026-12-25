@@ -98,6 +98,8 @@ export function QrCodeGenerator() {
   const [format, setFormat] = useState<'png' | 'jpeg' | 'svg'>('png')
   const [tab, setTab] = useState<'content' | 'design' | 'logo' | 'download'>('content')
   const [appOpen, setAppOpen] = useState(false)
+  // Owner 2026-12-25: app view is the default on mobile only; Close app returns to the page/SEO content. Desktop unchanged.
+  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
   useEffect(() => {
     if (!appOpen) return

@@ -889,6 +889,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const [activePanel, setActivePanel] = useState<'templates' | 'design' | 'content' | 'elements' | 'brand' | 'print' | 'share' | null>(null)
   const [panelExpanded, setPanelExpanded] = useState(false)
   const [appOpen, setAppOpen] = useState(false)
+  // Owner 2026-12-25: app view is the default on mobile only; Close app returns to the page/SEO content. Desktop unchanged.
+  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setActivePanel(current => current || 'templates'); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
   useEffect(() => {
     if (!appOpen) return

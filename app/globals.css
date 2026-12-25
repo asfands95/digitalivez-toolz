@@ -637,8 +637,8 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 }
 @media print{.doc-app-toggle,.doc-preview-toggle,.doc-step-nav{display:none!important}.doc-mobile-studio.is-mobile-app{position:static!important;height:auto!important;min-height:0!important}}
 
-/* Optional mobile App view for greeting/letterhead/stamp/QR studios
-   2026-12-25. Button only (never default), desktop unchanged. Mirrors the
+/* Mobile App view for greeting/letterhead/stamp/QR studios
+   2026-12-25. Default on mobile only (owner), desktop unchanged. Mirrors the
    receipt/quotation/invoice shell (PR #79): fixed 100dvh, body scroll locked
    in component, preview top with Hide/Show, panel sheet with internal
    scroll, Back/Next, bottom tool nav always visible above safe-area,
