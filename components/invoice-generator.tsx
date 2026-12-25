@@ -99,6 +99,8 @@ export function InvoiceGenerator() {
   const [previewBackground, setPreviewBackground] = useState<'checkerboard' | 'white' | 'contrast'>('contrast')
   const [previewZoom, setPreviewZoom] = useState(100)
   const [appOpen, setAppOpen] = useState(false)
+  // Owner 2026-12-25: app view is the default on mobile only; Close app returns to the page/SEO content. Desktop unchanged.
+  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
   const openFullPreview = () => { setPreviewBackground('contrast'); setPreviewZoom(100); setPreviewOpen(true) }
   const fileRef = useRef<HTMLInputElement>(null)
@@ -389,7 +391,7 @@ export function InvoiceGenerator() {
     <div className="invoice-studio-header">
       <div><h2>Invoice Generator</h2><p>Free · autosaves in this browser · no account</p></div>
       <div className="invoice-header-actions">
-        <button type="button" className="doc-app-toggle" onClick={() => setAppOpen(v => !v)} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={15} /> : <Maximize2 size={15} />} {appOpen ? 'Exit app' : 'App view'}</button><button type="button" className="invoice-reset" onClick={reset}><RotateCcw size={15} /> Reset</button>
+        <button type="button" className="doc-app-toggle" onClick={() => setAppOpen(v => !v)} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={15} /> : <Maximize2 size={15} />} {appOpen ? 'Close app' : 'App view'}</button><button type="button" className="invoice-reset" onClick={reset}><RotateCcw size={15} /> Reset</button>
         <button type="button" className="invoice-header-print" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
       </div>
     </div>

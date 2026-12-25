@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import jsQR from 'jsqr'
-import { Check, Copy, Download, Globe, ImagePlus, LoaderCircle, Mail, MapPin, MessageCircle, Palette, Phone, QrCode, RotateCcw, Share2, ShieldCheck, Type, UserRound, Wifi, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Maximize2, Minimize2, Globe, ImagePlus, LoaderCircle, Mail, MapPin, MessageCircle, Palette, Phone, QrCode, RotateCcw, Share2, ShieldCheck, Type, UserRound, Wifi, X } from 'lucide-react'
 import type QRCodeStyling from 'qr-code-styling'
 import type { Gradient, Options } from 'qr-code-styling'
 
@@ -97,6 +97,16 @@ export function QrCodeGenerator() {
   const [frameColor, setFrameColor] = useState('#087e64')
   const [format, setFormat] = useState<'png' | 'jpeg' | 'svg'>('png')
   const [tab, setTab] = useState<'content' | 'design' | 'logo' | 'download'>('content')
+  const [appOpen, setAppOpen] = useState(false)
+  // Owner 2026-12-25: app view is the default on mobile only; Close app returns to the page/SEO content. Desktop unchanged.
+  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); } }, [])
+  const [previewCollapsed, setPreviewCollapsed] = useState(false)
+  useEffect(() => {
+    if (!appOpen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [appOpen])
   const [size, setSize] = useState(1024)
   const [copied, setCopied] = useState(false)
   const [qrReady, setQrReady] = useState(false)
@@ -229,8 +239,11 @@ export function QrCodeGenerator() {
   })()
 
   const tabs = [{ id: 'content' as const, label: 'Content', icon: QrCode }, { id: 'design' as const, label: 'Design', icon: Palette }, { id: 'logo' as const, label: 'Logo & Frame', icon: ImagePlus }, { id: 'download' as const, label: 'Download', icon: Download }]
-  return <section className="qr-studio" aria-label="QR code generator studio">
-    <div className="qr-studio-header"><div><h2>QR Code Generator</h2><p>Static QR · free · browser-based · no tracking</p></div><div className="qr-header-actions"><button type="button" className="qr-reset" onClick={reset}><RotateCcw size={15}/> Reset</button><button type="button" className="qr-header-download" onClick={() => void download()} disabled={!payload.value || busy}>{busy ? <LoaderCircle className="qr-spinner"/> : <Download size={16}/>} Download</button></div></div>
+  const appSteps = tabs.map(item => item.id)
+  const appStepIndex = Math.max(0, appSteps.indexOf(tab))
+  const goAppStep = (dir: number) => setTab(appSteps[Math.min(appSteps.length - 1, Math.max(0, appStepIndex + dir))])
+  return <section className={`qr-studio studio-mobile-app${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}`} aria-label="QR code generator studio">
+    <div className="qr-studio-header"><div><h2>QR Code Generator</h2><p>Static QR · free · browser-based · no tracking</p></div><div className="qr-header-actions">{appOpen && <button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-pressed={previewCollapsed}>{previewCollapsed ? <ChevronDown size={14}/> : <ChevronUp size={14}/>} {previewCollapsed ? 'Show preview' : 'Hide preview'}</button>}<button type="button" className="doc-app-toggle" onClick={() => { setAppOpen(v => !v) }} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={14}/> : <Maximize2 size={14}/>} {appOpen ? 'Close app' : 'App view'}</button><button type="button" className="qr-reset" onClick={reset}><RotateCcw size={15}/> Reset</button><button type="button" className="qr-header-download" onClick={() => void download()} disabled={!payload.value || busy}>{busy ? <LoaderCircle className="qr-spinner"/> : <Download size={16}/>} Download</button></div></div>
     <div className="qr-studio-workspace">
       <nav className="qr-rail" aria-label="QR tools">{tabs.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={tab === item.id ? 'is-active' : ''} aria-pressed={tab === item.id} onClick={() => setTab(item.id)}><Icon size={17}/><span>{item.label}</span></button> })}</nav>
       <aside className="qr-preview-panel"><span className="eyebrow">LIVE PREVIEW</span><div className="qr-preview-frame" style={{ background: palette.background === 'transparent' ? '#fff' : palette.background }}><div className="qr-frame-label" style={{ color: frameColor, display: frameLabel ? 'block' : 'none' }}>{frameLabel}</div><div className="qr-preview-code" ref={mountRef} aria-label="Generated QR code preview"/><small>Static QR · error correction high · {size}×{size}px</small></div><p className="qr-scan-status" role="status"><ShieldCheck size={16}/>{scanMessage}</p></aside>
@@ -242,5 +255,6 @@ export function QrCodeGenerator() {
       {error && <p className="qr-error" role="alert">{error}</p>}
       </div>
     </div>
+    <div className="studio-app-step-nav"><button type="button" disabled={appStepIndex <= 0} onClick={() => goAppStep(-1)}><ChevronLeft size={15}/> Back</button><span>{tabs[appStepIndex].label} · {appStepIndex + 1}/{appSteps.length}</span><button type="button" disabled={appStepIndex >= appSteps.length - 1} onClick={() => goAppStep(1)}>Next <ChevronRight size={15}/></button></div>
   </section>
 }
