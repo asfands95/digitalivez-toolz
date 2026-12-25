@@ -448,7 +448,6 @@ export function LetterheadMaker() {
       </div>
       <div className="studio-top-actions">
         <label className="studio-name-input"><span className="sr-only">Project name</span><input value={projectName} onChange={event => setProjectName(event.target.value)} aria-label="Project name" /></label>
-        <button type="button" className="studio-secondary" onClick={() => { update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' }); setActivePanel(null); setStatus('Blank letterhead ready.') }}><Plus size={15}/> Blank letter</button>
         <button type="button" className="studio-secondary" onClick={() => void saveNamedProject()}><Save size={15}/> Save</button>
         <button type="button" className="studio-primary" onClick={() => void downloadPdf()}><Download size={15}/> Export PDF</button>
       </div>
@@ -466,6 +465,7 @@ export function LetterheadMaker() {
       </div>
 
       <div className="letterhead-tool-launchers" role="toolbar" aria-label="Letterhead controls">
+        <button type="button" className="letterhead-blank-launcher" onClick={() => { update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' }); setActivePanel(null); setStatus('Blank letterhead ready.') }}><Plus size={15}/> Blank letter</button>
         <button type="button" className={activePanel === 'templates' ? 'is-active' : ''} aria-expanded={activePanel === 'templates'} onClick={() => setActivePanel(value => value === 'templates' ? null : 'templates')}><FileText size={15}/> Templates</button>
         <button type="button" className={activePanel === 'identity' ? 'is-active' : ''} aria-expanded={activePanel === 'identity'} onClick={() => setActivePanel(value => value === 'identity' ? null : 'identity')}><Phone size={15}/> Identity & contacts</button>
         <button type="button" className={activePanel === 'assets' ? 'is-active' : ''} aria-expanded={activePanel === 'assets'} onClick={() => setActivePanel(value => value === 'assets' ? null : 'assets')}><ImagePlus size={15}/> Logo & watermark</button>
