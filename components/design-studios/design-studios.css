@@ -201,8 +201,8 @@
   .letterhead-studio .letterhead-floating-heading{min-height:56px}
 }
 
-/* Align every studio with the website's shared inner content column. */
-.design-studio-page{width:100%;max-width:100%}
+/* Preserve the shared .inner-main width; only constrain studio children. */
+.design-studio-page{min-width:0}
 .design-studio-page>.design-studio,
 .design-studio-page>.premium-greeting-studio{width:100%!important;max-width:100%!important;margin-left:0!important;margin-right:0!important}
 .design-studio-first>.breadcrumbs+.design-studio,
