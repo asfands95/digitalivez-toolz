@@ -1478,8 +1478,8 @@
    is not the nav's immediate sibling. Use a general sibling + direct
    child selector, and the larger Letterhead-scale gap. */
 .design-studio-first>.breadcrumbs~.christmas-greeting-studio,
-.design-studio-first>.christmas-greeting-studio{margin-top:40px!important}
+.design-studio-first>.christmas-greeting-studio{margin-top:28px!important}
 @media(max-width:700px){
   .design-studio-first>.breadcrumbs~.christmas-greeting-studio,
-  .design-studio-first>.christmas-greeting-studio{margin-top:28px!important}
+  .design-studio-first>.christmas-greeting-studio{margin-top:20px!important}
 }
