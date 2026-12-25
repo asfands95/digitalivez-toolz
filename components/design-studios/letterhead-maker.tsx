@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, ChevronRight, Download, Expand, Minimize2, FileImage, FileJson, FileText, ImagePlus, Mail, MapPin, Minus, Palette, Phone, Plus, Save, Search, Trash2, Upload, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Expand, Maximize2, Minimize2, FileImage, FileJson, FileText, ImagePlus, Mail, MapPin, Minus, Palette, Phone, Plus, Save, Search, Trash2, Upload, X } from 'lucide-react'
 import { PDFDocument, rgb } from 'pdf-lib'
 import JSZip from 'jszip'
 import { WatermarkPositioner } from '@/components/watermark-positioner'
@@ -311,6 +311,18 @@ export function LetterheadMaker() {
   const [previewZoom, setPreviewZoom] = useState(100)
   const [activePanel, setActivePanel] = useState<'templates' | 'identity' | 'assets' | 'style' | 'layout' | 'letter' | 'export' | null>(null)
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(false)
+  const [appOpen, setAppOpen] = useState(false)
+  const [previewCollapsed, setPreviewCollapsed] = useState(false)
+  useEffect(() => {
+    if (!appOpen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [appOpen])
+  const appSteps = ['templates', 'identity', 'assets', 'style', 'layout', 'letter', 'export'] as const
+  const appStepLabels: Record<string, string> = { templates: 'Templates', identity: 'Identity & contacts', assets: 'Logo & watermark', style: 'Colors & type', layout: 'Page layout', letter: 'Letter content', export: 'Export & saved work' }
+  const appStepIndex = Math.max(0, appSteps.indexOf((activePanel || 'templates') as typeof appSteps[number]))
+  const goAppStep = (dir: number) => { const next = appSteps[Math.min(appSteps.length - 1, Math.max(0, appStepIndex + dir))]; setMobilePanelExpanded(false); if (next === 'letter') update({ mode: 'letter' }); setActivePanel(next) }
   const [selectedOverlay, setSelectedOverlay] = useState<'logo' | 'watermark' | null>(null)
   const [hydrated, setHydrated] = useState(false)
   const [qrPreview, setQrPreview] = useState('')
@@ -334,7 +346,7 @@ export function LetterheadMaker() {
     const closeOnOutsideClick = (event: PointerEvent) => {
       const target = event.target
       if (!(target instanceof Element)) return
-      if (target.closest('.letterhead-floating-panel, .letterhead-tool-launchers')) return
+      if (target.closest('.letterhead-floating-panel, .letterhead-tool-launchers, .doc-app-toggle, .doc-preview-toggle, .studio-app-step-nav')) return
       setActivePanel(null)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -440,7 +452,7 @@ export function LetterheadMaker() {
   function applyBrand(brand: BrandKit) { update({ company: brand.company, tagline: brand.tagline, email: brand.email, phone: brand.phone, website: brand.website, address: brand.address, primary: brand.primary, accent: brand.accent, logo: safeStoredLogo(brand.logo) }); setStatus(`Brand profile “${brand.name}” applied.`) }
   async function deleteSaved(project: StudioProject) { try { await removeProject(project.id); setProjects(await listProjects('letterhead')); setStatus(`“${project.name}” deleted.`) } catch { setStatus('Could not delete this saved project.') } }
   const field = (label: string, key: keyof LetterheadDesign, type = 'text') => <label className="studio-field"><span>{label}</span><input type={type} value={String(design[key] ?? '')} onChange={event => update({ [key]: event.target.value } as Partial<LetterheadDesign>)} /></label>
-  return <section className="design-studio letterhead-studio" aria-label="Letterhead Maker workspace">
+  return <section className={`design-studio letterhead-studio studio-mobile-app${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}`} aria-label="Letterhead Maker workspace">
     <div className="studio-topbar">
       <div className="studio-project-name">
         <span className="studio-app-mark letterhead-mark"><FileText size={17}/></span>
@@ -448,7 +460,7 @@ export function LetterheadMaker() {
       </div>
       <div className="studio-top-actions">
         <label className="studio-name-input"><span className="sr-only">Project name</span><input value={projectName} onChange={event => setProjectName(event.target.value)} aria-label="Project name" /></label>
-        <button type="button" className="studio-secondary" onClick={() => void saveNamedProject()}><Save size={15}/> Save</button>
+        {appOpen && <button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-pressed={previewCollapsed}>{previewCollapsed ? <ChevronDown size={14}/> : <ChevronUp size={14}/>} {previewCollapsed ? 'Show preview' : 'Hide preview'}</button>}<button type="button" className="doc-app-toggle" onClick={() => { if (!appOpen && !activePanel) setActivePanel('templates'); setAppOpen(v => !v) }} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={14}/> : <Maximize2 size={14}/>} {appOpen ? 'Close app' : 'App view'}</button><button type="button" className="studio-secondary" onClick={() => void saveNamedProject()}><Save size={15}/> Save</button>
         <button type="button" className="studio-primary" onClick={() => { setMobilePanelExpanded(false); setActivePanel('export') }} aria-label="Open export and saved work options"><Download size={15}/> Export</button>
       </div>
     </div>
@@ -527,6 +539,7 @@ export function LetterheadMaker() {
       <div className="letter-preview-caption"><span><Check size={14}/> Safe area preview</span><span>Margins guide: {pageMarginInches(design)} in</span></div>
       <div className="studio-status" role="status">{status}</div>
     </main>
+    <div className="studio-app-step-nav"><button type="button" disabled={appStepIndex <= 0} onClick={() => goAppStep(-1)}><ChevronLeft size={15}/> Back</button><span>{appStepLabels[appSteps[appStepIndex]]} · {appStepIndex + 1}/{appSteps.length}</span><button type="button" disabled={appStepIndex >= appSteps.length - 1} onClick={() => goAppStep(1)}>Next <ChevronRight size={15}/></button></div>
 
     {fullPreview && <div className={'stamp-full-preview preview-' + previewBackground + ' letterhead-full-preview'} role="dialog" aria-modal="true" aria-label="Full-screen letterhead preview">
       <div className="stamp-full-toolbar">

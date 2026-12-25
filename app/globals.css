@@ -636,3 +636,67 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
   .doc-mobile-studio.is-mobile-app .invoice-stage-status{font-size:10px;padding:3px 8px}
 }
 @media print{.doc-app-toggle,.doc-preview-toggle,.doc-step-nav{display:none!important}.doc-mobile-studio.is-mobile-app{position:static!important;height:auto!important;min-height:0!important}}
+
+/* Optional mobile App view for greeting/letterhead/stamp/QR studios
+   2026-12-25. Button only (never default), desktop unchanged. Mirrors the
+   receipt/quotation/invoice shell (PR #79): fixed 100dvh, body scroll locked
+   in component, preview top with Hide/Show, panel sheet with internal
+   scroll, Back/Next, bottom tool nav always visible above safe-area,
+   Close app returns to the normal page. */
+.studio-app-step-nav{display:none}
+@media(max-width:900px){
+  .studio-mobile-app .doc-app-toggle{background:#e9b959!important;border-color:#e9b959!important;color:#172435!important}
+  .studio-mobile-app .doc-preview-toggle{background:#fff!important;color:#243b59!important}
+  .studio-mobile-app.is-mobile-app{position:fixed!important;inset:0;z-index:120;width:100dvw;max-width:100dvw!important;height:100dvh!important;min-height:100dvh!important;max-height:100dvh!important;margin:0!important;border:0!important;border-radius:0!important;display:flex!important;flex-direction:column;overflow:hidden}
+  .studio-mobile-app.is-mobile-app .studio-app-step-nav{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #edf1f5;background:#f8fafc}
+  .studio-mobile-app.is-mobile-app .studio-app-step-nav button{display:inline-flex;align-items:center;gap:4px;min-height:42px;padding:8px 14px;border:1px solid #dce4ee;border-radius:9px;background:#fff;color:#243b59;font-size:13px;font-weight:750;cursor:pointer}
+  .studio-mobile-app.is-mobile-app .studio-app-step-nav button:last-child{border-color:#142338;background:#142338;color:#fff}
+  .studio-mobile-app.is-mobile-app .studio-app-step-nav button:disabled{opacity:.4}
+  .studio-mobile-app.is-mobile-app .studio-app-step-nav span{font-size:11px;font-weight:700;color:#647482;text-align:center}
+  .studio-mobile-app.is-mobile-app input:not([type="range"]):not([type="color"]):not([type="checkbox"]):not([type="file"]),.studio-mobile-app.is-mobile-app textarea,.studio-mobile-app.is-mobile-app select{font-size:16px}
+  /* Greeting cards (Christmas/Ramzan/Eid) */
+  .greeting-app-studio.is-mobile-app>.greeting-studio-header{order:0;flex:0 0 auto}
+  .greeting-app-studio.is-mobile-app .greeting-studio-header button[title^="Undo"],.greeting-app-studio.is-mobile-app .greeting-studio-header button[title^="Redo"]{display:none!important}
+  .greeting-app-studio.is-mobile-app>.greeting-studio-workspace{order:1;flex:1 1 0;min-height:0!important;position:relative;overflow:hidden}
+  .greeting-app-studio.is-mobile-app .studio-app-step-nav{order:2;padding-bottom:8px}
+  .greeting-app-studio.is-mobile-app>.greeting-navigation-row{order:3;flex:0 0 auto;padding-bottom:calc(7px + env(safe-area-inset-bottom))!important}
+  .greeting-app-studio.is-mobile-app>.greeting-studio-footer{display:none!important}
+  .greeting-app-studio.is-mobile-app.is-preview-collapsed .greeting-preview-column{display:none!important}
+  .greeting-app-studio.is-mobile-app.is-preview-collapsed .greeting-floating-panel.is-open{top:8px;height:auto;max-height:calc(100% - 16px)}
+  .greeting-app-studio.is-mobile-app .greeting-floating-panel{overscroll-behavior:contain}
+  /* Letterhead + Stamp shared topbar */
+  .letterhead-studio.is-mobile-app>.studio-topbar,.stamp-studio.is-mobile-app>.studio-topbar{flex:0 0 auto;flex-wrap:wrap;height:auto!important;min-height:48px!important}
+  .letterhead-studio.is-mobile-app .studio-name-input,.stamp-studio.is-mobile-app .studio-name-input{display:none!important}
+  .letterhead-studio.is-mobile-app .studio-top-actions,.stamp-studio.is-mobile-app .studio-top-actions{flex-wrap:wrap}
+  /* Letterhead */
+  .letterhead-studio.is-mobile-app>.letterhead-focused-canvas{flex:1 1 0;min-height:0!important}
+  .letterhead-studio.is-mobile-app .letter-preview-caption,.letterhead-studio.is-mobile-app .studio-status,.letterhead-studio.is-mobile-app>.studio-privacy-note{display:none!important}
+  .letterhead-studio.is-mobile-app .letterhead-tool-launchers{padding-bottom:calc(7px + env(safe-area-inset-bottom))}
+  .letterhead-studio.is-mobile-app.is-preview-collapsed .letter-page-stage{display:none!important}
+  .letterhead-studio.is-mobile-app.is-preview-collapsed .letterhead-floating-panel{top:8px;height:auto;max-height:calc(100% - 16px)}
+  .letterhead-studio.is-mobile-app .letterhead-floating-content{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  /* Stamp: keep the sheet inside the shell, above nav + Back/Next */
+  .stamp-studio.is-mobile-app>.stamp-editor-layout{flex:1 1 0;min-height:0!important;display:flex;flex-direction:column}
+  .stamp-studio.is-mobile-app .stamp-focused-shell{order:1;flex:1 1 0;min-height:0!important;position:relative;overflow:hidden}
+  .stamp-studio.is-mobile-app .stamp-workspace-nav{order:2;flex:0 0 auto;padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+  .stamp-studio.is-mobile-app>.studio-privacy-note{display:none!important}
+  .stamp-studio.is-mobile-app .stamp-floating-panel.is-open{position:absolute!important;top:auto;right:8px;bottom:8px;left:8px;width:auto;min-width:0;height:52%;min-height:0;max-height:52%;z-index:30}
+  .stamp-studio.is-mobile-app .stamp-floating-panel.is-open.is-expanded{height:78%;max-height:78%}
+  .stamp-studio.is-mobile-app.is-preview-collapsed .studio-canvas-column{display:none!important}
+  .stamp-studio.is-mobile-app.is-preview-collapsed .stamp-floating-panel.is-open{top:8px;height:auto;max-height:calc(100% - 16px)}
+  .stamp-studio.is-mobile-app .stamp-floating-panel{overscroll-behavior:contain}
+  /* QR */
+  .qr-studio.is-mobile-app>.qr-studio-header{flex:0 0 auto;flex-wrap:wrap;min-height:48px;padding:6px 10px;gap:8px}
+  .qr-studio.is-mobile-app .qr-studio-header h2{font-size:15px;white-space:nowrap}
+  .qr-studio.is-mobile-app .qr-studio-header p{display:none}
+  .qr-studio.is-mobile-app .qr-header-actions{flex-wrap:wrap}
+  .qr-studio.is-mobile-app .qr-reset{display:none!important}
+  .qr-studio.is-mobile-app>.qr-studio-workspace{flex:1 1 0;min-height:0}
+  .qr-studio.is-mobile-app .qr-rail{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+  .qr-studio.is-mobile-app .qr-controls{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .qr-studio.is-mobile-app.is-preview-collapsed .qr-preview-panel{display:none!important}
+  .qr-studio.is-mobile-app.is-preview-collapsed .qr-studio-workspace{grid-template-rows:minmax(0,1fr) auto}
+  .qr-studio.is-mobile-app.is-preview-collapsed .qr-controls{grid-row:1}
+  .qr-studio.is-mobile-app.is-preview-collapsed .qr-rail{grid-row:2}
+}
+@media print{.studio-app-step-nav{display:none!important}.studio-mobile-app.is-mobile-app{position:static!important;height:auto!important;min-height:0!important;max-height:none!important}}

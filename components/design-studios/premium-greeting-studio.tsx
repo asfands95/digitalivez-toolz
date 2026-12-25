@@ -6,7 +6,7 @@ import { PDFDocument } from 'pdf-lib'
 import JSZip from 'jszip'
 import {
   AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowLeftRight, BadgeCheck,
-  Bold, Check, ChevronDown, CircleHelp, Cloud, Copy, Download, Eye, FileImage,
+  Bold, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Minimize2, CircleHelp, Cloud, Copy, Download, Eye, FileImage,
   FileJson, FileText, FlipHorizontal, FolderOpen, Globe, ImagePlus, Italic, Expand, Minus,
   Layers3, LayoutTemplate, Link2, LoaderCircle, Mail, Move, MoveDiagonal, PanelBottom,
   PanelTop, Palette, Phone, Plus, Printer, QrCode, Redo2, RotateCcw, RotateCw,
@@ -888,6 +888,18 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const [tab, setTab] = useState<'design' | 'content' | 'elements' | 'brand' | 'print' | 'share'>('design')
   const [activePanel, setActivePanel] = useState<'templates' | 'design' | 'content' | 'elements' | 'brand' | 'print' | 'share' | null>(null)
   const [panelExpanded, setPanelExpanded] = useState(false)
+  const [appOpen, setAppOpen] = useState(false)
+  const [previewCollapsed, setPreviewCollapsed] = useState(false)
+  useEffect(() => {
+    if (!appOpen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [appOpen])
+  const appSteps = ['templates', 'design', 'content', 'elements', 'brand', 'print', 'share'] as const
+  const appStepLabels: Record<string, string> = { templates: 'Templates', design: 'Design', content: 'Content', elements: 'Stickers', brand: 'Business', print: 'Export', share: 'Share & Send' }
+  const appStepIndex = Math.max(0, appSteps.indexOf((activePanel || 'templates') as typeof appSteps[number]))
+  const goAppStep = (dir: number) => { const next = appSteps[Math.min(appSteps.length - 1, Math.max(0, appStepIndex + dir))]; setPanelExpanded(false); setActivePanel(next); if (next !== 'templates') setTab(next) }
   const [preview, setPreview] = useState(false)
   const [fullPreview, setFullPreview] = useState(false)
   const [fullPreviewImage, setFullPreviewImage] = useState('')
@@ -951,7 +963,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const closeOnOutsideClick = (event: PointerEvent) => {
       const target = event.target
       if (!(target instanceof Element)) return
-      if (target.closest('.greeting-floating-panel, .greeting-tool-launchers, .greeting-preview-column, .greeting-navigation-row')) return
+      if (target.closest('.greeting-floating-panel, .greeting-tool-launchers, .greeting-preview-column, .greeting-navigation-row, .doc-app-toggle, .doc-preview-toggle, .studio-app-step-nav')) return
       setPanelExpanded(false)
       setActivePanel(null)
     }
@@ -1675,7 +1687,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }
 
   return (
-    <section className={"premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]" + (isAppStudio ? " greeting-app-studio greeting-no-scroll-studio" : "")}>
+    <section className={"premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]" + (isAppStudio ? " greeting-app-studio greeting-no-scroll-studio" : "") + " studio-mobile-app" + (appOpen ? " is-mobile-app" : "") + (previewCollapsed ? " is-preview-collapsed" : "")}>
       <div className="greeting-studio-header relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_80%_-35%,rgba(211,177,105,.2),transparent_42%),linear-gradient(120deg,#102c27,#071814_62%,#101c2a)] px-4 py-5 text-white sm:px-7 sm:py-6">
         <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full border border-[#e4c77f1c] shadow-[0_0_120px_40px_rgba(212,177,105,.08)]" />
         <div className="relative flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -1691,7 +1703,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             {isAppStudio ? <>
               <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
               <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
-              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#d9bd7b] px-3 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => { setTab('print'); setActivePanel('print') }}><Download size={15} /> Export</button>
+              {appOpen && <button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-pressed={previewCollapsed}>{previewCollapsed ? <ChevronDown size={14}/> : <ChevronUp size={14}/>} {previewCollapsed ? 'Show preview' : 'Hide preview'}</button>}<button type="button" className="doc-app-toggle" onClick={() => { if (!appOpen && !activePanel) setActivePanel('templates'); setAppOpen(v => !v) }} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={14}/> : <Maximize2 size={14}/>} {appOpen ? 'Close app' : 'App view'}</button><button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#d9bd7b] px-3 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => { setTab('print'); setActivePanel('print') }}><Download size={15} /> Export</button>
             </> : <>
               <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
               <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
@@ -2067,6 +2079,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         </div>
         <p>Press Escape to return to the editor</p>
       </div>}
+<div className="studio-app-step-nav"><button type="button" disabled={appStepIndex <= 0} onClick={() => goAppStep(-1)}><ChevronLeft size={15}/> Back</button><span>{appStepLabels[appSteps[appStepIndex]]} · {appStepIndex + 1}/{appSteps.length}</span><button type="button" disabled={appStepIndex >= appSteps.length - 1} onClick={() => goAppStep(1)}>Next <ChevronRight size={15}/></button></div>
       <div className="greeting-studio-footer flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0c1e19] px-4 py-3 text-[9px] text-white/40 sm:px-6">
         <span>Digitalivez Creative Studio · Designed for personal greetings and business print</span>
         <span className="flex items-center gap-1.5"><ShieldCheck size={12} /> Local editing · 300 DPI print export · Editable project file</span>
