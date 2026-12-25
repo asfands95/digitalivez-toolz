@@ -1711,6 +1711,15 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             </>}
 
             {tab === 'print' && <>
+              {occasion === 'christmas' && <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
+                <p className="text-sm font-bold text-[#31473b]">Quick exports</p>
+                <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Download the current card face or share it directly.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button type="button" className={primaryButton + ' w-full'} disabled={busy} onClick={() => exportImage('image/png')}><Download size={14}/> PNG</button>
+                  <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={() => exportImage('image/jpeg')}><FileImage size={14}/> JPEG</button>
+                  <button type="button" className={smallButton + ' w-full col-span-2'} disabled={busy} onClick={shareDesign}><Share2 size={14}/> Share image</button>
+                </div>
+              </div>}
               <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
                 <p className="text-sm font-bold text-[#31473b]">Production setup</p>
                 <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Prepare artwork for home printing, a local print shop or a professional finishing workflow.</p>
