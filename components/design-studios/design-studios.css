@@ -766,3 +766,81 @@
     min-height:44px;
   }
 }
+
+
+/* Letterhead mobile spacing: keep the two header rows and bottom tool rail fully visible. */
+@media(max-width:600px){
+  .design-studio.letterhead-studio{
+    height:calc(100svh - 145px);
+    min-height:500px;
+    max-height:none;
+  }
+  .design-studio.letterhead-studio>.studio-topbar{
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    align-content:center;
+    gap:8px;
+    min-height:0;
+    padding:10px 12px;
+    overflow:visible;
+  }
+  .design-studio.letterhead-studio .studio-project-name{
+    width:100%;
+    min-width:0;
+    gap:8px;
+  }
+  .design-studio.letterhead-studio .studio-project-name div{
+    min-width:0;
+  }
+  .design-studio.letterhead-studio .studio-project-name div>span{
+    max-width:calc(100vw - 82px);
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .design-studio.letterhead-studio .studio-top-actions{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto auto;
+    width:100%;
+    min-width:0;
+    gap:7px;
+    flex-wrap:nowrap;
+  }
+  .design-studio.letterhead-studio .studio-name-input{
+    width:100%;
+    max-width:none;
+    min-width:0;
+  }
+  .design-studio.letterhead-studio .studio-name-input input{
+    width:100%;
+    min-width:0;
+    height:35px;
+  }
+  .design-studio.letterhead-studio .studio-top-actions>button{
+    min-width:0;
+    height:35px;
+    padding:0 10px;
+    justify-content:center;
+    font-size:10px;
+  }
+  .design-studio.letterhead-studio>.letterhead-focused-canvas{
+    grid-template-rows:44px minmax(0,1fr) 82px;
+    min-height:0;
+  }
+  .design-studio.letterhead-studio .studio-canvas-toolbar{
+    min-height:44px;
+    padding:0 10px;
+  }
+  .design-studio.letterhead-studio .letterhead-tool-launchers{
+    min-height:82px;
+    padding:18px 10px 9px;
+    gap:8px;
+    align-items:center;
+  }
+  .design-studio.letterhead-studio .letterhead-tool-launchers button{
+    flex:0 0 86px;
+    width:86px;
+    min-height:52px;
+    padding:5px 4px;
+    line-height:1.25;
+  }
+}
