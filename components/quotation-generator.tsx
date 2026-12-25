@@ -1,0 +1,504 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, ClipboardList, Copy, Download, Eye, FileText, ImagePlus, Palette, Plus, Printer, RotateCcw, Share2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react'
+import { currencies } from '@/lib/tools'
+
+type Line = { id: string; description: string; quantity: string; price: string }
+type Tab = 'details' | 'items' | 'terms' | 'design' | 'export'
+type Status = 'Draft' | 'Sent' | 'Accepted' | 'Declined'
+type Template = { name: string; accent: string; soft: string; ink: string }
+
+const templates: Template[] = [
+  { name: 'Classic Navy', accent: '#243b59', soft: '#eef2f7', ink: '#172b3c' },
+  { name: 'Emerald', accent: '#087e64', soft: '#e9f4ee', ink: '#17352c' },
+  { name: 'Luxury Gold', accent: '#9a741f', soft: '#fbf3df', ink: '#3a2f16' },
+  { name: 'Minimal Slate', accent: '#475569', soft: '#f1f5f9', ink: '#1e293b' },
+  { name: 'Deep Plum', accent: '#6d28d9', soft: '#f1eafd', ink: '#2e1a47' },
+  { name: 'Warm Terracotta', accent: '#b45309', soft: '#fdf0e4', ink: '#40260f' },
+]
+const statuses: Status[] = ['Draft', 'Sent', 'Accepted', 'Declined']
+const validityPresets = [7, 14, 30, 60]
+const depositPresets = ['0', '25', '50', '100']
+const locales: Record<string, string> = { USD: 'en-US', GBP: 'en-GB', EUR: 'de-DE', CAD: 'en-CA', AUD: 'en-AU', PKR: 'en-PK', INR: 'en-IN', AED: 'en-AE', SAR: 'en-SA', NZD: 'en-NZ', BDT: 'en-BD' }
+const STORAGE_KEY = 'digitalivez-quotation-draft-v1'
+
+const round2 = (value: number) => Math.round((Number.isFinite(value) ? value : 0) * 100) / 100
+const amount = (value: string) => {
+  const parsed = Number(String(value).replace(/,/g, ''))
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0
+}
+const percent = (value: string) => Math.min(100, amount(value))
+const dateValue = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+const localDate = () => dateValue(new Date())
+const addDays = (value: string, days: number) => {
+  const date = new Date(`${value || localDate()}T00:00:00`)
+  if (Number.isNaN(date.getTime())) return localDate()
+  date.setDate(date.getDate() + days)
+  return dateValue(date)
+}
+const daysBetween = (from: string, to: string) => {
+  const start = new Date(`${from}T00:00:00`).getTime()
+  const end = new Date(`${to}T00:00:00`).getTime()
+  return Number.isNaN(start) || Number.isNaN(end) ? null : Math.round((end - start) / 86400000)
+}
+const displayDate = (value: string) => {
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+const newLine = (): Line => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, description: 'New item', quantity: '1', price: '0' })
+
+type Draft = {
+  business: string; businessEmail: string; businessAddress: string; client: string; clientEmail: string; clientAddress: string
+  number: string; issued: string; validUntil: string; currency: string; lines: Line[]; tax: string; discount: string
+  status: Status; deposit: string; scope: string; exclusions: string; paymentTerms: string; notes: string; preparedBy: string
+  template: string; accent: string; watermark: string; watermarkOpacity: number; logo: string
+}
+const defaultDraft = (): Draft => ({
+  business: 'Your Business', businessEmail: '', businessAddress: '', client: 'Customer name', clientEmail: '', clientAddress: '',
+  number: 'Q-1001', issued: localDate(), validUntil: addDays(localDate(), 30), currency: 'USD',
+  lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '500' }],
+  tax: '0', discount: '0', status: 'Draft', deposit: '0',
+  scope: '', exclusions: '', paymentTerms: '', notes: 'Thank you for considering us. Reply to accept this quotation and we will schedule the work.',
+  preparedBy: '', template: 'Classic Navy', accent: '#243b59', watermark: '', watermarkOpacity: 10, logo: '',
+})
+
+function totalsFor(draft: Draft) {
+  const lineTotals = draft.lines.map(line => round2(amount(line.quantity) * amount(line.price)))
+  const subtotal = round2(lineTotals.reduce((sum, value) => sum + value, 0))
+  const discountAmount = round2(subtotal * percent(draft.discount) / 100)
+  const taxable = round2(Math.max(0, subtotal - discountAmount))
+  const taxAmount = round2(taxable * percent(draft.tax) / 100)
+  const total = round2(taxable + taxAmount)
+  const depositAmount = round2(total * percent(draft.deposit) / 100)
+  return { lineTotals, subtotal, discountAmount, taxable, taxAmount, total, depositAmount, balance: round2(Math.max(0, total - depositAmount)) }
+}
+
+export function QuotationGenerator() {
+  const [draft, setDraft] = useState<Draft>(defaultDraft)
+  const [tab, setTab] = useState<Tab>('details')
+  const [message, setMessage] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [restored, setRestored] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const previewRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY)
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<Draft>
+        const base = defaultDraft()
+        const lines = Array.isArray(parsed.lines) && parsed.lines.length
+          ? parsed.lines.slice(0, 60).map((line, index) => ({
+              id: typeof line?.id === 'string' ? line.id : `line-${index + 1}`,
+              description: String(line?.description ?? ''), quantity: String(line?.quantity ?? '1'), price: String(line?.price ?? '0'),
+            }))
+          : base.lines
+        setDraft({
+          ...base, ...parsed, lines,
+          currency: currencies.some(item => item.code === parsed.currency) ? String(parsed.currency) : base.currency,
+          status: statuses.includes(parsed.status as Status) ? parsed.status as Status : base.status,
+          watermarkOpacity: Math.min(60, Math.max(0, Number(parsed.watermarkOpacity) || 0)),
+          logo: typeof parsed.logo === 'string' && parsed.logo.startsWith('data:image/') ? parsed.logo : '',
+        })
+        setMessage('Draft restored from this browser.')
+      }
+    } catch { /* a damaged draft must never block the tool */ }
+    setRestored(true)
+  }, [])
+
+  useEffect(() => {
+    if (!restored) return
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
+      } catch {
+        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, logo: '' })) } catch { /* storage unavailable */ }
+      }
+    }, 350)
+    return () => window.clearTimeout(timer)
+  }, [draft, restored])
+
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(current => ({ ...current, [key]: value }))
+  const totals = useMemo(() => totalsFor(draft), [draft])
+  const template = templates.find(item => item.name === draft.template) || templates[0]
+  const fmt = (value: number) => new Intl.NumberFormat(locales[draft.currency] || 'en-US', { style: 'currency', currency: draft.currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0)
+  const emailWarning = [draft.businessEmail, draft.clientEmail].some(value => value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))
+  const percentWarning = amount(draft.discount) > 100 || amount(draft.tax) > 100 || amount(draft.deposit) > 100
+  const validityDays = daysBetween(draft.issued, draft.validUntil)
+  const validityWarning = validityDays !== null && validityDays < 0
+  const expired = draft.validUntil !== '' && daysBetween(localDate(), draft.validUntil) !== null && (daysBetween(localDate(), draft.validUntil) as number) < 0
+
+  const updateLine = (id: string, patch: Partial<Line>) => setDraft(current => ({ ...current, lines: current.lines.map(line => line.id === id ? { ...line, ...patch } : line) }))
+  const chooseTemplate = (item: Template) => setDraft(current => ({ ...current, template: item.name, accent: item.accent }))
+  const setValidity = (days: number) => setDraft(current => ({ ...current, validUntil: addDays(current.issued || localDate(), days) }))
+  const reset = () => {
+    setDraft(defaultDraft()); setTab('details'); setMessage('Quotation reset. A fresh draft is ready.')
+    try { window.localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
+  }
+  const loadLogo = (file: File) => {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setMessage('Choose a PNG, JPG or WebP logo.'); return }
+    if (file.size > 5 * 1024 * 1024) { setMessage('That logo is over 5 MB. Choose a smaller image.'); return }
+    const reader = new FileReader()
+    reader.onload = () => { if (typeof reader.result === 'string') { set('logo', reader.result); setMessage('Logo added. It stays in this browser.') } }
+    reader.onerror = () => setMessage('The logo could not be read. Try another image.')
+    reader.readAsDataURL(file)
+  }
+
+  const summary = () => [
+    `Quotation ${draft.number || '—'} — ${draft.business || 'Your Business'}`,
+    `Prepared for: ${draft.client || 'Customer name'}`,
+    `Issued: ${displayDate(draft.issued)} · Valid until: ${draft.validUntil ? displayDate(draft.validUntil) : '—'} · ${draft.status}`,
+    ...draft.lines.map((line, index) => `${line.description || 'Item'} × ${amount(line.quantity)} — ${fmt(totals.lineTotals[index])}`),
+    `Total: ${fmt(totals.total)}${totals.depositAmount > 0 ? ` · Deposit (${percent(draft.deposit)}%): ${fmt(totals.depositAmount)} · Balance: ${fmt(totals.balance)}` : ''}`,
+    ...(draft.scope.trim() ? [`Scope: ${draft.scope.trim()}`] : []),
+    ...(draft.paymentTerms.trim() ? [`Payment terms: ${draft.paymentTerms.trim()}`] : []),
+  ].join('\n')
+
+  const copySummary = async () => {
+    try { await navigator.clipboard.writeText(summary()); setCopied(true); window.setTimeout(() => setCopied(false), 1600) }
+    catch { setMessage('Copy was blocked by this browser. Use Download PNG or Print instead.') }
+  }
+
+  const makePng = async (): Promise<Blob> => {
+    const width = 1240
+    const rows = Math.max(1, draft.lines.length)
+    const height = Math.max(1600, 1120 + rows * 64)
+    const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height
+    const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('Canvas unavailable')
+    const accent = draft.accent || template.accent
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, width, height)
+    ctx.fillStyle = accent; ctx.fillRect(0, 0, width, 18)
+    const wrap = (text: string, x: number, y: number, maxWidth: number, lineHeight: number, maxLines = 4) => {
+      const words = String(text || '').split(/\s+/).filter(Boolean); const lines: string[] = []; let current = ''
+      for (const word of words) {
+        const next = current ? `${current} ${word}` : word
+        if (ctx.measureText(next).width > maxWidth && current) { lines.push(current); current = word } else current = next
+        if (lines.length >= maxLines) break
+      }
+      if (current && lines.length < maxLines) lines.push(current)
+      lines.forEach((line, index) => ctx.fillText(line, x, y + index * lineHeight))
+      return y + Math.max(1, lines.length) * lineHeight
+    }
+    let y = 110
+    if (draft.logo) {
+      try {
+        const image = await new Promise<HTMLImageElement>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = draft.logo })
+        const scale = Math.min(260 / image.width, 110 / image.height, 1)
+        ctx.drawImage(image, 80, 64, image.width * scale, image.height * scale); y = 220
+      } catch { /* logo is optional in the export */ }
+    }
+    ctx.fillStyle = accent; ctx.font = '700 30px Arial'; ctx.fillText('QUOTATION', 80, y)
+    ctx.fillStyle = template.ink; ctx.font = '700 54px Arial'; y = wrap(draft.business || 'Your Business', 80, y + 62, 760, 62, 2)
+    ctx.font = '400 28px Arial'; ctx.fillStyle = '#5b6b7a'
+    if (draft.businessEmail) y = wrap(draft.businessEmail, 80, y + 6, 760, 36, 1)
+    if (draft.businessAddress) y = wrap(draft.businessAddress, 80, y + 6, 760, 36, 3)
+    ctx.textAlign = 'right'; ctx.fillStyle = accent; ctx.font = '700 34px Arial'; ctx.fillText(draft.number || '—', width - 80, 118)
+    ctx.font = '400 27px Arial'; ctx.fillStyle = '#5b6b7a'
+    ctx.fillText(`Issued ${displayDate(draft.issued)}`, width - 80, 162)
+    ctx.fillText(draft.validUntil ? `Valid until ${displayDate(draft.validUntil)}` : draft.status, width - 80, 202); ctx.textAlign = 'left'
+    y += 54; ctx.fillStyle = template.soft; ctx.fillRect(80, y - 38, width - 160, 118)
+    ctx.fillStyle = '#5b6b7a'; ctx.font = '700 22px Arial'; ctx.fillText('PREPARED FOR', 108, y)
+    ctx.fillStyle = template.ink; ctx.font = '700 34px Arial'; wrap(draft.client || 'Customer name', 108, y + 46, 620, 40, 1)
+    ctx.font = '400 26px Arial'; ctx.fillStyle = '#5b6b7a'
+    ctx.fillText(draft.status, 760, y + 46)
+    y += 150
+    ctx.fillStyle = accent; ctx.font = '700 24px Arial'
+    ctx.fillText('DESCRIPTION', 80, y); ctx.fillText('QTY', 760, y); ctx.fillText('PRICE', 880, y)
+    ctx.textAlign = 'right'; ctx.fillText('TOTAL', width - 80, y); ctx.textAlign = 'left'
+    ctx.strokeStyle = '#dbe3ec'; ctx.beginPath(); ctx.moveTo(80, y + 18); ctx.lineTo(width - 80, y + 18); ctx.stroke()
+    y += 66; ctx.font = '400 28px Arial'; ctx.fillStyle = template.ink
+    draft.lines.forEach((line, index) => {
+      const nextY = wrap(line.description || 'Item', 80, y, 640, 34, 2)
+      ctx.fillText(String(amount(line.quantity)), 760, y); ctx.fillText(fmt(amount(line.price)), 880, y)
+      ctx.textAlign = 'right'; ctx.font = '700 28px Arial'; ctx.fillText(fmt(totals.lineTotals[index]), width - 80, y); ctx.textAlign = 'left'; ctx.font = '400 28px Arial'
+      y = Math.max(nextY, y + 34) + 30
+    })
+    y += 16; ctx.strokeStyle = '#dbe3ec'; ctx.beginPath(); ctx.moveTo(680, y); ctx.lineTo(width - 80, y); ctx.stroke(); y += 52
+    const totalRow = (label: string, value: string, bold = false) => {
+      ctx.font = `${bold ? '700 34px' : '400 28px'} Arial`; ctx.fillStyle = bold ? accent : template.ink
+      ctx.fillText(label, 680, y); ctx.textAlign = 'right'; ctx.fillText(value, width - 80, y); ctx.textAlign = 'left'; y += bold ? 58 : 46
+    }
+    totalRow('Subtotal', fmt(totals.subtotal))
+    if (percent(draft.discount) > 0) totalRow(`Discount (${percent(draft.discount)}%)`, `−${fmt(totals.discountAmount)}`)
+    totalRow(`Tax (${percent(draft.tax)}%)`, fmt(totals.taxAmount))
+    totalRow('Total', fmt(totals.total), true)
+    if (totals.depositAmount > 0) { totalRow(`Deposit (${percent(draft.deposit)}%)`, fmt(totals.depositAmount)); totalRow('Balance on completion', fmt(totals.balance)) }
+    ctx.fillStyle = '#5b6b7a'; ctx.font = '400 27px Arial'
+    if (draft.scope.trim()) { y += 26; y = wrap(`Scope: ${draft.scope.trim()}`, 80, y, width - 160, 36, 4) }
+    if (draft.exclusions.trim()) { y += 10; y = wrap(`Excludes: ${draft.exclusions.trim()}`, 80, y, width - 160, 36, 3) }
+    if (draft.paymentTerms.trim()) { y += 10; y = wrap(`Payment terms: ${draft.paymentTerms.trim()}`, 80, y, width - 160, 36, 3) }
+    if (draft.notes.trim()) { y += 10; y = wrap(draft.notes, 80, y, width - 160, 36, 4) }
+    ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
+    if (draft.watermark.trim()) {
+      ctx.save(); ctx.translate(width / 2, height / 2); ctx.rotate(-0.5)
+      ctx.globalAlpha = Math.min(0.6, draft.watermarkOpacity / 100); ctx.fillStyle = accent
+      ctx.font = '800 130px Arial'; ctx.textAlign = 'center'; ctx.fillText(draft.watermark.trim().slice(0, 18), 0, 0); ctx.restore()
+    }
+    return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
+  }
+
+  const fileBase = () => `quotation-${(draft.number || 'digitalivez').replace(/[^\w-]+/g, '-')}`
+  const downloadPng = async () => {
+    try {
+      const blob = await makePng(); const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${fileBase()}.png`; anchor.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500); setMessage('PNG downloaded.')
+    } catch { setMessage('The PNG could not be created in this browser. Print or save as PDF instead.') }
+  }
+  const share = async () => {
+    try {
+      const blob = await makePng()
+      const file = new File([blob], `${fileBase()}.png`, { type: 'image/png' })
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ title: `Quotation ${draft.number}`, text: summary(), files: [file] }); return }
+      if (navigator.share) { await navigator.share({ title: `Quotation ${draft.number}`, text: summary() }); return }
+      await copySummary(); setMessage('Sharing is not available here, so the quotation summary was copied.')
+    } catch (error) {
+      if ((error as Error)?.name !== 'AbortError') setMessage('Sharing was blocked. Download the PNG and send that file instead.')
+    }
+  }
+  const openPrintPreview = async () => {
+    const popup = window.open('', '_blank')
+    if (!popup) { setMessage('Allow pop-ups to open the clean print preview, or use Print / PDF.'); return }
+    popup.opener = null; popup.document.title = `Quotation ${draft.number || ''} preview`
+    const styleLinks = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'))
+    const waits = styleLinks.map(source => new Promise<void>(resolve => {
+      const link = popup.document.createElement('link'); link.rel = 'stylesheet'; link.href = source.href
+      link.addEventListener('load', () => resolve(), { once: true }); link.addEventListener('error', () => resolve(), { once: true })
+      popup.document.head.append(link)
+    }))
+    document.querySelectorAll('style').forEach(source => { const style = popup.document.createElement('style'); style.textContent = source.textContent; popup.document.head.append(style) })
+    const pageStyle = popup.document.createElement('style')
+    pageStyle.textContent = 'body{margin:0;padding:28px 16px;background:#e9edf3;font-family:Arial,sans-serif}.quotation-print-shell{max-width:820px;margin:auto}.quotation-print-toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:16px}.quotation-print-toolbar h1{font-size:20px;margin:0;color:#172b3c}.quotation-print-toolbar button{padding:10px 16px;border:0;border-radius:8px;background:#c4a46c;color:#142338;font-weight:700;cursor:pointer}.quotation-paper{max-height:none!important;height:auto!important;overflow:visible!important}.quotation-paper-items{overflow:visible!important}.quotation-paper-terms{-webkit-line-clamp:unset!important}@media print{body{background:#fff;padding:0}.quotation-print-toolbar{display:none}}'
+    popup.document.head.append(pageStyle)
+    const shell = popup.document.createElement('main'); shell.className = 'quotation-print-shell'
+    const toolbar = popup.document.createElement('header'); toolbar.className = 'quotation-print-toolbar'
+    const heading = popup.document.createElement('h1'); heading.textContent = `Quotation ${draft.number || ''} preview`
+    const button = popup.document.createElement('button'); button.type = 'button'; button.textContent = 'Print or save as PDF'
+    button.addEventListener('click', () => popup.print()); toolbar.append(heading, button)
+    const clone = previewRef.current?.cloneNode(true) as HTMLElement | undefined
+    if (!clone) { popup.close(); return }
+    shell.append(toolbar, clone); popup.document.body.replaceChildren(shell)
+    await Promise.all(waits); await popup.document.fonts.ready
+  }
+
+  const field = (label: string, key: keyof Draft, props: Record<string, string> = {}) => (
+    <label className="quotation-field" key={key}><span>{label}</span>
+      <input dir="auto" value={String(draft[key])} onChange={event => set(key, event.target.value as never)} {...props} />
+    </label>
+  )
+  const tabs: { id: Tab; label: string; icon: typeof FileText }[] = [
+    { id: 'details', label: 'Details', icon: FileText }, { id: 'items', label: 'Items', icon: ClipboardList },
+    { id: 'terms', label: 'Terms', icon: Wallet }, { id: 'design', label: 'Design', icon: Palette },
+    { id: 'export', label: 'Export', icon: Download },
+  ]
+  const termsText = [
+    draft.scope.trim() ? `Scope: ${draft.scope.trim()}` : '',
+    draft.exclusions.trim() ? `Excludes: ${draft.exclusions.trim()}` : '',
+    draft.paymentTerms.trim() ? `Payment terms: ${draft.paymentTerms.trim()}` : '',
+  ].filter(Boolean).join('\n')
+
+  return <section className="quotation-studio" aria-label="Quotation generator studio">
+    <div className="quotation-studio-header">
+      <div><h2>Quotation Generator</h2><p>Free · autosaves in this browser · no account</p></div>
+      <div className="quotation-header-actions">
+        <button type="button" className="quotation-reset" onClick={reset}><RotateCcw size={15} /> Reset</button>
+        <button type="button" className="quotation-header-print" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
+      </div>
+    </div>
+    <div className="quotation-workspace">
+      <nav className="quotation-rail" aria-label="Quotation tools">
+        {tabs.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={tab === item.id ? 'is-active' : ''} aria-pressed={tab === item.id} onClick={() => setTab(item.id)}><Icon size={17} /><span>{item.label}</span></button> })}
+      </nav>
+
+      <aside className="quotation-stage" aria-label="Live quotation preview">
+        <span className="quotation-stage-label">LIVE PREVIEW</span>
+        <div className="document-output quotation-output">
+          <article className="document-preview quotation-paper" ref={previewRef} dir="auto" style={{ '--quotation-accent': draft.accent || template.accent, '--quotation-soft': template.soft, '--quotation-ink': template.ink } as React.CSSProperties}>
+            {draft.watermark.trim() && <div className="quotation-watermark" style={{ opacity: draft.watermarkOpacity / 100 }} aria-hidden="true">{draft.watermark.trim()}</div>}
+            <div className="quotation-paper-top">
+              <div className="quotation-paper-brand">
+                {draft.logo && <img className="quotation-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
+                <span className="quotation-paper-kicker">QUOTATION</span>
+                <h3>{draft.business || 'Your Business'}</h3>
+                {draft.businessEmail && <p>{draft.businessEmail}</p>}
+                {draft.businessAddress && <p className="quotation-prewrap">{draft.businessAddress}</p>}
+              </div>
+              <div className="quotation-paper-number">
+                <strong>{draft.number || '—'}</strong>
+                <span>Issued {displayDate(draft.issued || localDate())}</span>
+                {draft.validUntil && <span>Valid until {displayDate(draft.validUntil)}</span>}
+                <span className={`quotation-status quotation-status-${draft.status.toLowerCase()}`}>{expired && draft.status !== 'Accepted' ? 'Expired' : draft.status}</span>
+              </div>
+            </div>
+            <div className="quotation-paper-meta">
+              <div><small>PREPARED FOR</small><strong>{draft.client || 'Customer name'}</strong>
+                {draft.clientEmail && <span>{draft.clientEmail}</span>}
+                {draft.clientAddress && <span className="quotation-prewrap">{draft.clientAddress}</span>}</div>
+              <div><small>VALIDITY</small><strong>{draft.validUntil ? `Until ${displayDate(draft.validUntil)}` : 'No expiry set'}</strong>
+                <span>{validityDays !== null && validityDays >= 0 ? `${validityDays} day${validityDays === 1 ? '' : 's'} from issue` : 'Check the dates'}</span>
+                {draft.preparedBy.trim() && <span>Prepared by {draft.preparedBy}</span>}</div>
+            </div>
+            <div className="quotation-paper-items">
+              <div className="quotation-paper-line quotation-paper-line-head"><span>Description</span><span>Qty</span><span>Price</span><span>Total</span></div>
+              {draft.lines.map((line, index) => <div className="quotation-paper-line" key={line.id}>
+                <span>{line.description || 'Item'}</span><span>{amount(line.quantity)}</span><span>{fmt(amount(line.price))}</span><strong>{fmt(totals.lineTotals[index])}</strong>
+              </div>)}
+            </div>
+            <div className="quotation-paper-totals">
+              <span>Subtotal</span><strong>{fmt(totals.subtotal)}</strong>
+              {percent(draft.discount) > 0 && <><span>Discount ({percent(draft.discount)}%)</span><strong>−{fmt(totals.discountAmount)}</strong></>}
+              <span>Tax ({percent(draft.tax)}%)</span><strong>{fmt(totals.taxAmount)}</strong>
+              <span className="quotation-total-label">Total</span><strong className="quotation-total-value">{fmt(totals.total)}</strong>
+              {totals.depositAmount > 0 && <><span>Deposit ({percent(draft.deposit)}%)</span><strong>{fmt(totals.depositAmount)}</strong><span>Balance on completion</span><strong>{fmt(totals.balance)}</strong></>}
+            </div>
+            {termsText && <p className="quotation-paper-terms">{termsText}</p>}
+            {draft.notes.trim() && <p className="quotation-paper-notes">{draft.notes}</p>}
+            <div className="quotation-accept"><span>Accepted by (name &amp; signature)</span><span>Date</span></div>
+            <div className="quotation-paper-foot">
+              <span>{draft.validUntil ? `This price is valid until ${displayDate(draft.validUntil)}.` : ''}</span>
+              <span>Prepared with Digitalivez Tools</span>
+            </div>
+          </article>
+        </div>
+        <p className="quotation-stage-status" role="status"><ShieldCheck size={15} /> {message || 'Your quotation details stay in this browser.'}</p>
+      </aside>
+
+      <div className="quotation-controls">
+        {tab === 'details' && <div className="quotation-panel">
+          <h3>Business &amp; customer</h3>
+          <div className="quotation-input-grid">
+            {field('Business name', 'business', { placeholder: 'Your Business', maxLength: '90' })}
+            {field('Business email', 'businessEmail', { type: 'email', placeholder: 'hello@business.com' })}
+            <label className="quotation-field quotation-field-wide"><span>Business address</span><textarea dir="auto" rows={2} maxLength={220} value={draft.businessAddress} onChange={event => set('businessAddress', event.target.value)} /></label>
+            {field('Prepared for', 'client', { placeholder: 'Customer name', maxLength: '90' })}
+            {field('Customer email', 'clientEmail', { type: 'email', placeholder: 'customer@example.com' })}
+            <label className="quotation-field quotation-field-wide"><span>Customer address</span><textarea dir="auto" rows={2} maxLength={220} value={draft.clientAddress} onChange={event => set('clientAddress', event.target.value)} /></label>
+            {field('Quotation number', 'number', { maxLength: '32' })}
+            {field('Prepared by (optional)', 'preparedBy', { maxLength: '60', placeholder: 'Your name' })}
+            {field('Issue date', 'issued', { type: 'date' })}
+            {field('Valid until', 'validUntil', { type: 'date' })}
+          </div>
+          {emailWarning && <p className="quotation-warning" role="alert">One email address does not look complete. Check it before sending the quotation.</p>}
+          {validityWarning && <p className="quotation-warning" role="alert">“Valid until” is before the issue date. Pick a later date so the price period makes sense.</p>}
+          {!validityWarning && expired && <p className="quotation-warning" role="alert">This quotation has expired. Extend “Valid until” before sending it again.</p>}
+          <h4>Validity period</h4>
+          <div className="quotation-chip-grid">
+            {validityPresets.map(days => <button type="button" key={days} className={validityDays === days ? 'is-active' : ''} aria-pressed={validityDays === days} onClick={() => setValidity(days)}>{days} days</button>)}
+            <button type="button" className={draft.validUntil === '' ? 'is-active' : ''} aria-pressed={draft.validUntil === ''} onClick={() => set('validUntil', '')}>No expiry</button>
+          </div>
+          <p className="quotation-help">A validity period protects you if material or labour costs change. 14 or 30 days is common.</p>
+          <h4>Currency</h4>
+          <div className="quotation-chip-grid quotation-currency-grid">
+            {currencies.map(item => <button type="button" key={item.code} className={draft.currency === item.code ? 'is-active' : ''} aria-pressed={draft.currency === item.code} onClick={() => set('currency', item.code)}><strong>{item.code}</strong><span>{item.symbol.trim()}</span></button>)}
+          </div>
+          <p className="quotation-help">Currency changes formatting only — amounts are never converted.</p>
+        </div>}
+
+        {tab === 'items' && <div className="quotation-panel">
+          <h3>Items &amp; totals</h3>
+          <div className="quotation-lines">
+            {draft.lines.map((line, index) => <div className="quotation-line-editor" key={line.id}>
+              <label className="quotation-field quotation-line-desc"><span>Description</span>
+                <input dir="auto" maxLength={160} value={line.description} onChange={event => updateLine(line.id, { description: event.target.value })} /></label>
+              <label className="quotation-field"><span>Qty</span>
+                <input type="number" min="0" step="any" inputMode="decimal" value={line.quantity} onChange={event => updateLine(line.id, { quantity: event.target.value })} /></label>
+              <label className="quotation-field"><span>Unit price</span>
+                <input type="number" min="0" step="any" inputMode="decimal" value={line.price} onChange={event => updateLine(line.id, { price: event.target.value })} /></label>
+              <div className="quotation-line-total"><span>{fmt(totals.lineTotals[index])}</span>
+                <button type="button" aria-label={`Remove item ${index + 1}`} disabled={draft.lines.length === 1} onClick={() => setDraft(current => ({ ...current, lines: current.lines.filter(item => item.id !== line.id) }))}><Trash2 size={15} /></button></div>
+            </div>)}
+          </div>
+          <button type="button" className="quotation-add-line" onClick={() => setDraft(current => ({ ...current, lines: [...current.lines, newLine()] }))}><Plus size={16} /> Add item</button>
+          <div className="quotation-input-grid">
+            {field('Discount (%)', 'discount', { type: 'number', min: '0', max: '100', step: 'any', inputMode: 'decimal' })}
+            {field('Tax (%)', 'tax', { type: 'number', min: '0', max: '100', step: 'any', inputMode: 'decimal' })}
+          </div>
+          {percentWarning && <p className="quotation-warning" role="alert">Discount, tax and deposit are capped at 100% in the totals.</p>}
+          <div className="quotation-summary-box">
+            <span>Subtotal</span><strong>{fmt(totals.subtotal)}</strong>
+            <span>Discount</span><strong>−{fmt(totals.discountAmount)}</strong>
+            <span>Tax</span><strong>{fmt(totals.taxAmount)}</strong>
+            <span>Total</span><strong>{fmt(totals.total)}</strong>
+          </div>
+        </div>}
+
+        {tab === 'terms' && <div className="quotation-panel">
+          <h3>Scope, terms &amp; status</h3>
+          <h4>Status</h4>
+          <div className="quotation-chip-grid">
+            {statuses.map(item => <button type="button" key={item} className={draft.status === item ? 'is-active' : ''} aria-pressed={draft.status === item} onClick={() => set('status', item)}>{item}</button>)}
+          </div>
+          <h4>Deposit to start</h4>
+          <div className="quotation-chip-grid">
+            {depositPresets.map(item => <button type="button" key={item} className={draft.deposit === item ? 'is-active' : ''} aria-pressed={draft.deposit === item} onClick={() => set('deposit', item)}>{item === '0' ? 'None' : `${item}%`}</button>)}
+          </div>
+          <div className="quotation-input-grid">
+            {field('Custom deposit (%)', 'deposit', { type: 'number', min: '0', max: '100', step: 'any', inputMode: 'decimal' })}
+          </div>
+          {percentWarning && <p className="quotation-warning" role="alert">Discount, tax and deposit are capped at 100% in the totals.</p>}
+          <div className="quotation-summary-box">
+            <span>Total</span><strong>{fmt(totals.total)}</strong>
+            <span>Deposit</span><strong>{fmt(totals.depositAmount)}</strong>
+            <span>Balance on completion</span><strong>{fmt(totals.balance)}</strong>
+          </div>
+          <label className="quotation-field quotation-field-wide"><span>Scope — what is included</span>
+            <textarea dir="auto" rows={3} maxLength={600} placeholder="e.g. Supply and install 12 kitchen cabinets, including handles and soft-close hinges." value={draft.scope} onChange={event => set('scope', event.target.value)} /></label>
+          <label className="quotation-field quotation-field-wide"><span>Exclusions — what is not included</span>
+            <textarea dir="auto" rows={2} maxLength={400} placeholder="e.g. Electrical and plumbing work are not included." value={draft.exclusions} onChange={event => set('exclusions', event.target.value)} /></label>
+          <label className="quotation-field quotation-field-wide"><span>Payment terms</span>
+            <textarea dir="auto" rows={2} maxLength={400} placeholder="e.g. 50% deposit to start, balance on completion. Bank transfer." value={draft.paymentTerms} onChange={event => set('paymentTerms', event.target.value)} /></label>
+          <label className="quotation-field quotation-field-wide"><span>Notes</span>
+            <textarea dir="auto" rows={3} maxLength={500} value={draft.notes} onChange={event => set('notes', event.target.value)} /></label>
+          <p className="quotation-validity-note">{draft.validUntil ? `Price valid until ${displayDate(draft.validUntil)}${validityDays !== null && validityDays >= 0 ? ` (${validityDays} days from issue)` : ''}.` : 'No expiry date is set on this quotation.'}</p>
+        </div>}
+
+        {tab === 'design' && <div className="quotation-panel">
+          <h3>Template &amp; branding</h3>
+          <div className="quotation-template-grid">
+            {templates.map(item => <button type="button" key={item.name} className={draft.template === item.name ? 'is-active' : ''} aria-pressed={draft.template === item.name} onClick={() => chooseTemplate(item)}>
+              <span className="quotation-template-thumb" style={{ background: item.soft }}><i style={{ background: item.accent }} /><i /><i /><i style={{ background: item.accent, width: '45%' }} /></span>
+              <span>{item.name}</span>
+            </button>)}
+          </div>
+          <p className="quotation-help">Switching template keeps every quotation detail.</p>
+          <h4>Accent colour</h4>
+          <div className="quotation-swatch-row">
+            {templates.map(item => <button type="button" key={item.accent} aria-label={`Accent ${item.name}`} className={draft.accent === item.accent ? 'is-active' : ''} style={{ background: item.accent }} onClick={() => set('accent', item.accent)} />)}
+            <label className="quotation-color-input">Custom<input type="color" value={draft.accent} onChange={event => set('accent', event.target.value)} /></label>
+          </div>
+          <h4>Logo</h4>
+          <input ref={fileRef} className="quotation-file-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload a business logo" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) loadLogo(file); event.currentTarget.value = '' }} />
+          <div className="quotation-logo-row">
+            {draft.logo && <img src={draft.logo} alt="" />}
+            <button type="button" className="quotation-secondary" onClick={() => fileRef.current?.click()}><ImagePlus size={16} /> {draft.logo ? 'Replace logo' : 'Add logo'}</button>
+            {draft.logo && <button type="button" className="quotation-icon-button" aria-label="Remove logo" onClick={() => set('logo', '')}><X size={15} /></button>}
+          </div>
+          <p className="quotation-help">PNG, JPG or WebP up to 5 MB. The logo never leaves this browser.</p>
+          <div className="quotation-input-grid">
+            {field('Watermark text (optional)', 'watermark', { maxLength: '18', placeholder: 'e.g. DRAFT' })}
+            <label className="quotation-field"><span>Watermark opacity · {draft.watermarkOpacity}%</span>
+              <input type="range" min="0" max="40" value={draft.watermarkOpacity} disabled={!draft.watermark.trim()} onChange={event => set('watermarkOpacity', Number(event.target.value))} /></label>
+          </div>
+        </div>}
+
+        {tab === 'export' && <div className="quotation-panel">
+          <h3>Export &amp; share</h3>
+          <div className="quotation-summary-box">
+            <span>Quotation</span><strong>{draft.number || '—'}</strong>
+            <span>Status</span><strong>{expired && draft.status !== 'Accepted' ? 'Expired' : draft.status}</strong>
+            <span>Valid until</span><strong>{draft.validUntil ? displayDate(draft.validUntil) : 'No expiry'}</strong>
+            <span>Total</span><strong>{fmt(totals.total)}</strong>
+          </div>
+          <button type="button" className="quotation-primary" onClick={() => window.print()}><Printer size={17} /> Print or save as PDF</button>
+          <button type="button" className="quotation-secondary quotation-wide" onClick={() => void openPrintPreview()}><Eye size={16} /> Clean preview tab</button>
+          <button type="button" className="quotation-secondary quotation-wide" onClick={() => void downloadPng()}><Download size={16} /> Download PNG</button>
+          <button type="button" className="quotation-secondary quotation-wide" onClick={() => void share()}><Share2 size={16} /> Share quotation</button>
+          <button type="button" className="quotation-secondary quotation-wide" onClick={() => void copySummary()}>{copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy summary'}</button>
+          <p className="quotation-help">In the print dialog choose “Save as PDF” for a PDF file. Check scope, dates and amounts before sending — tax and contract rules vary by location.</p>
+        </div>}
+      </div>
+    </div>
+  </section>
+}
