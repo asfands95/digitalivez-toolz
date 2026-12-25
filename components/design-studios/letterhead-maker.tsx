@@ -457,7 +457,7 @@ export function LetterheadMaker() {
       <div className="studio-canvas-toolbar">
         <div className="studio-canvas-label"><span className="studio-live-dot"/> {design.mode === 'letter' ? 'Letter preview' : 'Stationery preview'} <span className="studio-separator">/</span> {design.page}{design.landscape ? ' · Landscape' : ' · Portrait'}</div>
         <div className="studio-zoom-controls">
-          <button type="button" className="studio-secondary studio-full-preview-trigger" onClick={openFullscreenPreview} aria-label="Open full-screen letterhead preview" title="Full preview"><Expand size={14}/> Full preview</button>
+          <button type="button" className="studio-secondary studio-full-preview-trigger" onClick={openFullscreenPreview} aria-label="Open full-screen letterhead preview" title="Full preview"><Expand size={14}/></button>
           <button type="button" aria-label="Zoom out" onClick={() => setZoom(value => Math.max(65, value - 10))}><ArrowDown/></button>
           <span>{zoom}%</span>
           <button type="button" aria-label="Zoom in" onClick={() => setZoom(value => Math.min(125, value + 10))}><ArrowUp/></button>
@@ -465,6 +465,7 @@ export function LetterheadMaker() {
       </div>
 
       <div className="letterhead-tool-launchers" role="toolbar" aria-label="Letterhead controls">
+        <button type="button" className="letterhead-blank-launcher" onClick={() => { update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' }); setActivePanel(null); setStatus('Blank letterhead ready.') }}><Plus size={15}/> Blank letter</button>
         <button type="button" className={activePanel === 'templates' ? 'is-active' : ''} aria-expanded={activePanel === 'templates'} onClick={() => setActivePanel(value => value === 'templates' ? null : 'templates')}><FileText size={15}/> Templates</button>
         <button type="button" className={activePanel === 'identity' ? 'is-active' : ''} aria-expanded={activePanel === 'identity'} onClick={() => setActivePanel(value => value === 'identity' ? null : 'identity')}><Phone size={15}/> Identity & contacts</button>
         <button type="button" className={activePanel === 'assets' ? 'is-active' : ''} aria-expanded={activePanel === 'assets'} onClick={() => setActivePanel(value => value === 'assets' ? null : 'assets')}><ImagePlus size={15}/> Logo & watermark</button>
@@ -489,7 +490,7 @@ export function LetterheadMaker() {
               <label className="studio-search"><Search size={15}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search templates" aria-label="Search letterhead templates" /></label>
               <div className="studio-filter-row">{['All','Corporate','Minimal','Professional','Creative'].map(group => <button type="button" key={group} className={category === group ? 'is-active' : ''} onClick={() => setCategory(group)}>{group}</button>)}</div>
               <div className="letter-template-list">{filteredTemplates.map(template => <button key={template.id} type="button" className={design.template === template.id ? 'letter-template-card is-selected' : 'letter-template-card'} onClick={() => selectTemplate(template)}><span className={'letter-template-thumb layout-' + template.layout} style={{ '--template-primary': template.primary, '--template-accent': template.accent } as React.CSSProperties}><i/><b/><small/></span><span className="letter-template-copy"><strong>{template.name}</strong><small>{template.group}</small></span></button>)}</div>
-              <button type="button" className="studio-text-button studio-blank-template" onClick={() => { update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' }); setActivePanel(null) }}><Plus size={14}/> Blank page</button>
+              <button type="button" className="studio-text-button studio-blank-template" onClick={() => { update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' }); setActivePanel(null); setStatus('Blank letterhead ready.') }}><Plus size={14}/> Start with a blank page</button>
             </div>}
 
             {activePanel === 'identity' && <>
