@@ -71,8 +71,8 @@ export function PdfEditor() {
         const pdf = await task.promise
         const sourcePage = await pdf.getPage(page)
         const baseViewport = sourcePage.getViewport({ scale: 1 })
-        const scaleLimit = Math.sqrt(12_000_000 / (baseViewport.width * baseViewport.height))
-        const renderScale = Math.min(2, window.devicePixelRatio || 1, scaleLimit)
+        const scaleLimit = Math.sqrt(6_000_000 / (baseViewport.width * baseViewport.height))
+        const renderScale = Math.max(0.5, Math.min(1500 / baseViewport.width, 3, scaleLimit))
         const viewport = sourcePage.getViewport({ scale: renderScale })
         const canvas = document.createElement('canvas')
         canvas.width = Math.ceil(viewport.width)
@@ -80,7 +80,7 @@ export function PdfEditor() {
         const context = canvas.getContext('2d')
         if (!context) throw new Error('Your browser could not render the selected PDF page.')
         await sourcePage.render({ canvas, canvasContext: context, viewport }).promise
-        if (active) setViewerSrc(canvas.toDataURL('image/png'))
+        if (active) setViewerSrc(canvas.toDataURL('image/jpeg', 0.92))
         sourcePage.cleanup()
         canvas.width = 0
         canvas.height = 0
