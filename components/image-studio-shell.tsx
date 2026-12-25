@@ -15,8 +15,9 @@ import { useMobileAppShell } from '@/components/mobile-app-shell'
  */
 export type StudioPanelDef = { id: string; label: string; icon: ReactNode }
 
-export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePanel, onPanelChange, headerAction, stageLabel, stageActions, preview, children }: {
+export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePanel, onPanelChange, headerAction, stageLabel, stageActions, preview, children, studioKind = 'image' }: {
   slug: string
+  studioKind?: 'image' | 'pdf'
   title: string
   subtitle: string
   icon: ReactNode
@@ -39,7 +40,7 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
     const next = panels[Math.min(panels.length - 1, Math.max(0, stepIndex + direction))]
     if (next) onPanelChange(next.id)
   }
-  return <section className={`img-studio img-studio-${slug}${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}`} aria-label={`${title} studio`} data-image-studio={slug}>
+  return <section className={`img-studio img-studio-${slug}${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}`} aria-label={`${title} studio`} data-image-studio={studioKind === 'image' ? slug : undefined} data-pdf-studio={studioKind === 'pdf' ? slug : undefined} data-studio={slug}>
     <header className="img-studio-header">
       <div className="img-studio-title">
         <span className="img-studio-mark" aria-hidden="true">{icon}</span>
@@ -148,7 +149,7 @@ export function ImageFullPreview({ title, caption, onClose, children }: {
         {(['checkerboard', 'white', 'contrast', 'dark'] as const).map(value => <button key={value} type="button" className={background === value ? 'is-active' : ''} aria-pressed={background === value} onClick={() => setBackground(value)}>{value[0].toUpperCase() + value.slice(1)}</button>)}
       </div>
       <div className="img-full-zoom">
-        <button type="button" onClick={() => setZoom(100)}>Fit</button>
+        <button type="button" onClick={() => setZoom(100)}>Fit to window</button>
         <button type="button" aria-label="Zoom out" onClick={() => setZoom(value => Math.max(50, value - 10))}><Minus size={15} /></button>
         <span aria-live="polite">{zoom}%</span>
         <button type="button" aria-label="Zoom in" onClick={() => setZoom(value => Math.min(300, value + 10))}><Plus size={15} /></button>
@@ -157,6 +158,6 @@ export function ImageFullPreview({ title, caption, onClose, children }: {
       </div>
     </div>
     <div className="img-full-art" style={{ transform: `scale(${zoom / 100})` }}>{children}</div>
-    {caption && <p>{caption} Press Esc to close.</p>}
+    <p>{caption ? `${caption} ` : ''}Press Esc to close.</p>
   </div>
 }

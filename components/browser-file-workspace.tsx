@@ -1,19 +1,20 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, Clipboard, Download, FileArchive, ImagePlus, RotateCcw, RotateCw, SlidersHorizontal, Stamp, Upload, X } from 'lucide-react'
+import { Check, Clipboard, Download, FileArchive, FileText, ImagePlus, RotateCcw, RotateCw, SlidersHorizontal, Stamp, Upload, X } from 'lucide-react'
 import type { Tool } from '@/lib/tools'
 import { socialImagePresets } from '@/lib/image-presets'
 import { BrandedFilePicker, formatFileSize } from '@/components/branded-file-picker'
 import { WatermarkPositioner } from '@/components/watermark-positioner'
 import { WatermarkControls, WatermarkOverlay, defaultWatermark, hasWatermark, type WatermarkValue } from '@/components/watermark'
 import { ChipGroup, FullPreviewButton, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
-import { addPdfPageNumbers, canEncode, compressPdf, countPdfPages, imageDimensions, imagesToPdf, inspectPdf, makeFavicons, mergePdfs, pdfToJpg, processImage, rotatePdf, sniffImageType, splitPdf, watermarkPdf, zipOutputs, type ImageOperationOptions, type LocalOutput, type PdfPagePreview, type ProgressUpdate } from '@/lib/browser-file-processing'
+import { addPdfPageNumbers, applyStudioWatermarkToPdf, canEncode, compressPdf, countPdfPages, imageDimensions, imagesToPdf, inspectPdf, makeFavicons, mergePdfs, pdfToJpg, processImage, rotatePdf, sniffImageType, splitPdf, zipOutputs, type ImageOperationOptions, type LocalOutput, type PdfPagePreview, type ProgressUpdate } from '@/lib/browser-file-processing'
 
 const PDF_ACCEPT = '.pdf,application/pdf'
 const IMAGE_ACCEPT = '.jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif'
 const PAGE_TOOLS = new Set(['split-pdf', 'pdf-to-jpg', 'rotate-pdf', 'add-page-numbers', 'pdf-watermark'])
 const MULTI_TOOLS = new Set(['merge-pdf', 'jpg-to-pdf', 'image-compressor', 'image-converter'])
+const PDF_STUDIO_SLUGS = new Set(['merge-pdf', 'split-pdf', 'compress-pdf', 'jpg-to-pdf', 'pdf-to-jpg', 'rotate-pdf', 'add-page-numbers', 'pdf-watermark'])
 const IMAGE_STUDIO_SLUGS = new Set(['favicon-generator', 'image-compressor', 'image-converter', 'image-cropper', 'image-resizer', 'image-to-base64', 'social-media-resizer'])
 const FAVICON_SIZE_OPTIONS = [16, 32, 48, 64, 128, 180, 192, 512]
 const FORMAT_NAMES: Record<string, string> = { original: 'Keep original', jpeg: 'JPG', png: 'PNG', webp: 'WebP', avif: 'AVIF' }
@@ -94,7 +95,7 @@ function StudioOutputCard({ output }: { output: LocalOutput }) {
   const url = useObjectUrl(output.blob)
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null)
   return <article className="img-output-card">
-    {output.kind === 'image' && url && !output.name.endsWith('.ico') && <img src={url} alt="" onLoad={event => setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />}
+    {output.kind === 'image' && url && !output.name.endsWith('.ico') ? <img src={url} alt="" onLoad={event => setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} /> : <span className="pdf-output-icon" aria-hidden="true"><FileText size={22} /></span>}
     <div><strong>{output.name}</strong><span>{dimensions ? `${dimensions.width} × ${dimensions.height} px · ` : ''}{formatFileSize(output.blob.size)}{output.compressionStatus ? ` · ${output.compressionStatus}` : ''}</span></div>
     <a className="img-secondary" href={url || undefined} download={output.name} aria-disabled={!url}><Download size={15} /> Download</a>
   </article>
@@ -180,7 +181,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [cropAspect, setCropAspect] = useState('free')
   const [cropSelected, setCropSelected] = useState(true)
   const [studioPanel, setStudioPanel] = useState('upload')
-  const [studioWatermark, setStudioWatermark] = useState<WatermarkValue>(() => defaultWatermark({ opacity: 35 }))
+  const [studioWatermark, setStudioWatermark] = useState<WatermarkValue>(() => slug === 'pdf-watermark' ? defaultWatermark({ text: 'CONFIDENTIAL', opacity: 20 }) : defaultWatermark({ opacity: 35 }))
+  const [previewPage, setPreviewPage] = useState(1)
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
   const [previewChoice, setPreviewChoice] = useState<'source' | 'result'>('source')
   const [faviconSizes, setFaviconSizes] = useState<number[]>(FAVICON_SIZE_OPTIONS)
@@ -209,6 +211,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const watermarkImageUrl = useObjectUrl(watermarkFile[0])
   const firstImageOutput = outputs.find(output => output.kind === 'image')
   const resultUrl = useObjectUrl(firstImageOutput?.blob)
+  const firstOutputUrl = useObjectUrl(outputs[0]?.blob)
   const largestFavicon = outputs.filter(output => output.name.endsWith('.png')).at(-1)
   const largestFaviconUrl = useObjectUrl(largestFavicon?.blob)
   const imageMeta = files[0] ? dimensions[fileKey(files[0])] : undefined
@@ -231,8 +234,11 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setPageCount(0)
     setSelectedPages([])
     setRotations({})
+    setPreviewPage(1)
+    setPreviewChoice('source')
     if (slug === 'image-cropper') setCrop({ x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
     if (!next.length) { setStatus(''); setProgress(null); return }
+    if (next.some(file => file.size === 0)) { setError('That file is empty (0 bytes). Choose a file with content.'); return }
     setBusy(true)
     setError('')
     setStatus('Reading file details')
@@ -246,6 +252,9 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
             setProgress(next.length > 1 ? Math.round(index / next.length * 100) : null)
             nextDimensions[fileKey(next[index])] = { width: 0, height: 0, pages: await countPdfPages(next[index]) }
           }
+          const inspect = await inspectPdf(next[0], progressUpdate)
+          setPageCount(inspect.pageCount)
+          setThumbnails(inspect.thumbnails)
           if (next.length > 1) setProgress(100)
         } else {
           const inspect = await inspectPdf(next[0], progressUpdate)
@@ -275,7 +284,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       setStatus('')
       setProgress(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The file could not be read. Try another file.')
+      setError(cause instanceof Error ? (/password|encrypted/i.test(cause.message) ? 'This PDF is password-protected. Remove the password first, then try again.' : cause.message) : 'The file could not be read. Try another file.')
       setStatus('')
       setProgress(null)
     } finally {
@@ -297,10 +306,13 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
 
   function togglePage(page: number) {
     setSelectedPages(current => current.includes(page) ? current.filter(item => item !== page) : [...current, page].sort((a, b) => a - b))
+    if (outputs.length) resetOutput()
   }
 
   function rotatePage(page: number, direction: number) {
     setRotations(current => ({ ...current, [page]: ((current[page] || 0) + direction + 360) % 360 }))
+    setPreviewPage(page)
+    if (outputs.length) resetOutput()
   }
 
   function setMeasuredProgress(nextStatus: string, current: number, total: number) { progressUpdate(nextStatus, current, total) }
@@ -330,7 +342,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         generated = [await imagesToPdf(files, { pageSize, orientation, margin, scaling }, setMeasuredProgress)]
       } else if (slug === 'pdf-to-jpg') {
         if (!selectedPages.length) throw new Error('Select at least one page to convert.')
-        generated = await pdfToJpg(files[0], selectedPages, Number(resolution), quality, setMeasuredProgress)
+        generated = await pdfToJpg(files[0], selectedPages, Number(resolution), quality, setMeasuredProgress, hasWatermark(studioWatermark) ? studioWatermark : undefined)
       } else if (slug === 'rotate-pdf') {
         if (!Object.values(rotations).some(value => value !== 0)) throw new Error('Rotate one or more pages before previewing the result.')
         generated = [await rotatePdf(files[0], rotations, setMeasuredProgress)]
@@ -338,10 +350,11 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         if (!selectedPages.length) throw new Error('Select at least one page to number.')
         generated = [await addPdfPageNumbers(files[0], { start: pageNumberStart, pages: selectedPages, position: numberPosition, align: numberAlign, size: numberSize, color: numberColor }, setMeasuredProgress)]
       } else if (slug === 'pdf-watermark') {
-        if (watermarkType === 'text' && !watermarkText.trim()) throw new Error('Enter watermark text.')
-        if (watermarkType === 'image' && !watermarkFile.length) throw new Error('Choose an image watermark.')
+        if (!hasWatermark(studioWatermark)) throw new Error('Add watermark text or an image in the Watermark panel.')
         if (!selectedPages.length) throw new Error('Select at least one page to watermark.')
-        generated = [await watermarkPdf(files[0], { text: watermarkType === 'text' ? watermarkText : '', size: watermarkSize, color: watermarkColor, opacity: watermarkOpacity, rotation: watermarkRotation, position: watermarkPosition, x: watermarkX, y: watermarkY, pages: selectedPages }, watermarkType === 'image' ? watermarkFile[0] || null : null, setMeasuredProgress)]
+        setMeasuredProgress('Applying watermark', 0, selectedPages.length)
+        generated = [await applyStudioWatermarkToPdf({ name: 'watermarked-document.pdf', blob: files[0], kind: 'pdf' }, studioWatermark, selectedPages)]
+        setMeasuredProgress('Applying watermark', selectedPages.length, selectedPages.length)
       } else if (slug === 'image-to-base64') {
         if (base64Mode === 'encode') {
           if (!files[0]) throw new Error('Choose an image to encode.')
@@ -429,6 +442,11 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         }
         generated = imageOutputs
       }
+      if (PDF_STUDIO_SLUGS.has(slug) && slug !== 'pdf-watermark' && slug !== 'pdf-to-jpg' && hasWatermark(studioWatermark)) {
+        const watermarked: LocalOutput[] = []
+        for (const output of generated) watermarked.push(await applyStudioWatermarkToPdf(output, studioWatermark))
+        generated = watermarked
+      }
       const seenNames = new Map<string, number>()
       generated = generated.map(output => {
         const count = (seenNames.get(output.name) || 0) + 1
@@ -439,7 +457,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       })
       setOutputs(generated)
       setPreviewChoice('result')
-      if (IMAGE_STUDIO_SLUGS.has(slug)) setStudioPanel('export')
+      if (IMAGE_STUDIO_SLUGS.has(slug) || PDF_STUDIO_SLUGS.has(slug)) setStudioPanel('export')
       setProgress(100)
       if (slug !== 'compress-pdf') setStatus('Preview is ready. Check the result before downloading.')
     } catch (cause) {
@@ -639,7 +657,184 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const validCompressionTarget = compressionTargetMode === 'percentage'
     ? Number.isFinite(Number(compressionReduction)) && Number(compressionReduction) >= 1 && Number(compressionReduction) <= 95
     : Number.isFinite(Number(compressionTargetKb)) && Number(compressionTargetKb) >= 1 && Number(compressionTargetKb) <= 1000000
-  const canProcess = !busy && (slug === 'image-compressor' && !validCompressionTarget ? false : slug === 'image-to-base64' ? base64Mode === 'decode' ? Boolean(base64Input.trim()) : files.length > 0 : slug === 'merge-pdf' ? files.length >= 2 : files.length > 0)
+  const canProcess = !busy && (slug === 'image-compressor' && !validCompressionTarget ? false : slug === 'image-to-base64' ? base64Mode === 'decode' ? Boolean(base64Input.trim()) : files.length > 0 : slug === 'merge-pdf' ? files.length >= 2 : slug === 'rotate-pdf' ? files.length > 0 && Object.values(rotations).some(value => value !== 0) : PAGE_TOOLS.has(slug) ? files.length > 0 && selectedPages.length > 0 && (slug !== 'pdf-watermark' || hasWatermark(studioWatermark)) : files.length > 0)
+
+  if (PDF_STUDIO_SLUGS.has(slug)) {
+    const settingsLabel = slug === 'merge-pdf' ? 'Order' : slug === 'split-pdf' ? 'Pages' : slug === 'compress-pdf' ? 'Compress' : slug === 'jpg-to-pdf' ? 'Page' : slug === 'pdf-to-jpg' ? 'Convert' : slug === 'rotate-pdf' ? 'Rotate' : slug === 'add-page-numbers' ? 'Numbers' : 'Pages'
+    const processLabel = slug === 'merge-pdf' ? 'Merge PDFs' : slug === 'split-pdf' ? 'Split PDF' : slug === 'compress-pdf' ? 'Compress PDF' : slug === 'jpg-to-pdf' ? 'Create PDF' : slug === 'pdf-to-jpg' ? 'Convert to JPG' : slug === 'rotate-pdf' ? 'Rotate PDF' : slug === 'add-page-numbers' ? 'Add numbers' : 'Apply watermark'
+    const panels = [
+      { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
+      { id: 'settings', label: settingsLabel, icon: <SlidersHorizontal size={18} /> },
+      { id: 'watermark', label: 'Watermark', icon: <Stamp size={18} /> },
+      { id: 'export', label: 'Export', icon: <Download size={18} /> },
+    ]
+    const changeWatermark = (next: WatermarkValue) => { setStudioWatermark(next); if (outputs.length) { setPreviewChoice('source'); setStatus('Watermark changed — run the tool again to update the download.') } }
+    const watermarkOverlay = hasWatermark(studioWatermark) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} onDelete={() => setStudioWatermark({ ...studioWatermark, text: '', image: '', copies: undefined })} color="#667085" allowCopy />
+    const centerGuides = hasWatermark(studioWatermark) ? { x: Math.abs(studioWatermark.x - 50) < 2, y: Math.abs(studioWatermark.y - 50) < 2 } : undefined
+    const thumb = thumbnails[Math.min(Math.max(1, previewPage), Math.max(1, thumbnails.length)) - 1]
+    const pageIncluded = !pageTool || !thumb || selectedPages.includes(thumb.page)
+    const rotation = slug === 'rotate-pdf' && thumb ? (rotations[thumb.page] || 0) : 0
+    const swapped = rotation === 90 || rotation === 270
+    const totalMergePages = files.reduce((sum, file) => sum + (dimensions[fileKey(file)]?.pages || 0), 0)
+    const showingResult = previewChoice === 'result' && outputs.length > 0 && Boolean(firstOutputUrl)
+    const pageSizeDims = pageSize === 'a4' ? [595.28, 841.89] : pageSize === 'letter' ? [612, 792] : [imageMeta?.width || 4, imageMeta?.height || 3]
+    const sheetWidth = pageSize !== 'fit' && orientation === 'landscape' ? pageSizeDims[1] : pageSizeDims[0]
+    const sheetHeight = pageSize !== 'fit' && orientation === 'landscape' ? pageSizeDims[0] : pageSizeDims[1]
+    const frameWidth = slug === 'jpg-to-pdf' ? sheetWidth : thumb ? (swapped ? thumb.height : thumb.width) : 595
+    const frameHeight = slug === 'jpg-to-pdf' ? sheetHeight : thumb ? (swapped ? thumb.width : thumb.height) : 842
+    const numberForPage = thumb && selectedPages.includes(thumb.page) ? pageNumberStart + selectedPages.filter(page => page < thumb.page).length : null
+    const emptyPreview = <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 0.707, aspectRatio: '595 / 842' } as CSSProperties}><FileText size={30} /><strong>{slug === 'jpg-to-pdf' ? 'Choose images to begin' : slug === 'merge-pdf' ? 'Choose PDF files to begin' : 'Choose a PDF to begin'}</strong><span>Your page preview appears here complete at its true proportions. Files stay on this device.</span></div></div>
+    const preview = showingResult
+      ? <><StudioFrame width={frameWidth} height={frameHeight}>
+          {outputs[0].kind === 'pdf'
+            ? <iframe className="pdf-studio-result-frame" src={`${firstOutputUrl}#toolbar=0&navpanes=0`} title={`Preview of ${outputs[0].name}`} />
+            : <img src={firstOutputUrl} alt={`Processed result: ${outputs[0].name}`} draggable={false} />}
+        </StudioFrame><p className="img-stage-caption">{outputs[0].name} · {formatFileSize(outputs[0].blob.size)}{outputs.length > 1 ? ` · +${outputs.length - 1} more in Export` : ''}</p></>
+      : slug === 'jpg-to-pdf' && sourceUrl
+        ? <><StudioFrame width={frameWidth} height={frameHeight} guides={centerGuides}>
+            <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / 2.1)}%` }}>
+              <img src={sourceUrl} alt="First image on its PDF page" draggable={false} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} />
+            </div>
+            {watermarkOverlay}
+          </StudioFrame><p className="img-stage-caption">{files[0]?.name}{files.length > 1 ? ` · page 1 of ${files.length}` : ''} · {pageSize === 'fit' ? 'Page fits image' : `${pageSize.toUpperCase()} ${orientation}`} · {scaling === 'fill' ? 'Fill page' : 'Fit inside page'}</p></>
+        : thumb
+          ? <><StudioFrame width={frameWidth} height={frameHeight} guides={centerGuides} className={pageIncluded ? '' : 'pdf-frame-excluded'}>
+              <img src={thumb.src} alt={`PDF page ${thumb.page} preview`} draggable={false} style={rotation ? { transform: `rotate(${rotation}deg)`, objectFit: 'contain' } : undefined} />
+              {slug === 'add-page-numbers' && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: `clamp(10px, ${numberSize / 6}vw, ${numberSize * 1.6}px)`, color: numberColor } as CSSProperties}>{numberForPage}</span>}
+              {!pageIncluded && <span className="pdf-excluded-badge">Not included</span>}
+              {watermarkOverlay}
+            </StudioFrame><p className="img-stage-caption">{files[0]?.name} · Page {thumb.page} of {pageCount || thumbnails.length}{slug === 'merge-pdf' && totalMergePages ? ` · ${files.length} files · ${totalMergePages} pages total` : ''}{slug === 'rotate-pdf' && rotation ? ` · rotated ${rotation}°` : ''}{pageTool ? ` · ${selectedCount} selected` : ''}</p></>
+          : emptyPreview
+    const pagePicker = pageTool && thumbnails.length > 0 && <>
+      <div className="img-action-row">
+        <button type="button" className="img-secondary" onClick={() => { setSelectedPages(Array.from({ length: pageCount }, (_, index) => index + 1)); resetOutput() }}>Select all</button>
+        <button type="button" className="img-secondary" onClick={() => { setSelectedPages([]); resetOutput() }}>Clear</button>
+        <span className="img-note">{selectedCount} of {pageCount} pages selected</span>
+      </div>
+      <PageGrid pages={thumbnails} selected={pageSelection} onToggle={page => { togglePage(page); setPreviewPage(page) }} rotations={slug === 'rotate-pdf' ? rotations : undefined} onRotate={slug === 'rotate-pdf' ? rotatePage : undefined} showSelection={slug !== 'rotate-pdf'} />
+    </>
+    const uploadPanel = <>
+      <h3>Upload</h3>
+      <BrandedFilePicker files={files} onAdd={incoming => { addFiles(incoming); setPreviewChoice('source') }} onRemove={removeFile} onMove={isMulti && files.length > 1 ? moveFile : undefined} multiple={isMulti} accept={accept} label={uploadLabel} helper={uploadHelper} error={error && !files.length ? error : undefined} />
+      {selectedMeta.length > 0 && <dl className="img-stats">{selectedMeta.map(({ file, detail }) => <div key={fileKey(file)}><dt>{file.name}</dt><dd>{detail?.pages ? `${detail.pages} pages · ` : detail?.width ? `${detail.width} × ${detail.height} px · ` : ''}{formatFileSize(file.size)}</dd></div>)}</dl>}
+      {slug === 'merge-pdf' && <p className="img-note">Add at least two PDFs. Use the ↑ ↓ controls beside each file to set the merge order; the preview shows the first file.</p>}
+      {slug === 'jpg-to-pdf' && <p className="img-note">Each image becomes one PDF page, in the order shown. Use ↑ ↓ to reorder.</p>}
+      <p className="img-note">Your files are processed directly in your browser and are not uploaded to Digitalivez servers. Up to 100 MB per file; very large documents depend on device memory.</p>
+      <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button><button type="button" className="img-secondary" onClick={() => setStudioPanel('settings')}>{settingsLabel} settings</button></div>
+    </>
+    const settingsPanel = <>
+      <h3>{settingsLabel} settings</h3>
+      {slug === 'merge-pdf' && <>
+        <dl className="img-stats"><div><dt>Files</dt><dd>{files.length}</dd></div><div><dt>Total pages</dt><dd>{totalMergePages || '—'}</dd></div></dl>
+        <p className="img-note">Files merge in the order listed in Upload. Page sizes, rotation and selectable text are preserved.</p>
+      </>}
+      {slug === 'split-pdf' && <>
+        <label className="file-field"><span>Page range</span><div className="file-inline-control"><input value={pageRange} onChange={event => setPageRange(event.target.value)} placeholder="1-3, 5" aria-label="Page range to extract" /><button type="button" className="img-secondary" onClick={applyRange}>Use range</button></div><small>Enter pages like 1-3, 5 — reversed ranges and duplicates are tidied automatically. Or tap pages below. Each selected page becomes its own PDF.</small></label>
+        {pagePicker}
+      </>}
+      {slug === 'compress-pdf' && <>
+        <ChipGroup label="Compression level" value={compression} onChange={value => setCompression(value as typeof compression)} options={[{ value: 'low', label: 'Low', detail: 'Higher quality' }, { value: 'medium', label: 'Medium', detail: 'Balanced' }, { value: 'high', label: 'High', detail: 'Smaller file' }]} />
+        <p className="img-note">This method renders each page as a JPEG image, so text will no longer be selectable or searchable. Scanned, image-heavy PDFs shrink most; already optimized files may not get smaller. The actual before-and-after size is shown in Export.</p>
+        {files[0] && <dl className="img-stats"><div><dt>Original</dt><dd>{formatFileSize(files[0].size)} · {pageCount} pages</dd></div></dl>}
+      </>}
+      {slug === 'jpg-to-pdf' && <>
+        <ChipGroup label="Page size" value={pageSize} onChange={value => setPageSize(value as typeof pageSize)} options={[{ value: 'a4', label: 'A4' }, { value: 'letter', label: 'Letter' }, { value: 'fit', label: 'Fit image', detail: 'No margins' }]} />
+        {pageSize !== 'fit' && <ChipGroup label="Orientation" value={orientation} onChange={value => setOrientation(value as typeof orientation)} options={[{ value: 'portrait', label: 'Portrait' }, { value: 'landscape', label: 'Landscape' }]} />}
+        <ChipGroup label="Image scaling" value={scaling} onChange={value => setScaling(value as typeof scaling)} options={[{ value: 'fit', label: 'Fit inside page' }, { value: 'fill', label: 'Fill page', detail: 'May crop' }]} />
+        {pageSize !== 'fit' && <label className="file-field"><span>Margins · {margin} mm</span><input type="range" min="0" max="40" step="1" value={margin} onChange={event => setMargin(Number(event.target.value))} /></label>}
+      </>}
+      {slug === 'pdf-to-jpg' && <>
+        <ChipGroup label="Output resolution" value={String(resolution)} onChange={value => setResolution(Number(value))} options={[{ value: '1', label: '72 DPI', detail: 'Small' }, { value: '2', label: '144 DPI', detail: 'Balanced' }, { value: '3', label: '216 DPI', detail: 'Sharp' }]} />
+        <label className="file-field"><span>JPG quality · {Math.round(quality * 100)}%</span><input type="range" min="0.45" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))} /></label>
+        {pagePicker}
+      </>}
+      {slug === 'rotate-pdf' && <>
+        <div className="img-action-row">
+          <button type="button" className="img-secondary" disabled={!pageCount} onClick={() => { setRotations(Object.fromEntries(Array.from({ length: pageCount }, (_, index) => [index + 1, ((rotations[index + 1] || 0) + 270) % 360]))); resetOutput() }}><RotateCcw size={15} /> Rotate all left</button>
+          <button type="button" className="img-secondary" disabled={!pageCount} onClick={() => { setRotations(Object.fromEntries(Array.from({ length: pageCount }, (_, index) => [index + 1, ((rotations[index + 1] || 0) + 90) % 360]))); resetOutput() }}><RotateCw size={15} /> Rotate all right</button>
+          <button type="button" className="img-secondary" disabled={!Object.values(rotations).some(value => value !== 0)} onClick={() => { setRotations({}); resetOutput() }}>Reset</button>
+        </div>
+        <p className="img-note">Or rotate single pages with the arrows under each thumbnail. Content stays vector-based and selectable.</p>
+        {thumbnails.length > 0 && <PageGrid pages={thumbnails} selected={pageSelection} onToggle={page => setPreviewPage(page)} rotations={rotations} onRotate={rotatePage} showSelection={false} />}
+      </>}
+      {slug === 'add-page-numbers' && <>
+        <ChipGroup label="Placement" value={numberPosition} onChange={value => setNumberPosition(value as typeof numberPosition)} options={[{ value: 'bottom', label: 'Bottom' }, { value: 'top', label: 'Top' }]} />
+        <ChipGroup label="Alignment" value={numberAlign} onChange={value => setNumberAlign(value as typeof numberAlign)} options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }]} />
+        <div className="file-settings-grid">
+          <label className="file-field"><span>Starting number</span><input type="number" min="0" max="999999" value={pageNumberStart} onChange={event => setPageNumberStart(Math.max(0, Math.min(999999, Math.floor(Number(event.target.value) || 0))))} /></label>
+          <label className="file-field"><span>Font size · {numberSize} pt</span><input type="range" min="6" max="48" step="1" value={numberSize} onChange={event => setNumberSize(Number(event.target.value))} /></label>
+          <label className="file-field"><span>Text colour</span><input type="color" value={numberColor} onChange={event => setNumberColor(event.target.value)} /></label>
+        </div>
+        <p className="img-note">Numbers count only the selected pages, in order — skip a cover page by deselecting it. The preview shows the number for the page on stage.</p>
+        {pagePicker}
+      </>}
+      {slug === 'pdf-watermark' && <>
+        <p className="img-note">Design the watermark in the Watermark panel — it drops straight into the middle of the page, ready to drag, resize, rotate, copy or delete on the preview. Choose which pages receive it here.</p>
+        {pagePicker}
+      </>}
+      {!files.length && <p className="img-note">Choose {slug === 'jpg-to-pdf' ? 'images' : 'a PDF'} in Upload first — settings apply to the live preview straight away.</p>}
+      <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>
+    </>
+    const watermarkPanel = <>
+      <h3>Watermark</h3>
+      <div className="img-chip-row" role="group" aria-label="Watermark position presets">
+        <button type="button" className="img-chip" disabled={!hasWatermark(studioWatermark)} onClick={() => changeWatermark({ ...studioWatermark, x: 50, y: 50, rotation: 0 })}>Straight centre</button>
+        <button type="button" className="img-chip" disabled={!hasWatermark(studioWatermark)} onClick={() => changeWatermark({ ...studioWatermark, x: 50, y: 50, rotation: -35 })}>Diagonal</button>
+        <button type="button" className="img-chip" disabled={!hasWatermark(studioWatermark)} onClick={() => changeWatermark({ ...studioWatermark, x: 50, y: 12, rotation: 0 })}>Top centre</button>
+        <button type="button" className="img-chip" disabled={!hasWatermark(studioWatermark)} onClick={() => changeWatermark({ ...studioWatermark, x: 50, y: 88, rotation: 0 })}>Bottom centre</button>
+      </div>
+      <WatermarkControls value={studioWatermark} onChange={changeWatermark} placeholder="e.g. CONFIDENTIAL" note={slug === 'pdf-watermark' ? 'Text or image watermark for the selected pages. It drops straight into the middle, selected with its handles — drag it anywhere, resize with the 8 handles, rotate, copy or delete. Centre guides appear while it is centred and never appear in the download.' : slug === 'pdf-to-jpg' ? 'Optional. The watermark is drawn onto every converted JPG, exactly where you place it on the preview — handles and guides never export.' : 'Optional text or image watermark, drawn onto every page of the downloaded PDF exactly where you place it — handles and guides never export.'} />
+      <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>
+    </>
+    const exportPanel = <>
+      <h3>Export</h3>
+      {busy && <div className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>{status || 'Processing locally'}</span>{progress !== null && <strong>{progress}%</strong>}</div>{progress !== null ? <progress max={100} value={progress} aria-label={`${status}: ${progress}%`} /> : <span className="processing-indeterminate" aria-hidden="true" />}</div>}
+      {error && <p className="file-error" role="alert">{error}</p>}
+      {status && !busy && <p className="processing-complete" role="status"><Check size={16} />{status}</p>}
+      <div className="img-action-row">
+        <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button>
+        {files.length > 0 && <button type="button" className="img-secondary" disabled={busy} onClick={() => { void updateFiles([]); setPageRange(''); setOutputs([]); setStatus(''); setError(''); setPreviewChoice('source'); setStudioPanel('upload') }}><X size={15} /> Reset</button>}
+        {outputs.length > 1 && <button type="button" className="img-secondary" disabled={zipBusy} onClick={() => void downloadZip()}><FileArchive size={15} />{zipBusy ? 'Preparing ZIP…' : 'Download all as ZIP'}</button>}
+      </div>
+      {slug === 'compress-pdf' && outputs.length > 0 && files[0] && <dl className="img-stats"><div><dt>Original</dt><dd>{formatFileSize(files[0].size)}</dd></div><div><dt>Compressed</dt><dd>{formatFileSize(outputs[0].blob.size)}</dd></div><div><dt>Change</dt><dd>{outputs[0].blob.size < files[0].size ? `${formatFileSize(files[0].size - outputs[0].blob.size)} smaller` : 'No size reduction'}</dd></div></dl>}
+      {outputs.length > 0 && <div className="img-output-list">{outputs.map(output => <StudioOutputCard key={output.name} output={output} />)}</div>}
+      {outputs.length === 0 && !busy && <p className="img-note">{canProcess ? `Run ${processLabel.toLowerCase()} to preview the actual output here before downloading. Nothing is uploaded.` : slug === 'merge-pdf' ? 'Choose at least two PDF files in Upload to merge.' : slug === 'rotate-pdf' ? 'Rotate at least one page in Rotate settings first.' : pageTool && files.length ? 'Select at least one page in settings first.' : 'Choose a file in Upload to begin. Nothing is uploaded.'}</p>}
+    </>
+    return <>
+      <ImageStudioShell
+        slug={slug}
+        studioKind="pdf"
+        title={tool.name}
+        subtitle="Private, in-browser processing · files stay on this device"
+        icon={<FileText size={18} />}
+        panels={panels}
+        activePanel={studioPanel}
+        onPanelChange={setStudioPanel}
+        headerAction={<button type="button" className="img-gold-primary" onClick={() => void process()} disabled={!canProcess}><Download size={15} /> {busy ? 'Processing…' : processLabel}</button>}
+        stageLabel={showingResult ? 'Result preview' : 'Live preview'}
+        stageActions={<>
+          {thumbnails.length > 1 && !showingResult && <div className="img-chip-row" role="group" aria-label="Preview page">
+            <button type="button" className="img-chip" disabled={previewPage <= 1} onClick={() => setPreviewPage(page => Math.max(1, page - 1))} aria-label="Previous page">‹</button>
+            <span className="pdf-stage-page-label">Page {Math.min(previewPage, thumbnails.length)}/{thumbnails.length}</span>
+            <button type="button" className="img-chip" disabled={previewPage >= thumbnails.length} onClick={() => setPreviewPage(page => Math.min(thumbnails.length, page + 1))} aria-label="Next page">›</button>
+          </div>}
+          {outputs.length > 0 && <div className="img-chip-row" role="group" aria-label="Preview choice">
+            <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
+            <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Result</button>
+          </div>}
+          {(thumb || sourceUrl || firstOutputUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
+        </>}
+        preview={preview}
+      >
+        {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : exportPanel}
+      </ImageStudioShell>
+      {fullPreviewOpen && (showingResult ? firstOutputUrl : thumb?.src || sourceUrl) && <ImageFullPreview title={`${tool.name} — full preview`} caption={showingResult ? 'Processed result, complete and unstretched.' : thumb ? `Page ${thumb.page}, complete and unstretched.` : 'First image, complete and unstretched.'} onClose={() => setFullPreviewOpen(false)}>
+        {showingResult && outputs[0]?.kind === 'pdf'
+          ? <iframe className="pdf-full-frame" src={`${firstOutputUrl}#toolbar=0&navpanes=0`} title={`${tool.name} full preview`} />
+          : <img src={showingResult ? firstOutputUrl : thumb?.src || sourceUrl} alt={`${tool.name} full preview`} style={rotation && !showingResult ? { transform: `rotate(${rotation}deg)` } : undefined} />}
+      </ImageFullPreview>}
+    </>
+  }
 
   if (IMAGE_STUDIO_SLUGS.has(slug)) {
     const settingsLabel = slug === 'image-compressor' ? 'Compress' : slug === 'image-resizer' ? 'Resize' : slug === 'image-converter' ? 'Convert' : slug === 'image-cropper' ? 'Crop' : slug === 'favicon-generator' ? 'Icons' : slug === 'social-media-resizer' ? 'Presets' : 'Task'
@@ -827,7 +1022,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     {isPdf && slug === 'merge-pdf' && <div className="file-settings-grid"><p className="file-hint full-span">Use the up and down controls beside each file to set the merge order. Page counts appear after each PDF is read.</p></div>}
     {isPdf && slug === 'split-pdf' && pageCount > 0 && <div className="file-settings-grid"><label className="file-field full-span"><span>Page range</span><div className="file-inline-control"><input value={pageRange} onChange={event => setPageRange(event.target.value)} placeholder="1-3, 5" aria-label="Page range to extract"/><button type="button" className="secondary-button" onClick={applyRange}>Use range</button></div><small>Enter pages like 1-3, 5. Or select pages in the preview below.</small></label><div className="file-action-row full-span"><button type="button" className="secondary-button" onClick={() => setSelectedPages(Array.from({ length: pageCount }, (_, index) => index + 1))}>Select all pages</button><button type="button" className="secondary-button" onClick={() => setSelectedPages([])}>Clear selection</button><span>{selectedCount} of {pageCount} pages selected</span></div></div>}
     {isPdf && slug === 'compress-pdf' && <div className="file-settings-grid"><label className="file-field"><span>Compression level</span><select value={compression} onChange={event => setCompression(event.target.value as typeof compression)}><option value="low">Low compression — higher quality</option><option value="medium">Medium compression — balanced</option><option value="high">High compression — smaller file</option></select></label><p className="file-hint">This browser-based method rasterizes page content to JPEG images. Text will no longer be selectable or searchable. Scanned documents may shrink more than already optimized PDFs.</p></div>}
-    {isPdf && slug === 'jpg-to-pdf' && <div className="file-settings-grid"><label className="file-field"><span>Page size</span><select value={pageSize} onChange={event => setPageSize(event.target.value as typeof pageSize)}><option value="a4">A4</option><option value="letter">Letter</option><option value="fit">Fit to image</option></select></label><label className="file-field"><span>Orientation</span><select value={orientation} onChange={event => setOrientation(event.target.value as typeof orientation)}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label><label className="file-field"><span>Margins (mm)</span><input type="number" min="0" max="40" value={margin} onChange={event => setMargin(Math.max(0, Math.min(40, Number(event.target.value) || 0)))}/></label><label className="file-field"><span>Image scaling</span><select value={scaling} onChange={event => setScaling(event.target.value as typeof scaling)}><option value="fit">Fit inside page</option><option value="fill">Fill page</option></select></label></div>}
+    {slug === 'jpg-to-pdf' && <div className="file-settings-grid"><label className="file-field"><span>Page size</span><select value={pageSize} onChange={event => setPageSize(event.target.value as typeof pageSize)}><option value="a4">A4</option><option value="letter">Letter</option><option value="fit">Fit to image</option></select></label><label className="file-field"><span>Orientation</span><select value={orientation} onChange={event => setOrientation(event.target.value as typeof orientation)}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label><label className="file-field"><span>Margins (mm)</span><input type="number" min="0" max="40" value={margin} onChange={event => setMargin(Math.max(0, Math.min(40, Number(event.target.value) || 0)))}/></label><label className="file-field"><span>Image scaling</span><select value={scaling} onChange={event => setScaling(event.target.value as typeof scaling)}><option value="fit">Fit inside page</option><option value="fill">Fill page</option></select></label></div>}
     {isPdf && slug === 'pdf-to-jpg' && <div className="file-settings-grid"><label className="file-field"><span>Output resolution</span><select value={resolution} onChange={event => setResolution(Number(event.target.value))}><option value={1}>72 DPI</option><option value={2}>144 DPI</option><option value={3}>216 DPI</option></select></label><label className="file-field"><span>JPG quality · {Math.round(quality * 100)}%</span><input type="range" min="0.45" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))}/></label><div className="file-action-row full-span"><span>{selectedCount} of {pageCount} pages selected</span><button type="button" className="secondary-button" onClick={() => setSelectedPages(Array.from({ length: pageCount }, (_, index) => index + 1))}>Select all</button><button type="button" className="secondary-button" onClick={() => setSelectedPages([])}>Clear</button></div></div>}
     {isPdf && slug === 'rotate-pdf' && <div className="file-settings-grid"><div className="file-action-row full-span"><button type="button" className="secondary-button" onClick={() => setRotations(Object.fromEntries(Array.from({ length: pageCount }, (_, index) => [index + 1, ((rotations[index + 1] || 0) + 270) % 360])))}><RotateCcw size={15}/> Rotate all left</button><button type="button" className="secondary-button" onClick={() => setRotations(Object.fromEntries(Array.from({ length: pageCount }, (_, index) => [index + 1, ((rotations[index + 1] || 0) + 90) % 360])))}><RotateCw size={15}/> Rotate all right</button></div></div>}
     {isPdf && slug === 'add-page-numbers' && <div className="file-settings-grid"><label className="file-field"><span>Starting number</span><input type="number" min="1" value={pageNumberStart} onChange={event => setPageNumberStart(Math.max(1, Number(event.target.value) || 1))}/></label><label className="file-field"><span>Font size</span><input type="number" min="6" max="48" value={numberSize} onChange={event => setNumberSize(Math.max(6, Math.min(48, Number(event.target.value) || 12)))}/></label><label className="file-field"><span>Placement</span><select value={numberPosition} onChange={event => setNumberPosition(event.target.value as typeof numberPosition)}><option value="top">Top</option><option value="bottom">Bottom</option></select></label><label className="file-field"><span>Alignment</span><select value={numberAlign} onChange={event => setNumberAlign(event.target.value as typeof numberAlign)}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label><label className="file-field"><span>Text color</span><input type="color" value={numberColor} onChange={event => setNumberColor(event.target.value)}/></label><div className="file-action-row"><span>{selectedCount} of {pageCount} pages selected</span><button type="button" className="secondary-button" onClick={() => setSelectedPages(Array.from({ length: pageCount }, (_, index) => index + 1))}>Number all pages</button></div></div>}
