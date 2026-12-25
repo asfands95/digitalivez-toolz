@@ -1687,3 +1687,18 @@
   }
   .design-studio.stamp-studio .stamp-workspace-nav{order:2;flex:0 0 auto}
 }
+
+/* Owner 2026-12-25: studio modules respect the website default width.
+   .inner-main is 1108px; studios align with breadcrumb/content instead
+   of breaking out left/right. Mobile App view stays full-width fixed. */
+.inner-main.design-studio-first{max-width:1108px!important}
+.design-studio-first>.design-studio:not(.is-mobile-app),
+.design-studio-first>.premium-greeting-studio:not(.is-mobile-app),
+.design-studio-first>.greeting-app-studio:not(.is-mobile-app),
+.design-studio-first>.qr-studio:not(.is-mobile-app),
+.design-studio-first>.receipt-studio:not(.is-mobile-app),
+.design-studio-first>.quotation-studio:not(.is-mobile-app),
+.design-studio-first>.invoice-studio:not(.is-mobile-app){width:100%!important;max-width:100%!important;margin-left:0!important;margin-right:0!important}
+@media(min-width:861px){
+  .greeting-no-scroll-studio:not(.is-mobile-app){max-width:100%!important}
+}
