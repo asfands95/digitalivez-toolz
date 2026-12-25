@@ -321,7 +321,7 @@ export function ReceiptGenerator() {
     <div className="receipt-studio-header">
       <div><h2>Receipt Generator</h2><p>Free · autosaves in this browser · no account</p></div>
       <div className="receipt-header-actions">
-        <button type="button" className="doc-app-toggle" onClick={() => setAppOpen(v => !v)} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={15} /> : <Maximize2 size={15} />} {appOpen ? \'Exit app\' : \'App view\'}</button><button type="button" className="receipt-reset" onClick={reset}><RotateCcw size={15} /> Reset</button>
+        <button type="button" className="doc-app-toggle" onClick={() => setAppOpen(v => !v)} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={15} /> : <Maximize2 size={15} />} {appOpen ? 'Exit app' : 'App view'}</button><button type="button" className="receipt-reset" onClick={reset}><RotateCcw size={15} /> Reset</button>
         <button type="button" className="receipt-header-print" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
       </div>
     </div>
