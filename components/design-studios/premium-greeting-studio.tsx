@@ -864,8 +864,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const theme = OCCASION_THEME[occasion]
   const storageKey = 'digitalivez-premium-studio-' + occasion + '-v1'
   const [project, setProject] = useState<Project>(() => createProject(occasion))
-  const [tab, setTab] = useState<'design' | 'content' | 'elements' | 'brand' | 'print'>('design')
-  const [activePanel, setActivePanel] = useState<'templates' | 'design' | 'content' | 'elements' | 'brand' | 'print' | null>(null)
+  const [tab, setTab] = useState<'design' | 'content' | 'elements' | 'brand' | 'print' | 'share'>('design')
+  const [activePanel, setActivePanel] = useState<'templates' | 'design' | 'content' | 'elements' | 'brand' | 'print' | 'share' | null>(null)
+  const [panelExpanded, setPanelExpanded] = useState(false)
   const [preview, setPreview] = useState(false)
   const [fullPreview, setFullPreview] = useState(false)
   const [fullPreviewImage, setFullPreviewImage] = useState('')
@@ -884,7 +885,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const imagesRef = useRef(new Map<string, HTMLImageElement>())
   const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] })
-  const dragRef = useRef<{ face: FaceKey; id: string; x: number; y: number; startX: number; startY: number; project: Project } | null>(null)
+  const dragRef = useRef<{ face: FaceKey; id: string; mode: 'move' | 'resize'; x: number; y: number; w: number; h: number; startX: number; startY: number; project: Project } | null>(null)
 
   useEffect(() => {
     if (!fullPreview) return
@@ -899,10 +900,11 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       const target = event.target
       if (!(target instanceof Element)) return
       if (target.closest('.greeting-floating-panel, .greeting-tool-launchers')) return
+      setPanelExpanded(false)
       setActivePanel(null)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setActivePanel(null)
+      if (event.key === 'Escape') { setPanelExpanded(false); setActivePanel(null) }
     }
     document.addEventListener('pointerdown', closeOnOutsideClick)
     window.addEventListener('keydown', closeOnEscape)
@@ -1115,6 +1117,19 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       ctx.scale(dpr, dpr)
       const designCanvas = makeFaceCanvas(project, project.activeFace, occasion, fonts, imagesRef.current, Math.round(canvasW * scale), Math.round(canvasH * scale))
       ctx.drawImage(designCanvas, 0, 0)
+      if (!preview && selectedLayer) {
+        const selected = design.layers.find(layer => layer.id === selectedLayer)
+        if (selected) {
+          const x = selected.x * designCanvas.width, y = selected.y * designCanvas.height
+          const w = selected.w * designCanvas.width, h = selected.h * designCanvas.height
+          ctx.save()
+          ctx.strokeStyle = '#d9bd7b'; ctx.lineWidth = Math.max(2, designCanvas.width * 0.0025); ctx.setLineDash([designCanvas.width * 0.008, designCanvas.width * 0.005])
+          ctx.strokeRect(x, y, w, h); ctx.setLineDash([])
+          ctx.fillStyle = '#d9bd7b'; ctx.strokeStyle = '#172820'; ctx.lineWidth = Math.max(1, designCanvas.width * 0.0015)
+          ctx.beginPath(); ctx.arc(x + w, y + h, Math.max(7, designCanvas.width * 0.012), 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+          ctx.restore()
+        }
+      }
       if (!preview) {
         const printDim = cardPrintDimensions(project)
         const safePxX = designCanvas.width * project.print.safeMargin / (printDim.w * 25.4)
@@ -1158,29 +1173,42 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [project])
-  useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate, preview])
+  useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate, preview, selectedLayer])
 
   const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     if (preview || project.mode === 'trifold') return
     const canvas = canvasRef.current
     if (!canvas) return
     const rect = canvas.getBoundingClientRect()
-    const px = (e.clientX - rect.left) / rect.width, py = (e.clientY - rect.top) / rect.height
-    const found = [...design.layers].reverse().find(layer => Math.abs(px - layer.x) < layer.w / 2 && Math.abs(py - layer.y) < layer.h / 2)
+    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+    const selected = design.layers.find(layer => layer.id === selectedLayer)
+    const handleRadius = Math.max(0.018, 12 / Math.max(1, rect.width))
+    const onResizeHandle = !!selected && px >= selected.x + selected.w - handleRadius && px <= selected.x + selected.w + handleRadius && py >= selected.y + selected.h - handleRadius && py <= selected.y + selected.h + handleRadius
+    const found = onResizeHandle ? selected : [...design.layers].reverse().find(layer => px >= layer.x && px <= layer.x + layer.w && py >= layer.y && py <= layer.y + layer.h)
     if (!found) { setSelectedLayer(null); return }
+    e.preventDefault()
     setSelectedLayer(found.id)
-    dragRef.current = { face: project.activeFace, id: found.id, x: found.x, y: found.y, startX: px, startY: py, project }
+    dragRef.current = { face: project.activeFace, id: found.id, mode: onResizeHandle ? 'resize' : 'move', x: found.x, y: found.y, w: found.w, h: found.h, startX: px, startY: py, project }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
-  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const onPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current
     const canvas = canvasRef.current
     if (!drag || !canvas) return
     const rect = canvas.getBoundingClientRect()
-    const px = (e.clientX - rect.left) / rect.width, py = (e.clientY - rect.top) / rect.height
-    const x = Math.max(0.04, Math.min(0.96, drag.x + px - drag.startX))
-    const y = Math.max(0.04, Math.min(0.96, drag.y + py - drag.startY))
-    setProject(old => ({ ...old, faces: { ...old.faces, [drag.face]: { ...old.faces[drag.face], layers: old.faces[drag.face].layers.map(l => l.id === drag.id ? { ...l, x, y } : l) } } }))
+    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+    const dx = px - drag.startX, dy = py - drag.startY
+    setProject(old => ({ ...old, faces: { ...old.faces, [drag.face]: { ...old.faces[drag.face], layers: old.faces[drag.face].layers.map(layer => {
+      if (layer.id !== drag.id) return layer
+      if (drag.mode === 'resize') {
+        const w = Math.max(0.035, Math.min(1 - drag.x, drag.w + dx))
+        const h = Math.max(0.035, Math.min(1 - drag.y, drag.h + dy))
+        return { ...layer, w, h }
+      }
+      return { ...layer, x: Math.max(0, Math.min(1 - drag.w, drag.x + dx)), y: Math.max(0, Math.min(1 - drag.h, drag.y + dy)) }
+    }) } } }))
   }
   const onPointerUp = () => { if (dragRef.current) { historyRef.current.past.push(JSON.stringify(dragRef.current.project)); dragRef.current = null } }
 
@@ -1425,8 +1453,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }
 
   return (
-    <section className="premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]">
-      <div className="relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_80%_-35%,rgba(211,177,105,.2),transparent_42%),linear-gradient(120deg,#102c27,#071814_62%,#101c2a)] px-4 py-5 text-white sm:px-7 sm:py-6">
+    <section className={"premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]" + (occasion === "christmas" ? " christmas-greeting-studio" : "")}>
+      <div className="greeting-studio-header relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_80%_-35%,rgba(211,177,105,.2),transparent_42%),linear-gradient(120deg,#102c27,#071814_62%,#101c2a)] px-4 py-5 text-white sm:px-7 sm:py-6">
         <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full border border-[#e4c77f1c] shadow-[0_0_120px_40px_rgba(212,177,105,.08)]" />
         <div className="relative flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div className="min-w-0">
@@ -1434,42 +1462,55 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <Sparkles size={13} /> DIGITALIVEZ CREATIVE SUITE <span className="h-px w-7 bg-[#d7bb7b66]" />
               <span className="text-white/45">{theme.eyebrow}</span>
             </div>
-            <h2 className="font-serif text-2xl font-medium tracking-tight text-[#fff5df] sm:text-3xl">{theme.name} Card & Print Studio</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">Design a keepsake, create a two-sided card or build a six-panel business brochure. One project, every side, print-ready.</p>
+            <h2 className="font-serif text-2xl font-medium tracking-tight text-[#fff5df] sm:text-3xl">{occasion === "christmas" ? "Christmas Card Maker" : theme.name + " Card & Print Studio"}</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">{occasion === "christmas" ? "Create a personalised Christmas card, customise every detail and export a polished design for sharing or print." : "Design a keepsake, create a two-sided card or build a six-panel business brochure. One project, every side, print-ready."}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
-            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
-            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={exportProject}><FileJson size={15} /> Save project</button>
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10"><Upload size={15} /> Load project<input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }} /></label>
-            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#d9bd7b] px-4 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => { setTab('print'); setActivePanel('print') }}><Printer size={15} /> Print studio</button>
+            {occasion === 'christmas' ? <>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#d9bd7b] px-3 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => { setTab('print'); setActivePanel('print') }}><Download size={15} /> Export</button>
+            </> : <>
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={exportProject}><FileJson size={15} /> Save project</button>
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10"><Upload size={15} /> Load project<input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }} /></label>
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#d9bd7b] px-4 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => { setTab('print'); setActivePanel('print') }}><Printer size={15} /> Print studio</button>
+            </>}
           </div>
         </div>
-        <div className="relative mt-5 flex flex-wrap items-center gap-2">
+        {occasion !== 'christmas' && <div className="relative mt-5 flex flex-wrap items-center gap-2">
           <span className="mr-1 text-[10px] font-bold uppercase tracking-[.16em] text-white/40">Project type</span>
           <button type="button" onClick={() => switchMode('card')} aria-pressed={project.mode === 'card'} className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ' + (project.mode === 'card' ? 'border-[#d7bd7d] bg-[#d7bd7d] text-[#152820]' : 'border-white/15 bg-white/[.05] text-white/75 hover:bg-white/10')}><PanelTop size={15} /> Two-sided card</button>
           <button type="button" onClick={() => switchMode('trifold')} aria-pressed={project.mode === 'trifold'} className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ' + (project.mode === 'trifold' ? 'border-[#d7bd7d] bg-[#d7bd7d] text-[#152820]' : 'border-white/15 bg-white/[.05] text-white/75 hover:bg-white/10')}><LayoutTemplate size={15} /> Tri-fold business brochure</button>
           <span className="ml-auto hidden items-center gap-1.5 text-[10px] text-white/40 sm:inline-flex"><ShieldCheck size={13} /> Autosaves on this device</span>
-        </div>
+        </div>}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e5de] bg-[#f7f6f1] px-3 py-3 sm:px-5">
+      <div className="greeting-navigation-row flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e5de] bg-[#f7f6f1] px-3 py-3 sm:px-5">
         <div className="greeting-tool-launchers flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
+          {occasion === 'christmas' && <button type="button" onClick={() => { historyRef.current = { past: [], future: [] }; setProject(createProject(occasion)); setSelectedLayer(null); setPanelExpanded(false); setActivePanel(null); setStatus('A blank Christmas card is ready to design.') }} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d9bd7b]/60 bg-[#fff8e9] px-3.5 text-sm font-semibold text-[#785316] transition hover:bg-white"><Plus size={16}/> Start with Blank</button>}
           <button type="button" onClick={() => setActivePanel(current => current === 'templates' ? null : 'templates')} aria-expanded={activePanel === 'templates'} aria-pressed={activePanel === 'templates'} className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (activePanel === 'templates' ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}><LayoutTemplate size={16}/> Templates</button>
+
           {tabButton('design', 'Design', Palette)}
           {tabButton('content', 'Content', Type)}
-          {tabButton('elements', 'Elements', Layers3)}
+          {tabButton('elements', 'Stickers', Layers3)}
           {tabButton('brand', 'Business', BadgeCheck)}
-          {tabButton('print', 'Print', Printer)}
+          {tabButton('print', occasion === 'christmas' ? 'Export' : 'Print', Printer)}
+          {occasion === 'christmas' && tabButton('share', 'Share & Send', Share2)}
+          {occasion === 'christmas' && <label className="greeting-open-project" title="Open a saved project"><FolderOpen size={16}/><span>Open project</span><input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }}/></label>}
         </div>
         <span className="hidden shrink-0 text-[10px] font-semibold text-[#8b958d] sm:block">{project.mode === 'trifold' ? 'Six-panel brochure' : 'Two-sided greeting card'} · {faceName(project.activeFace)}</span>
       </div>
 
       <div className={"greeting-studio-workspace relative grid min-h-[760px] grid-cols-1" + (activePanel ? " has-floating-panel" : "")}>
-        <aside className={"greeting-floating-panel greeting-template-floating-panel " + (activePanel === 'templates' ? "is-open" : "is-closed") + " min-w-0 bg-[#f7f6f1] text-[#24342f]"} aria-label="Template library">
-          <div className="flex items-center justify-between gap-3 border-b border-[#e6e5de] p-4">
+        <aside className={"greeting-floating-panel greeting-template-floating-panel " + (activePanel === 'templates' ? "is-open" : "is-closed") + (panelExpanded ? " is-expanded" : "") + " min-w-0 bg-[#f7f6f1] text-[#24342f]"} aria-label="Template library">
+          <div className="greeting-floating-heading flex items-center justify-between gap-3 border-b border-[#e6e5de] p-4">
             <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#9a8456]">START WITH A STYLE</p><p className="mt-1 text-base font-semibold text-[#21352e]">Template library <span className="ml-1 text-[10px] font-medium text-[#909991]">{availableTemplates.length} designs</span></p></div>
-            <Sparkles size={18} className="shrink-0 text-[#a58b5a]" />
+            <div className="greeting-panel-actions">
+              <button type="button" aria-label={panelExpanded ? "Collapse panel" : "Expand panel"} aria-expanded={panelExpanded} onClick={() => setPanelExpanded(value => !value)}><Expand size={15}/></button>
+              <button type="button" aria-label="Close template panel" onClick={() => { setPanelExpanded(false); setActivePanel(null) }}><X size={15}/></button>
+            </div>
           </div>
           <div className="grid max-h-[300px] grid-cols-2 gap-2 overflow-y-auto p-3 sm:grid-cols-3 xl:max-h-[calc(100vh-250px)] xl:grid-cols-1">
             {availableTemplates.map(t => <button key={t.id} type="button" onClick={() => applyTemplate(t.id)} aria-pressed={design.template === t.id}
@@ -1485,17 +1526,30 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           <div className="border-t border-[#e6e5de] px-4 py-3 text-[10px] leading-relaxed text-[#89938b]">Choose a design here, then fine-tune colours, typography, message and elements from the top navigation.</div>
         </aside>
         <div className={"greeting-preview-column relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-5" + (activePanel ? " has-floating-panel" : "")}>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="greeting-preview-toolbar mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#cbb47c]">{project.mode === 'trifold' ? (sheetInside ? 'INSIDE SPREAD' : 'OUTSIDE SPREAD') : 'LIVE CANVAS'}</p>
-              <p className="mt-1 text-sm font-semibold text-white/90">{project.mode === 'trifold' ? 'Three panels · print layout' : faceName(project.activeFace)}</p>
+              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">{project.mode === 'trifold' ? (sheetInside ? 'INSIDE SPREAD' : 'OUTSIDE SPREAD') : 'LIVE CANVAS'}</p>
+              <p className="mt-1 text-sm font-semibold text-slate-800">{project.mode === 'trifold' ? 'Three panels · print layout' : faceName(project.activeFace)}</p>
             </div>
-            <div className="flex items-center gap-1.5">
-              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[.05] px-3 text-[11px] font-semibold text-white/75 hover:bg-white/10" onClick={() => { setPreview(!preview); setSelectedLayer(null) }}><Eye size={14} /> {preview ? 'Exit preview' : 'Clean preview'}</button>
-              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#d7bd7b]/45 bg-[#d7bd7b]/10 px-3 text-[11px] font-semibold text-[#f1ddb0] hover:bg-[#d7bd7b]/20" onClick={openFullPreview}><Expand size={14} /> Full preview</button>
-              <button type="button" className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-[11px] font-semibold ' + (animate ? 'border-[#cbb47c] bg-[#cbb47c] text-[#172820]' : 'border-white/10 bg-white/[.05] text-white/75')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <button type="button" className="greeting-preview-action" onClick={() => { setPreview(!preview); setSelectedLayer(null) }}><Eye size={14} /> {preview ? 'Exit preview' : 'Clean preview'}</button>
+              {selectedLayer && design.layers.some(layer => layer.id === selectedLayer && layer.kind === 'sticker') && <button type="button" className="greeting-preview-action greeting-remove-sticker" onClick={() => deleteLayer(selectedLayer)} aria-label="Remove selected sticker" title="Remove selected sticker"><X size={14}/> Remove sticker</button>}
+               <button type="button" className="greeting-preview-action greeting-preview-action-primary" onClick={openFullPreview}><Expand size={14} /> Full preview</button>
+              <button type="button" className={'greeting-preview-action ' + (animate ? 'is-active' : '')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
             </div>
           </div>
+          {occasion === 'christmas' && <div className="greeting-face-switch-wrap" role="group" aria-label={project.mode === 'trifold' ? 'Choose brochure spread' : 'Choose card side'}>
+            <span>{project.mode === 'trifold' ? 'BROCHURE VIEW' : 'CARD SIDE'}</span>
+            <div className="greeting-face-switch">
+              {project.mode === 'card' ? <>
+                <button type="button" aria-pressed={project.activeFace === 'front'} onClick={() => setActiveFace('front')}>Front</button>
+                <button type="button" aria-pressed={project.activeFace === 'back'} onClick={() => setActiveFace('back')}>Back</button>
+              </> : <>
+                <button type="button" aria-pressed={!sheetInside} onClick={() => setActiveFace('front')}>Outside</button>
+                <button type="button" aria-pressed={sheetInside} onClick={() => setActiveFace('insideCenter')}>Inside</button>
+              </>}
+            </div>
+          </div>}
           <div className="greeting-canvas-stage relative flex min-h-[360px] flex-1 items-start justify-center overflow-hidden rounded-[24px] border px-3 pb-3 pt-3 sm:min-h-[480px] sm:px-5 sm:pb-5 sm:pt-4" style={{ backgroundColor: previewStageColor, borderColor: previewEdgeColor }}>
             <div className="pointer-events-none absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(225,203,151,.35) .65px,transparent .65px)', backgroundSize: '22px 22px' }} />
             <div className="pointer-events-none absolute left-[12%] top-[15%] h-28 w-28 rounded-full bg-[#d9bd7b]/10 blur-3xl" />
@@ -1506,59 +1560,31 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 className={'block max-h-[58vh] max-w-full touch-none ' + (project.mode === 'trifold' ? 'w-full' : 'h-auto w-auto')}
                 style={{ aspectRatio: displayAspect, maxWidth: '100%', objectFit: 'contain' }} />
             </div>
-            {!preview && project.mode === 'card' && <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/10 bg-black/30 px-3 py-1.5 text-[10px] text-white/55 backdrop-blur">Select a layer on the artwork, drag to reposition · edit exact values in Elements</p>}
+
           </div>
-          <div className="mt-4">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-white/45">{project.mode === 'card' ? 'CARD SIDES' : 'BROCHURE PANELS'}</p>
-              <span className="text-[10px] text-white/35">{project.mode === 'card' ? '2 editable sides' : '6 editable panels · 2 print pages'}</span>
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-2">
-              {(project.mode === 'card' ? (['front', 'back'] as FaceKey[]) : (sheetInside ? TRI_INSIDE : TRI_OUTSIDE)).map((face, index) => {
-                const d = project.faces[face]
-                const chosen = project.activeFace === face
-                return <button key={face} type="button" onClick={() => setActiveFace(face)} aria-pressed={chosen}
-                  className={'group min-w-[118px] flex-1 rounded-xl border p-2 text-left transition sm:min-w-0 ' + (chosen ? 'border-[#d9bd7b] bg-[#d9bd7b]/10 shadow-[0_0_0_1px_rgba(217,189,123,.18)]' : 'border-white/10 bg-white/[.035] hover:bg-white/[.07]')}>
-                  <span className="mb-2 block h-12 rounded-lg border border-white/10" style={{ background: 'linear-gradient(145deg,' + d.backgroundA + ',' + d.backgroundB + ')' }}>
-                    <span className="flex h-full items-center justify-center font-serif text-[10px]" style={{ color: d.headlineColor }}>{d.headline.slice(0, 18)}</span>
-                  </span>
-                  <span className={'block truncate text-[10px] font-semibold ' + (chosen ? 'text-[#f1dba9]' : 'text-white/65')}>{faceName(face)}</span>
-                  <span className="mt-0.5 block text-[9px] text-white/35">{d.layers.length} elements</span>
-                </button>
-              })}
-            </div>
-            {project.mode === 'trifold' && <div className="mt-1 flex gap-2">
-              <button type="button" className={'min-h-9 rounded-lg px-3 text-[10px] font-semibold ' + (!sheetInside ? 'bg-[#d9bd7b] text-[#172820]' : 'bg-white/5 text-white/65')} onClick={() => setActiveFace('front')}>Outside · front / back / flap</button>
-              <button type="button" className={'min-h-9 rounded-lg px-3 text-[10px] font-semibold ' + (sheetInside ? 'bg-[#d9bd7b] text-[#172820]' : 'bg-white/5 text-white/65')} onClick={() => setActiveFace('insideCenter')}>Inside · three panels</button>
-            </div>}
-          </div>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <button type="button" className={primaryButton} disabled={busy} onClick={() => exportImage('image/png')}><Download size={15} /> Download PNG</button>
-            <button type="button" className={smallButton} disabled={busy} onClick={() => exportImage('image/jpeg')}><FileImage size={15} /> JPEG</button>
-            <button type="button" className={smallButton} disabled={busy} onClick={exportPdf}><FileText size={15} /> Print-ready PDF</button>
-            <button type="button" className={smallButton} disabled={busy} onClick={shareDesign}><Share2 size={15} /> Share image</button>
-            <button type="button" className={smallButton} disabled={busy} onClick={exportBundle}><FolderOpen size={15} /> Complete bundle</button>
-          </div>
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://wa.me/?text=' + shareCaption + '%20' + sharePage} target="_blank" rel="noreferrer">WhatsApp</a>
-            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://t.me/share/url?url=' + sharePage + '&text=' + shareCaption} target="_blank" rel="noreferrer">Telegram</a>
-            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://twitter.com/intent/tweet?text=' + shareCaption + '&url=' + sharePage} target="_blank" rel="noreferrer">X</a>
-            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://www.facebook.com/sharer/sharer.php?u=' + sharePage} target="_blank" rel="noreferrer">Facebook</a>
-            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'mailto:?subject=' + shareSubject + '&body=' + shareCaption + '%0A' + sharePage}>Email</a>
-          </div>
-          <p className="mt-2 text-center text-[10px] leading-relaxed text-white/35">Share image uses your device's native share sheet where available. Social links share the greeting text and studio URL. Artwork is rendered locally in your browser; photos and business details are not uploaded.</p>
-          {status && <div role="status" aria-live="polite" className="mt-3 rounded-xl border border-[#d5b870]/20 bg-[#d5b870]/10 px-3.5 py-2.5 text-xs text-[#f3e5c7]">{busy && <LoaderCircle className="mr-2 inline animate-spin" size={13} />}{status}</div>}
+          <div className="sr-only" role="status" aria-live="polite">{busy ? 'Working. ' : ''}{status}</div>
         </div>
 
-        <aside className={"greeting-floating-panel greeting-controls-floating-panel " + (activePanel && activePanel !== 'templates' ? "is-open" : "is-closed") + " flex min-w-0 flex-col border-t border-[#e4e3dc] bg-[#f7f6f1] text-[#24342f]"}>
-          <div className="border-b border-[#e6e5de] p-4 sm:p-5">
-            <div className="mb-3 flex items-center justify-between">
+        <aside className={"greeting-floating-panel greeting-controls-floating-panel " + (activePanel && activePanel !== 'templates' ? "is-open" : "is-closed") + (panelExpanded ? " is-expanded" : "") + " flex min-w-0 flex-col border-t border-[#e4e3dc] bg-[#f7f6f1] text-[#24342f]"}>
+          <div className="greeting-floating-heading border-b border-[#e6e5de] p-4 sm:p-5">
+            <div className="flex min-w-0 items-center justify-between gap-3">
               <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#9a8456]">CREATIVE WORKSPACE</p><p className="mt-1 text-base font-semibold tracking-tight text-[#21352e]">Edit your design</p></div>
-              <button type="button" onClick={clearProject} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-[#7c8880] hover:bg-white hover:text-[#9b4138]"><RotateCcw size={13} /> New</button>
+              <div className="greeting-panel-actions">
+                <button type="button" aria-label={panelExpanded ? "Collapse panel" : "Expand panel"} aria-expanded={panelExpanded} onClick={() => setPanelExpanded(value => !value)}><Expand size={15}/></button>
+                <button type="button" aria-label="Close editor panel" onClick={() => { setPanelExpanded(false); setActivePanel(null) }}><X size={15}/></button>
+              </div>
             </div>
+            <button type="button" onClick={clearProject} className="mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[10px] font-semibold text-[#7c8880] hover:bg-white hover:text-[#9b4138]"><RotateCcw size={13} /> New project</button>
           </div>
           <div className="min-h-[500px] flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
             {tab === 'design' && <>
+               <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
+                 <p className={labelClass}>Project layout</p>
+                 <div className="mt-2 grid grid-cols-2 gap-2">
+                   <button type="button" aria-pressed={project.mode === 'card'} onClick={() => switchMode('card')} className={'min-h-20 rounded-xl border p-3 text-left ' + (project.mode === 'card' ? 'border-[#2563eb] bg-[#eff6ff]' : 'border-[#e2e3dc] bg-white')}><PanelTop size={18} className="mb-2 text-[#2563eb]" /><span className="block text-xs font-bold text-[#1e293b]">Two-sided card</span><span className="mt-1 block text-[10px] text-[#64748b]">Front + reverse</span></button>
+                   <button type="button" aria-pressed={project.mode === 'trifold'} onClick={() => switchMode('trifold')} className={'min-h-20 rounded-xl border p-3 text-left ' + (project.mode === 'trifold' ? 'border-[#2563eb] bg-[#eff6ff]' : 'border-[#e2e3dc] bg-white')}><LayoutTemplate size={18} className="mb-2 text-[#2563eb]" /><span className="block text-xs font-bold text-[#1e293b]">Tri-fold brochure</span><span className="mt-1 block text-[10px] text-[#64748b]">Six independent panels</span></button>
+                 </div>
+               </div>
               <div className="border-t border-[#e5e5de] pt-4">
                 <label className={labelClass}>Canvas format</label>
                 <select className={inputClass} value={project.size} onChange={e => setProject(old => ({ ...old, size: e.target.value as Project['size'] }))}>
@@ -1639,7 +1665,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
 
             {tab === 'elements' && <>
               <div>
-                <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Art elements</p><span className="text-[10px] text-[#909991]">Select to add</span></div>
+                <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Sticker library</p><span className="text-[10px] text-[#909991]">Tap to add to your card</span></div>
                 <div className="relative"><Search className="absolute left-3 top-3 text-[#9aa39c]" size={14} /><input className={inputClass + ' pl-9'} value={stickerSearch} onChange={e => setStickerSearch(e.target.value)} placeholder="Find a motif, sticker or symbol…" /></div>
                 <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">{stickerCategories.map(cat => <button key={cat} type="button" onClick={() => setStickerCategory(cat)} className={'min-h-8 shrink-0 rounded-full px-3 text-[10px] font-semibold ' + (stickerCategory === cat ? 'bg-[#284b40] text-white' : 'bg-white text-[#68766d]')}>{cat}</button>)}</div>
                 <div className="mt-2 grid grid-cols-4 gap-2">
@@ -1694,7 +1720,42 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <div className="rounded-xl border border-[#e2e4dd] bg-[#f0f2ec] p-3 text-[10px] leading-relaxed text-[#728078]">Business name, logo, contact details and QR are designed for the reverse side or inside-right panel. Review placement and safe margins before sending to print.</div>
             </>}
 
+            {tab === 'share' && occasion === 'christmas' && <>
+              <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
+                <p className="text-sm font-bold text-[#31473b]">Share your card</p>
+                <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Share the current design using your device or a social channel.</p>
+                <button type="button" className={primaryButton + ' mt-3 w-full'} disabled={busy} onClick={shareDesign}><Share2 size={14}/> Share image</button>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <a className={smallButton} href={'https://wa.me/?text=' + shareCaption + '%20' + sharePage} target="_blank" rel="noreferrer">WhatsApp</a>
+                  <a className={smallButton} href={'https://t.me/share/url?url=' + sharePage + '&text=' + shareCaption} target="_blank" rel="noreferrer">Telegram</a>
+                  <a className={smallButton} href={'https://twitter.com/intent/tweet?text=' + shareCaption + '&url=' + sharePage} target="_blank" rel="noreferrer">X</a>
+                  <a className={smallButton} href={'https://www.facebook.com/sharer/sharer.php?u=' + sharePage} target="_blank" rel="noreferrer">Facebook</a>
+                  <a className={smallButton + ' col-span-2'} href={'mailto:?subject=' + shareSubject + '&body=' + shareCaption + '%0A' + sharePage}>Email</a>
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
+                <p className="text-sm font-bold text-[#31473b]">Send or download</p>
+                <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Choose a file format for printing, messaging or archiving.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button type="button" className={primaryButton + ' w-full'} disabled={busy} onClick={() => exportImage('image/png')}><Download size={14}/> PNG</button>
+                  <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={() => exportImage('image/jpeg')}><FileImage size={14}/> JPEG</button>
+                  <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={exportPdf}><FileText size={14}/> Print PDF</button>
+                  <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={exportBundle}><FolderOpen size={14}/> Full bundle</button>
+                </div>
+              </div>
+              <p className="text-[10px] leading-relaxed text-[#89938b]">Artwork is rendered locally in your browser. Social links share the greeting text and studio URL; Share image uses your device’s native share sheet where available.</p>
+            </>}
+
             {tab === 'print' && <>
+              {occasion === 'christmas' && <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
+                <p className="text-sm font-bold text-[#31473b]">Quick exports</p>
+                <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Download the current card face or share it directly.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button type="button" className={primaryButton + ' w-full'} disabled={busy} onClick={() => exportImage('image/png')}><Download size={14}/> PNG</button>
+                  <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={() => exportImage('image/jpeg')}><FileImage size={14}/> JPEG</button>
+                  <button type="button" className={smallButton + ' w-full col-span-2'} disabled={busy} onClick={shareDesign}><Share2 size={14}/> Share image</button>
+                </div>
+              </div>}
               <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
                 <p className="text-sm font-bold text-[#31473b]">Production setup</p>
                 <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Prepare artwork for home printing, a local print shop or a professional finishing workflow.</p>
