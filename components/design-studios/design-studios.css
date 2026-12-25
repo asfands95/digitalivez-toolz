@@ -1152,3 +1152,6 @@
   .christmas-greeting-studio .greeting-floating-heading{min-height:52px!important}
   .christmas-greeting-studio .greeting-panel-actions button{width:34px;height:34px}
 }
+
+/* Keep the mobile layout order: header, preview, bottom rail, then status/footer. */
+@media(max-width:900px){.christmas-greeting-studio>div:last-child{order:3}}
