@@ -898,6 +898,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const [stickerCategory, setStickerCategory] = useState('All')
   const [greetingCategory, setGreetingCategory] = useState('All')
   const [selectedLayer, setSelectedLayer] = useState<string | null>(null)
+  // Dotted centre/middle guides shown only while a layer is being dragged
+  // into alignment; cleared on release so they never reach exports.
+  const [dragGuides, setDragGuides] = useState<{ face: FaceKey; center: boolean; middle: boolean } | null>(null)
   const [qrData, setQrData] = useState('')
   const [showPrintHelp, setShowPrintHelp] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -1177,6 +1180,39 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     return () => { live = false }
   }, [project.brand.qrEnabled, project.brand.website, theme.accent, theme.backgroundA])
 
+  const drawDragGuides = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => {
+    if (!dragGuides || preview || occasion !== 'christmas') return
+    const cx = x + w / 2, cy = y + h / 2
+    ctx.save()
+    ctx.lineCap = 'round'
+    const line = (vertical: boolean) => {
+      // White halo under a blue dotted line stays visible on light and dark cards.
+      for (const [color, width] of [['rgba(255,255,255,.9)', 5], ['#2563eb', 2.5]] as const) {
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash([0.1, 9])
+        ctx.beginPath()
+        if (vertical) { ctx.moveTo(cx, y); ctx.lineTo(cx, y + h) } else { ctx.moveTo(x, cy); ctx.lineTo(x + w, cy) }
+        ctx.stroke()
+      }
+    }
+    if (dragGuides.center) line(true)
+    if (dragGuides.middle) line(false)
+    ctx.setLineDash([])
+    ctx.font = '700 13px Arial, sans-serif'
+    const label = (text: string, lx: number, ly: number) => {
+      const tw = ctx.measureText(text).width + 14
+      ctx.fillStyle = '#2563eb'
+      ctx.beginPath(); ctx.roundRect(Math.min(Math.max(lx, x + 4), x + w - tw - 4), Math.min(Math.max(ly, y + 4), y + h - 24), tw, 20, 10); ctx.fill()
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.fillText(text, Math.min(Math.max(lx, x + 4), x + w - tw - 4) + tw / 2, Math.min(Math.max(ly, y + 4), y + h - 24) + 10)
+    }
+    if (dragGuides.center) label('CENTER', cx - 38, y + 8)
+    if (dragGuides.middle) label('MIDDLE', x + 8, cy - 26)
+    if (dragGuides.center && dragGuides.middle) {
+      ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2
+      ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+    }
+    ctx.restore()
+  }
   const drawPreview = () => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -1206,6 +1242,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           ctx.setLineDash([]); ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(selected.w * cellW / 2, selected.h * rectH / 2, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore()
         }
       }
+      if (dragGuides && dragGuides.face === project.activeFace) drawDragGuides(ctx, cellX, 0, cellW, rectH)
     } else {
       const canvasW = currentSize.w, canvasH = currentSize.h
       const scale = Math.min(1, 1600 / Math.max(canvasW, canvasH))
@@ -1237,6 +1274,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         ctx.strokeRect(safePxX, safePxY, designCanvas.width - safePxX * 2, designCanvas.height - safePxY * 2)
         ctx.restore()
       }
+      drawDragGuides(ctx, 0, 0, designCanvas.width, designCanvas.height)
     }
   }
   drawPreviewRef.current = drawPreview
@@ -1285,7 +1323,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [project, selectedLayer, design])
-  useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate, preview, selectedLayer])
+  useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate, preview, selectedLayer, dragGuides])
 
   const panelFractions = () => {
     if (sheetInside) return [1 / 3, 1 / 3, 1 / 3]
@@ -1356,6 +1394,25 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       px = Math.max(0, Math.min(1, (((e.clientX - rect.left) / rect.width) - panelStart) / fractions[panelIndex]))
     }
     const dx = px - drag.startX, dy = py - drag.startY
+    // Gentle centre/middle snapping while moving (Christmas studio): when the
+    // layer centre nears the card/panel centre, snap exactly and show the
+    // dotted guide for that axis until the pointer is released.
+    let snapX: number | null = null, snapY: number | null = null
+    if (drag.mode === 'move' && occasion === 'christmas') {
+      const canvas = canvasRef.current
+      const rect = canvas?.getBoundingClientRect()
+      const panelFraction = project.mode === 'trifold' ? panelFractions()[currentSheet.indexOf(drag.face)] : 1
+      const thresholdX = rect ? Math.min(0.035, 12 / Math.max(1, rect.width * panelFraction)) : 0.015
+      const thresholdY = rect ? Math.min(0.035, 12 / Math.max(1, rect.height)) : 0.015
+      const candidateX = Math.max(0, Math.min(1 - drag.w, drag.x + dx))
+      const candidateY = Math.max(0, Math.min(1 - drag.h, drag.y + dy))
+      if (Math.abs(candidateX + drag.w / 2 - 0.5) <= thresholdX) snapX = 0.5 - drag.w / 2
+      if (Math.abs(candidateY + drag.h / 2 - 0.5) <= thresholdY) snapY = 0.5 - drag.h / 2
+      setDragGuides(prev => {
+        const next = snapX !== null || snapY !== null ? { face: drag.face, center: snapX !== null, middle: snapY !== null } : null
+        return prev?.face === next?.face && prev?.center === next?.center && prev?.middle === next?.middle ? prev : next
+      })
+    } else if (dragGuides) setDragGuides(null)
     setProject(old => ({ ...old, faces: { ...old.faces, [drag.face]: { ...old.faces[drag.face], layers: old.faces[drag.face].layers.map(layer => {
       if (layer.id !== drag.id) return layer
       if (drag.mode === 'resize') {
@@ -1365,10 +1422,10 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         if (drag.y + h > 1) { h = Math.max(0.035, 1 - drag.y); w = h / ratio }
         return { ...layer, w, h }
       }
-      return { ...layer, x: Math.max(0, Math.min(1 - drag.w, drag.x + dx)), y: Math.max(0, Math.min(1 - drag.h, drag.y + dy)) }
+      return { ...layer, x: snapX ?? Math.max(0, Math.min(1 - drag.w, drag.x + dx)), y: snapY ?? Math.max(0, Math.min(1 - drag.h, drag.y + dy)) }
     }) } } }))
   }
-  const onPointerUp = () => { if (dragRef.current) { historyRef.current.past.push(JSON.stringify(dragRef.current.project)); historyRef.current.future = []; dragRef.current = null } }
+  const onPointerUp = () => { setDragGuides(null); if (dragRef.current) { historyRef.current.past.push(JSON.stringify(dragRef.current.project)); historyRef.current.future = []; dragRef.current = null } }
 
   const pngForFace = async (face: FaceKey, type: 'image/png' | 'image/jpeg' = 'image/png') => {
     const dpi = Number(project.print.quality)
