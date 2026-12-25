@@ -70,8 +70,17 @@ export function ReceiptGenerator() {
   const [message, setMessage] = useState('')
   const [copied, setCopied] = useState(false)
   const [restored, setRestored] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  const previewRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (!previewOpen) return
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreviewOpen(false) }
+    document.addEventListener('keydown', onKey)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = previousOverflow }
+  }, [previewOpen])
 
   useEffect(() => {
     try {
@@ -240,31 +249,6 @@ export function ReceiptGenerator() {
       if ((error as Error)?.name !== 'AbortError') setMessage('Sharing was blocked. Download the PNG and send that file instead.')
     }
   }
-  const openPrintPreview = async () => {
-    const popup = window.open('', '_blank')
-    if (!popup) { setMessage('Allow pop-ups to open Full Preview, or use Print / PDF.'); return }
-    popup.opener = null; popup.document.title = `Receipt #${draft.number || ''} Full Preview`
-    const styleLinks = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'))
-    const waits = styleLinks.map(source => new Promise<void>(resolve => {
-      const link = popup.document.createElement('link'); link.rel = 'stylesheet'; link.href = source.href
-      link.addEventListener('load', () => resolve(), { once: true }); link.addEventListener('error', () => resolve(), { once: true })
-      popup.document.head.append(link)
-    }))
-    document.querySelectorAll('style').forEach(source => { const style = popup.document.createElement('style'); style.textContent = source.textContent; popup.document.head.append(style) })
-    const pageStyle = popup.document.createElement('style')
-    pageStyle.textContent = 'body{margin:0;padding:28px 16px;background:#e9edf3;font-family:Arial,sans-serif}.receipt-print-shell{max-width:820px;margin:auto}.receipt-print-toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:16px}.receipt-print-toolbar h1{font-size:20px;margin:0;color:#172b3c}.receipt-print-toolbar button{padding:10px 16px;border:0;border-radius:8px;background:#c4a46c;color:#142338;font-weight:700;cursor:pointer}.receipt-paper{width:100%!important;max-height:none!important;height:auto!important;min-height:0!important;overflow:visible!important}.receipt-paper-notes,.receipt-paper-terms{display:block!important;overflow:visible!important;-webkit-line-clamp:unset!important}.receipt-paper-items{overflow:visible!important}@media print{@page{margin:10mm}body{background:#fff;padding:0}.receipt-print-toolbar{display:none}}'
-    popup.document.head.append(pageStyle)
-    const shell = popup.document.createElement('main'); shell.className = 'receipt-print-shell'
-    const toolbar = popup.document.createElement('header'); toolbar.className = 'receipt-print-toolbar'
-    const heading = popup.document.createElement('h1'); heading.textContent = `Receipt #${draft.number || ''} Full Preview`
-    const button = popup.document.createElement('button'); button.type = 'button'; button.textContent = 'Print or save as PDF'
-    button.addEventListener('click', () => popup.print()); toolbar.append(heading, button)
-    const clone = previewRef.current?.cloneNode(true) as HTMLElement | undefined
-    if (!clone) { popup.close(); return }
-    shell.append(toolbar, clone); popup.document.body.replaceChildren(shell)
-    await Promise.all(waits); await popup.document.fonts.ready
-  }
-
   const field = (label: string, key: keyof Draft, props: Record<string, string> = {}) => (
     <label className="receipt-field" key={key}><span>{label}</span>
       <input dir="auto" value={String(draft[key])} onChange={event => set(key, event.target.value as never)} {...props} />
@@ -275,6 +259,52 @@ export function ReceiptGenerator() {
     { id: 'payment', label: 'Payment', icon: Wallet }, { id: 'design', label: 'Design', icon: Palette },
     { id: 'export', label: 'Export', icon: Download },
   ]
+
+  const paper = (
+    <article className="document-preview receipt-paper" dir="auto" style={{ '--receipt-accent': draft.accent || template.accent, '--receipt-soft': template.soft, '--receipt-ink': template.ink } as React.CSSProperties}>
+      {draft.watermark.trim() && <div className="receipt-watermark" style={{ opacity: draft.watermarkOpacity / 100 }} aria-hidden="true">{draft.watermark.trim()}</div>}
+      <div className="receipt-paper-top">
+        <div className="receipt-paper-brand">
+          {draft.logo && <img className="receipt-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
+          <span className="receipt-paper-kicker">RECEIPT</span>
+          <h3>{draft.business || 'Your Business'}</h3>
+          {draft.businessEmail && <p>{draft.businessEmail}</p>}
+          {draft.businessAddress && <p className="receipt-prewrap">{draft.businessAddress}</p>}
+        </div>
+        <div className="receipt-paper-number">
+          <strong>#{draft.number || '—'}</strong>
+          <span>{displayDate(draft.paidOn || draft.issued || localDate())}</span>
+          <span className={`receipt-status receipt-status-${draft.status.replace(/\s/g, '-').toLowerCase()}`}>{draft.status}</span>
+        </div>
+      </div>
+      <div className="receipt-paper-meta">
+        <div><small>RECEIVED FROM</small><strong>{draft.client || 'Customer name'}</strong>
+          {draft.clientEmail && <span>{draft.clientEmail}</span>}
+          {draft.clientAddress && <span className="receipt-prewrap">{draft.clientAddress}</span>}</div>
+        <div><small>PAYMENT</small><strong>{draft.method}</strong>
+          {draft.reference && <span>Ref: {draft.reference}</span>}
+          <span>Issued {displayDate(draft.issued || localDate())}</span></div>
+      </div>
+      <div className="receipt-paper-items">
+        <div className="receipt-paper-line receipt-paper-line-head"><span>Description</span><span>Qty</span><span>Price</span><span>Total</span></div>
+        {draft.lines.map((line, index) => <div className="receipt-paper-line" key={line.id}>
+          <span>{line.description || 'Item'}</span><span>{amount(line.quantity)}</span><span>{fmt(amount(line.price))}</span><strong>{fmt(totals.lineTotals[index])}</strong>
+        </div>)}
+      </div>
+      <div className="receipt-paper-totals">
+        <span>Subtotal</span><strong>{fmt(totals.subtotal)}</strong>
+        {percent(draft.discount) > 0 && <><span>Discount ({percent(draft.discount)}%)</span><strong>−{fmt(totals.discountAmount)}</strong></>}
+        <span>Tax ({percent(draft.tax)}%)</span><strong>{fmt(totals.taxAmount)}</strong>
+        <span className="receipt-total-label">Amount paid</span><strong className="receipt-total-value">{fmt(totals.paid)}</strong>
+        {totals.balance > 0 && <><span>Balance remaining</span><strong>{fmt(totals.balance)}</strong></>}
+      </div>
+      {draft.notes.trim() && <p className="receipt-paper-notes">{draft.notes}</p>}
+      <div className="receipt-paper-foot">
+        <span>{draft.receivedBy.trim() ? `Received by: ${draft.receivedBy}` : ''}</span>
+        <span>Prepared with Digitalivez Tools</span>
+      </div>
+    </article>
+  )
 
   return <section className="receipt-studio" aria-label="Receipt generator studio">
     <div className="receipt-studio-header">
@@ -290,51 +320,9 @@ export function ReceiptGenerator() {
       </nav>
 
       <aside className="receipt-stage" aria-label="Live receipt preview">
-        <div className="receipt-stage-toolbar"><span className="receipt-stage-label">LIVE PREVIEW</span><button type="button" className="receipt-full-preview" onClick={() => void openPrintPreview()}><Eye size={15} /> Full Preview</button></div>
+        <div className="receipt-stage-toolbar"><span className="receipt-stage-label">LIVE PREVIEW</span><button type="button" className="receipt-full-preview" onClick={() => setPreviewOpen(true)}><Eye size={15} /> Full Preview</button></div>
         <div className="document-output receipt-output" tabIndex={0} aria-label="Scrollable receipt preview">
-          <article className="document-preview receipt-paper" ref={previewRef} dir="auto" style={{ '--receipt-accent': draft.accent || template.accent, '--receipt-soft': template.soft, '--receipt-ink': template.ink } as React.CSSProperties}>
-            {draft.watermark.trim() && <div className="receipt-watermark" style={{ opacity: draft.watermarkOpacity / 100 }} aria-hidden="true">{draft.watermark.trim()}</div>}
-            <div className="receipt-paper-top">
-              <div className="receipt-paper-brand">
-                {draft.logo && <img className="receipt-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
-                <span className="receipt-paper-kicker">RECEIPT</span>
-                <h3>{draft.business || 'Your Business'}</h3>
-                {draft.businessEmail && <p>{draft.businessEmail}</p>}
-                {draft.businessAddress && <p className="receipt-prewrap">{draft.businessAddress}</p>}
-              </div>
-              <div className="receipt-paper-number">
-                <strong>#{draft.number || '—'}</strong>
-                <span>{displayDate(draft.paidOn || draft.issued || localDate())}</span>
-                <span className={`receipt-status receipt-status-${draft.status.replace(/\s/g, '-').toLowerCase()}`}>{draft.status}</span>
-              </div>
-            </div>
-            <div className="receipt-paper-meta">
-              <div><small>RECEIVED FROM</small><strong>{draft.client || 'Customer name'}</strong>
-                {draft.clientEmail && <span>{draft.clientEmail}</span>}
-                {draft.clientAddress && <span className="receipt-prewrap">{draft.clientAddress}</span>}</div>
-              <div><small>PAYMENT</small><strong>{draft.method}</strong>
-                {draft.reference && <span>Ref: {draft.reference}</span>}
-                <span>Issued {displayDate(draft.issued || localDate())}</span></div>
-            </div>
-            <div className="receipt-paper-items">
-              <div className="receipt-paper-line receipt-paper-line-head"><span>Description</span><span>Qty</span><span>Price</span><span>Total</span></div>
-              {draft.lines.map((line, index) => <div className="receipt-paper-line" key={line.id}>
-                <span>{line.description || 'Item'}</span><span>{amount(line.quantity)}</span><span>{fmt(amount(line.price))}</span><strong>{fmt(totals.lineTotals[index])}</strong>
-              </div>)}
-            </div>
-            <div className="receipt-paper-totals">
-              <span>Subtotal</span><strong>{fmt(totals.subtotal)}</strong>
-              {percent(draft.discount) > 0 && <><span>Discount ({percent(draft.discount)}%)</span><strong>−{fmt(totals.discountAmount)}</strong></>}
-              <span>Tax ({percent(draft.tax)}%)</span><strong>{fmt(totals.taxAmount)}</strong>
-              <span className="receipt-total-label">Amount paid</span><strong className="receipt-total-value">{fmt(totals.paid)}</strong>
-              {totals.balance > 0 && <><span>Balance remaining</span><strong>{fmt(totals.balance)}</strong></>}
-            </div>
-            {draft.notes.trim() && <p className="receipt-paper-notes">{draft.notes}</p>}
-            <div className="receipt-paper-foot">
-              <span>{draft.receivedBy.trim() ? `Received by: ${draft.receivedBy}` : ''}</span>
-              <span>Prepared with Digitalivez Tools</span>
-            </div>
-          </article>
+          {paper}
         </div>
         <p className="receipt-stage-status" role="status"><ShieldCheck size={15} /> {message || 'Your receipt details stay in this browser.'}</p>
       </aside>
@@ -455,7 +443,7 @@ export function ReceiptGenerator() {
             <span>Amount paid</span><strong>{fmt(totals.paid)}</strong>
           </div>
           <button type="button" className="receipt-primary" onClick={() => window.print()}><Printer size={17} /> Print or save as PDF</button>
-          <button type="button" className="receipt-secondary receipt-wide" onClick={() => void openPrintPreview()}><Eye size={16} /> Full Preview</button>
+          <button type="button" className="receipt-secondary receipt-wide" onClick={() => setPreviewOpen(true)}><Eye size={16} /> Full Preview</button>
           <button type="button" className="receipt-secondary receipt-wide" onClick={() => void downloadPng()}><Download size={16} /> Download PNG</button>
           <button type="button" className="receipt-secondary receipt-wide" onClick={() => void share()}><Share2 size={16} /> Share receipt</button>
           <button type="button" className="receipt-secondary receipt-wide" onClick={() => void copySummary()}>{copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy summary'}</button>
@@ -463,5 +451,18 @@ export function ReceiptGenerator() {
         </div>}
       </div>
     </div>
+    {previewOpen && <div className="doc-full-preview-overlay" role="dialog" aria-modal="true" aria-label="Receipt full preview" onClick={() => setPreviewOpen(false)}>
+      <div className="doc-full-preview-dialog" onClick={event => event.stopPropagation()}>
+        <div className="doc-full-preview-toolbar">
+          <strong>Receipt Full Preview</strong>
+          <div className="doc-full-preview-actions">
+            <button type="button" className="doc-full-preview-print" onClick={() => window.print()}><Printer size={15} /> Print / PDF</button>
+            <button type="button" className="doc-full-preview-download" onClick={() => void downloadPng()}><Download size={15} /> Download PNG</button>
+            <button type="button" className="doc-full-preview-close" aria-label="Close full preview" onClick={() => setPreviewOpen(false)}><X size={17} /></button>
+          </div>
+        </div>
+        <div className="doc-full-preview-scroll" tabIndex={0} aria-label="Scrollable receipt full preview">{paper}</div>
+      </div>
+    </div>}
   </section>
 }

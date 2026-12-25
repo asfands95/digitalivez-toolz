@@ -576,3 +576,36 @@ body{font-size:17px;line-height:1.7}
 .receipt-paper-line,.quotation-paper-line,.invoice-paper-line,.receipt-paper-totals,.quotation-paper-totals,.invoice-paper-totals,.receipt-paper-foot,.quotation-paper-foot,.invoice-paper-foot,.quotation-accept{break-inside:avoid;page-break-inside:avoid}
 .receipt-paper-notes,.quotation-paper-notes,.invoice-paper-notes,.quotation-paper-terms,.invoice-paper-terms{-webkit-line-clamp:unset!important;overflow:visible!important}
 }
+
+/* In-page Full Preview overlay (receipt/quotation/invoice) — same pattern as letterhead/stamp/cards */
+.doc-full-preview-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(20,35,56,.72);backdrop-filter:blur(3px)}
+.doc-full-preview-dialog{display:flex;flex-direction:column;width:min(900px,100%);height:min(100%,980px);max-height:100%;overflow:hidden;border-radius:14px;background:#e9edf3;box-shadow:0 24px 70px rgba(10,22,38,.45)}
+.doc-full-preview-toolbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:linear-gradient(90deg,#142338,#263d54);color:#fff}
+.doc-full-preview-toolbar>strong{font-size:15px;letter-spacing:.2px;white-space:nowrap}
+.doc-full-preview-actions{display:flex;align-items:center;gap:8px}
+.doc-full-preview-actions button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 12px;border-radius:8px;font-size:12.5px;font-weight:750;cursor:pointer}
+.doc-full-preview-print{border:0;background:#c4a46c;color:#142338}
+.doc-full-preview-print:hover{background:#d3b57e}
+.doc-full-preview-download{border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff}
+.doc-full-preview-download:hover{background:rgba(255,255,255,.14)}
+.doc-full-preview-close{justify-content:center;width:36px;padding:7px!important;border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff}
+.doc-full-preview-close:hover{background:rgba(255,255,255,.14)}
+.doc-full-preview-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:22px 18px 30px;background:#dde3ec radial-gradient(circle,#c3ccd9 1px,transparent 1px);background-size:auto,18px 18px}
+.doc-full-preview-scroll .receipt-paper,.doc-full-preview-scroll .quotation-paper,.doc-full-preview-scroll .invoice-paper{width:min(820px,100%);min-height:0;margin:0 auto}
+@media(max-width:640px){
+.doc-full-preview-overlay{padding:0}
+.doc-full-preview-dialog{width:100%;height:100dvh;max-height:100dvh;border-radius:0}
+.doc-full-preview-toolbar{flex-wrap:wrap;padding:9px 10px}
+.doc-full-preview-toolbar>strong{font-size:14px}
+.doc-full-preview-actions{gap:6px;margin-left:auto}
+.doc-full-preview-actions button{min-height:38px;padding:7px 9px;font-size:12px}
+.doc-full-preview-scroll{padding:14px 8px 22px}
+.doc-full-preview-scroll .receipt-paper,.doc-full-preview-scroll .quotation-paper,.doc-full-preview-scroll .invoice-paper{width:100%;padding:18px 15px}
+}
+@media print{
+body:has(.doc-full-preview-overlay) .receipt-output,body:has(.doc-full-preview-overlay) .quotation-output,body:has(.doc-full-preview-overlay) .invoice-output{display:none!important}
+.doc-full-preview-overlay{position:static!important;padding:0!important;background:#fff!important;backdrop-filter:none!important}
+.doc-full-preview-dialog{width:100%!important;height:auto!important;max-height:none!important;overflow:visible!important;border-radius:0!important;box-shadow:none!important;background:#fff!important}
+.doc-full-preview-toolbar{display:none!important}
+.doc-full-preview-scroll{overflow:visible!important;padding:0!important;background:#fff!important}
+}
