@@ -1280,3 +1280,72 @@
   .christmas-greeting-studio{height:clamp(580px,calc(100dvh - 105px),860px);min-height:580px}
   .christmas-greeting-studio .greeting-floating-panel.is-open{right:7px;bottom:7px;left:7px}
 }
+
+/* Christmas QA fix 2026-12-25: letterhead blue header, scrolling bottom rail,
+   full-height preview, on-canvas layer delete/duplicate. */
+.christmas-greeting-studio>.greeting-studio-header{
+  background:linear-gradient(112deg,#142338 0%,#1e344d 58%,#263d54 100%)!important;
+  border-bottom:1px solid #30475f!important;color:#fff!important;
+}
+.christmas-greeting-studio>.greeting-studio-header h2{color:#fff!important}
+.christmas-greeting-studio>.greeting-studio-header p{color:#c7d2df!important}
+.christmas-greeting-studio>.greeting-studio-header button{
+  border-color:rgba(255,255,255,.19)!important;background:rgba(255,255,255,.06)!important;color:#f8fafc!important;
+}
+.christmas-greeting-studio>.greeting-studio-header button:hover{background:rgba(255,255,255,.11)!important}
+.christmas-greeting-studio>.greeting-studio-header button:last-child{
+  border-color:#e9b959!important;background:#e9b959!important;color:#172435!important;
+}
+/* Preview fills the stage: canvas keeps its own aspect, no vh cap letterboxing it. */
+.christmas-greeting-studio .greeting-canvas-stage{padding:8px!important}
+.christmas-greeting-studio .greeting-canvas-wrap{
+  width:100%;height:100%;min-width:0;min-height:0;
+  display:flex;align-items:center;justify-content:center;
+}
+.christmas-greeting-studio .greeting-card-canvas{
+  width:auto;height:auto;max-width:100%;max-height:100%;
+  border-radius:3px;cursor:grab;
+}
+.christmas-greeting-studio .greeting-card-canvas:active{cursor:grabbing}
+.christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:min(410px,42%)!important}
+.greeting-layer-quick-actions{
+  position:absolute;z-index:25;display:flex;flex-direction:column;gap:6px;
+}
+.greeting-layer-quick-btn{
+  width:36px;height:36px;display:grid;place-items:center;
+  border:2px solid #fff;border-radius:50%;background:#2563eb;color:#fff;
+  box-shadow:0 6px 18px rgba(15,23,42,.35);cursor:pointer;touch-action:manipulation;
+}
+.greeting-layer-quick-btn.is-delete{background:#dc2626}
+.greeting-layer-quick-btn:active{transform:scale(.94)}
+@media(max-width:860px){
+  .christmas-greeting-studio>.greeting-navigation-row{
+    min-width:0;max-width:100%;overflow:hidden;
+    padding:7px 0 calc(7px + env(safe-area-inset-bottom))!important;
+  }
+  .christmas-greeting-studio .greeting-tool-launchers{
+    width:100%;min-width:0;max-width:100%;flex:1 1 auto;
+    flex-direction:row;flex-wrap:nowrap;gap:6px;
+    overflow-x:auto!important;overflow-y:hidden!important;
+    padding:0 28px 4px 8px;scroll-padding-inline:8px 28px;
+    scroll-snap-type:x proximity;overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;touch-action:pan-x;
+    scrollbar-width:thin;scrollbar-color:#94a3b8 #e8edf3;
+    mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 26px),transparent 100%);
+    -webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 26px),transparent 100%);
+  }
+  .christmas-greeting-studio .greeting-tool-launchers::-webkit-scrollbar{height:5px}
+  .christmas-greeting-studio .greeting-tool-launchers::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:99px}
+  .christmas-greeting-studio .greeting-tool-launchers::-webkit-scrollbar-track{background:#e8edf3}
+  .christmas-greeting-studio .greeting-tool-launchers>button,
+  .christmas-greeting-studio .greeting-tool-launchers>label{
+    flex:0 0 68px;width:68px;min-width:68px;scroll-snap-align:start;
+  }
+  .christmas-greeting-studio .greeting-preview-column{padding:8px!important}
+  .christmas-greeting-studio .greeting-preview-toolbar{margin-bottom:6px!important}
+  .christmas-greeting-studio .greeting-face-switch-wrap{margin-bottom:6px;padding:3px 6px;gap:6px}
+  .christmas-greeting-studio .greeting-face-switch{overflow-x:auto;max-width:100%}
+  .christmas-greeting-studio .greeting-face-switch button{min-width:62px;padding:0 8px;white-space:nowrap}
+  .christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:8px!important;padding-bottom:46%!important}
+  .christmas-greeting-studio .greeting-canvas-stage{padding:6px!important}
+}
