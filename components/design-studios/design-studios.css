@@ -830,6 +830,24 @@
  .stamp-studio .studio-controls-panel{min-height:0;overflow-y:auto}
  .stamp-studio .studio-controls-panel .studio-panel-heading{position:sticky;top:0}
 }
+
+/* Stamp preview fit + module containment. */
+.stamp-studio .stamp-canvas-wrap{min-height:0;padding:8px 12px;overflow:hidden}
+.stamp-studio .stamp-canvas{max-width:100%;max-height:100%;min-height:0}
+.stamp-studio .stamp-canvas .stamp-artwork{max-width:100%;max-height:100%;object-fit:contain}
+.stamp-studio .studio-canvas-column{min-height:0}
+.stamp-studio .studio-canvas-footer,.stamp-studio .studio-status{flex:0 0 auto}
+@media(max-width:900px){
+ .stamp-studio .stamp-editor-layout{min-height:0}
+ .stamp-studio .stamp-focused-shell{display:flex;flex-direction:column;flex:0 0 auto;min-height:0;height:auto}
+ .stamp-studio .stamp-focused-shell>.studio-canvas-column{display:flex;flex-direction:column;min-height:0}
+ .stamp-studio .stamp-focused-shell .stamp-canvas-wrap{flex:0 0 auto;height:clamp(230px,34svh,320px);min-height:230px;padding:3px 8px;overflow:hidden}
+ .stamp-studio .stamp-canvas{height:100%;width:100%;max-height:100%}
+ .stamp-studio .stamp-canvas .stamp-artwork{width:auto;height:auto;max-width:100%;max-height:100%}
+ .stamp-studio .studio-canvas-footer{min-height:34px;flex-wrap:wrap;padding-block:5px}
+ .stamp-studio .studio-status{min-height:22px}
+}
+
 @media(max-width:600px){
  .stamp-studio .studio-topbar{padding:10px}
  .stamp-studio .studio-top-actions{gap:5px}
