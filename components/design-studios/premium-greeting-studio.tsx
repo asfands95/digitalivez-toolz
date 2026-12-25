@@ -1491,16 +1491,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         <div className="greeting-tool-launchers flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
           {occasion === 'christmas' && <button type="button" onClick={() => { historyRef.current = { past: [], future: [] }; setProject(createProject(occasion)); setSelectedLayer(null); setPanelExpanded(false); setActivePanel(null); setStatus('A blank Christmas card is ready to design.') }} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d9bd7b]/60 bg-[#fff8e9] px-3.5 text-sm font-semibold text-[#785316] transition hover:bg-white"><Plus size={16}/> Start with Blank</button>}
           <button type="button" onClick={() => setActivePanel(current => current === 'templates' ? null : 'templates')} aria-expanded={activePanel === 'templates'} aria-pressed={activePanel === 'templates'} className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (activePanel === 'templates' ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}><LayoutTemplate size={16}/> Templates</button>
-          {occasion === 'christmas' && <>
-            <span className="greeting-rail-divider" aria-hidden="true" />
-            {project.mode === 'card' ? <>
-              <button type="button" className="greeting-face-rail" aria-pressed={project.activeFace === 'front'} onClick={() => setActiveFace('front')}><PanelTop size={16}/> Front</button>
-              <button type="button" className="greeting-face-rail" aria-pressed={project.activeFace === 'back'} onClick={() => setActiveFace('back')}><PanelTop size={16}/> Back</button>
-            </> : <>
-              <button type="button" className="greeting-face-rail" aria-pressed={!sheetInside} onClick={() => setActiveFace('front')}><PanelTop size={16}/> Outside</button>
-              <button type="button" className="greeting-face-rail" aria-pressed={sheetInside} onClick={() => setActiveFace('insideCenter')}><PanelTop size={16}/> Inside</button>
-            </>}
-          </>}
+
           {tabButton('design', 'Design', Palette)}
           {tabButton('content', 'Content', Type)}
           {tabButton('elements', 'Elements', Layers3)}
@@ -1535,17 +1526,29 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           <div className="border-t border-[#e6e5de] px-4 py-3 text-[10px] leading-relaxed text-[#89938b]">Choose a design here, then fine-tune colours, typography, message and elements from the top navigation.</div>
         </aside>
         <div className={"greeting-preview-column relative flex min-w-0 flex-col bg-[radial-gradient(ellipse_at_50%_32%,rgba(196,166,106,.11),transparent_48%),linear-gradient(145deg,#10231f,#0a1717_55%,#111c28)] p-3 sm:p-5" + (activePanel ? " has-floating-panel" : "")}>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="greeting-preview-toolbar mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#cbb47c]">{project.mode === 'trifold' ? (sheetInside ? 'INSIDE SPREAD' : 'OUTSIDE SPREAD') : 'LIVE CANVAS'}</p>
-              <p className="mt-1 text-sm font-semibold text-white/90">{project.mode === 'trifold' ? 'Three panels · print layout' : faceName(project.activeFace)}</p>
+              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">{project.mode === 'trifold' ? (sheetInside ? 'INSIDE SPREAD' : 'OUTSIDE SPREAD') : 'LIVE CANVAS'}</p>
+              <p className="mt-1 text-sm font-semibold text-slate-800">{project.mode === 'trifold' ? 'Three panels · print layout' : faceName(project.activeFace)}</p>
             </div>
-            <div className="flex items-center gap-1.5">
-              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[.05] px-3 text-[11px] font-semibold text-white/75 hover:bg-white/10" onClick={() => { setPreview(!preview); setSelectedLayer(null) }}><Eye size={14} /> {preview ? 'Exit preview' : 'Clean preview'}</button>
-              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#d7bd7b]/45 bg-[#d7bd7b]/10 px-3 text-[11px] font-semibold text-[#f1ddb0] hover:bg-[#d7bd7b]/20" onClick={openFullPreview}><Expand size={14} /> Full preview</button>
-              <button type="button" className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-[11px] font-semibold ' + (animate ? 'border-[#cbb47c] bg-[#cbb47c] text-[#172820]' : 'border-white/10 bg-white/[.05] text-white/75')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <button type="button" className="greeting-preview-action" onClick={() => { setPreview(!preview); setSelectedLayer(null) }}><Eye size={14} /> {preview ? 'Exit preview' : 'Clean preview'}</button>
+              <button type="button" className="greeting-preview-action greeting-preview-action-primary" onClick={openFullPreview}><Expand size={14} /> Full preview</button>
+              <button type="button" className={'greeting-preview-action ' + (animate ? 'is-active' : '')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
             </div>
           </div>
+          {occasion === 'christmas' && <div className="greeting-face-switch-wrap" role="group" aria-label={project.mode === 'trifold' ? 'Choose brochure spread' : 'Choose card side'}>
+            <span>{project.mode === 'trifold' ? 'BROCHURE VIEW' : 'CARD SIDE'}</span>
+            <div className="greeting-face-switch">
+              {project.mode === 'card' ? <>
+                <button type="button" aria-pressed={project.activeFace === 'front'} onClick={() => setActiveFace('front')}>Front</button>
+                <button type="button" aria-pressed={project.activeFace === 'back'} onClick={() => setActiveFace('back')}>Back</button>
+              </> : <>
+                <button type="button" aria-pressed={!sheetInside} onClick={() => setActiveFace('front')}>Outside</button>
+                <button type="button" aria-pressed={sheetInside} onClick={() => setActiveFace('insideCenter')}>Inside</button>
+              </>}
+            </div>
+          </div>}
           <div className="greeting-canvas-stage relative flex min-h-[360px] flex-1 items-start justify-center overflow-hidden rounded-[24px] border px-3 pb-3 pt-3 sm:min-h-[480px] sm:px-5 sm:pb-5 sm:pt-4" style={{ backgroundColor: previewStageColor, borderColor: previewEdgeColor }}>
             <div className="pointer-events-none absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(225,203,151,.35) .65px,transparent .65px)', backgroundSize: '22px 22px' }} />
             <div className="pointer-events-none absolute left-[12%] top-[15%] h-28 w-28 rounded-full bg-[#d9bd7b]/10 blur-3xl" />
