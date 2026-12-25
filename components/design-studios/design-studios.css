@@ -1483,3 +1483,92 @@
   .design-studio-first>.breadcrumbs~.greeting-app-studio,
   .design-studio-first>.greeting-app-studio{margin-top:20px!important}
 }
+
+/* Ramzan ONLY no-scroll studio test 2026-12-25 (revertable; Christmas/Eid
+   unchanged). One-screen studio: preview complete on one side, rail left,
+   control panel right with internal scroll only. SEO content below the
+   studio section is untouched and still scrolls normally. */
+@media(min-width:861px){
+  .ramzan-no-scroll-studio{
+    height:min(940px,calc(100dvh - 16px))!important;
+    min-height:min(620px,calc(100dvh - 16px))!important;
+    max-width:1500px!important;
+  }
+  /* Compact header */
+  .ramzan-no-scroll-studio>.greeting-studio-header{min-height:52px!important;padding:7px 14px!important}
+  .ramzan-no-scroll-studio>.greeting-studio-header h2{font-size:16px!important}
+  .ramzan-no-scroll-studio>.greeting-studio-header p{
+    margin-top:1px!important;font-size:10.5px!important;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;max-width:560px;
+  }
+  .ramzan-no-scroll-studio>.greeting-studio-footer{display:none!important}
+  /* Workspace: preview | panel columns, no overlay */
+  .ramzan-no-scroll-studio>.greeting-studio-workspace{
+    display:grid!important;grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);overflow:hidden;
+  }
+  .ramzan-no-scroll-studio>.greeting-studio-workspace.has-floating-panel{
+    grid-template-columns:minmax(0,1fr) min(372px,38%);
+  }
+  .ramzan-no-scroll-studio .greeting-preview-column{
+    grid-column:1;grid-row:1;height:100%;min-height:0;padding:10px 12px!important;
+  }
+  .ramzan-no-scroll-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{
+    padding-right:6px!important;
+  }
+  .ramzan-no-scroll-studio .greeting-preview-toolbar{margin-bottom:6px!important}
+  .ramzan-no-scroll-studio .greeting-face-switch-wrap{margin-bottom:6px;min-height:36px}
+  /* Panel is a real right column; only its body scrolls */
+  .ramzan-no-scroll-studio .greeting-floating-panel.is-open{
+    position:relative!important;inset:auto!important;
+    grid-column:2;grid-row:1;
+    width:auto!important;min-width:0!important;height:100%!important;max-height:100%!important;
+    margin:0;border:0!important;border-left:1px solid #d8e0e9!important;border-radius:0!important;
+    box-shadow:none!important;backdrop-filter:none;
+  }
+  .ramzan-no-scroll-studio .greeting-floating-heading{min-height:52px!important;padding:9px 13px!important}
+  .ramzan-no-scroll-studio .greeting-controls-floating-panel>div:nth-child(2),
+  .ramzan-no-scroll-studio .greeting-template-floating-panel>div:nth-child(2){
+    min-height:0!important;flex:1 1 auto;overflow-y:auto!important;
+    overscroll-behavior:contain;scrollbar-width:thin;
+  }
+  /* Rail fits without page scroll; internal scroll only if very short */
+  .ramzan-no-scroll-studio>.greeting-navigation-row{overflow:hidden}
+  .ramzan-no-scroll-studio .greeting-tool-launchers{overflow-y:auto;scrollbar-width:none}
+  .ramzan-no-scroll-studio .greeting-tool-launchers::-webkit-scrollbar{display:none}
+}
+@media(max-width:860px){
+  /* Mobile: studio = one screen; preview pinned top, sheet+rail below.
+     Panel overlays only the lower part of the stage, preview stays visible. */
+  .ramzan-no-scroll-studio{
+    height:min(900px,calc(100dvh - 10px))!important;
+    min-height:min(560px,calc(100dvh - 10px))!important;
+  }
+  .ramzan-no-scroll-studio>.greeting-studio-header{min-height:50px!important;padding:7px 10px!important}
+  .ramzan-no-scroll-studio>.greeting-studio-header p{display:none!important}
+  .ramzan-no-scroll-studio>.greeting-studio-footer{display:none!important}
+  .ramzan-no-scroll-studio>.greeting-studio-workspace{
+    flex:1 1 0;min-height:0!important;overflow:hidden!important;
+  }
+  .ramzan-no-scroll-studio .greeting-preview-column{height:100%;padding:7px!important}
+  .ramzan-no-scroll-studio .greeting-preview-toolbar{margin-bottom:4px!important}
+  .ramzan-no-scroll-studio .greeting-face-switch-wrap{margin-bottom:4px;min-height:34px}
+  /* When sheet open, reserve its height so preview shrinks but stays complete */
+  .ramzan-no-scroll-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{
+    padding-bottom:calc(44% + 10px)!important;padding-right:6px!important;
+  }
+  .ramzan-no-scroll-studio .greeting-floating-panel.is-open{
+    height:44%!important;max-height:44%!important;min-height:0!important;
+    right:6px;bottom:6px;left:6px;
+  }
+  .ramzan-no-scroll-studio .greeting-floating-panel.is-open.is-expanded{
+    height:68%!important;max-height:68%!important;
+  }
+  .ramzan-no-scroll-studio .greeting-preview-column.has-floating-panel:has(.is-expanded) .greeting-canvas-stage{
+    padding-bottom:calc(68% + 10px)!important;
+  }
+  .ramzan-no-scroll-studio .greeting-controls-floating-panel>div:nth-child(2),
+  .ramzan-no-scroll-studio .greeting-template-floating-panel>div:nth-child(2){
+    min-height:0!important;flex:1 1 auto;overflow-y:auto!important;overscroll-behavior:contain;
+  }
+}
