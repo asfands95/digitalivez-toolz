@@ -52,7 +52,7 @@ const defaultDraft = (): Draft => ({
   lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '125' }],
   tax: '0', discount: '0', method: 'Cash', reference: '', status: 'Paid', amountPaid: '',
   notes: 'Thank you for your business.', receivedBy: '', template: 'Classic Navy', accent: '#243b59',
-  watermark: defaultWatermark({ opacity: 10, rotation: -28 }), logo: '',
+  watermark: defaultWatermark({ opacity: 10, rotation: 0 }), logo: '',
 })
 
 function totalsFor(draft: Draft) {
@@ -232,7 +232,7 @@ export function ReceiptGenerator() {
     if (draft.notes.trim()) { y += 26; ctx.fillStyle = '#5b6b7a'; ctx.font = '400 27px Arial'; y = wrap(draft.notes, 80, y, width - 160, 36, 5) }
     if (draft.receivedBy.trim()) { ctx.fillStyle = template.ink; ctx.font = '400 27px Arial'; ctx.fillText(`Received by: ${draft.receivedBy}`, 80, y + 30) }
     ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
-    await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent)
+    await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent, { textRatio: 0.09, imageRatio: 0.3 })
     return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
   }
 
@@ -268,7 +268,7 @@ export function ReceiptGenerator() {
 
   const renderPaper = (interactive: boolean) => (
     <article className="document-preview receipt-paper" dir="auto" style={{ '--receipt-accent': draft.accent || template.accent, '--receipt-soft': template.soft, '--receipt-ink': template.ink } as React.CSSProperties}>
-      <WatermarkOverlay value={draft.watermark} interactive={interactive} color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
+      <WatermarkOverlay value={draft.watermark} interactive={interactive} allowCopy color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
       <div className="receipt-paper-top">
         <div className="receipt-paper-brand">
           {draft.logo && <img className="receipt-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}

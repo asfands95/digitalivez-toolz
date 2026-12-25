@@ -62,7 +62,7 @@ const defaultDraft = (): Draft => ({
   lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '500' }],
   tax: '0', discount: '0', status: 'Draft', deposit: '0',
   scope: '', exclusions: '', paymentTerms: '', notes: 'Thank you for considering us. Reply to accept this quotation and we will schedule the work.',
-  preparedBy: '', template: 'Classic Navy', accent: '#243b59', watermark: defaultWatermark({ opacity: 10, rotation: -28 }), logo: '',
+  preparedBy: '', template: 'Classic Navy', accent: '#243b59', watermark: defaultWatermark({ opacity: 10, rotation: 0 }), logo: '',
 })
 
 function totalsFor(draft: Draft) {
@@ -249,7 +249,7 @@ export function QuotationGenerator() {
     if (draft.paymentTerms.trim()) { y += 10; y = wrap(`Payment terms: ${draft.paymentTerms.trim()}`, 80, y, width - 160, 36, 3) }
     if (draft.notes.trim()) { y += 10; y = wrap(draft.notes, 80, y, width - 160, 36, 4) }
     ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
-    await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent)
+    await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent, { textRatio: 0.09, imageRatio: 0.3 })
     return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
   }
 
@@ -291,7 +291,7 @@ export function QuotationGenerator() {
 
   const renderPaper = (interactive: boolean) => (
     <article className="document-preview quotation-paper" dir="auto" style={{ '--quotation-accent': draft.accent || template.accent, '--quotation-soft': template.soft, '--quotation-ink': template.ink } as React.CSSProperties}>
-      <WatermarkOverlay value={draft.watermark} interactive={interactive} color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
+      <WatermarkOverlay value={draft.watermark} interactive={interactive} allowCopy color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
       <div className="quotation-paper-top">
         <div className="quotation-paper-brand">
           {draft.logo && <img className="quotation-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}

@@ -66,7 +66,7 @@ const defaultDraft = (): Draft => ({
   lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '500' }],
   tax: '0', discount: '0', shipping: '0', amountPaid: '0',
   paymentDetails: '', paymentTerms: 'Please pay by the due date shown above.', notes: 'Thank you for your business.',
-  template: 'Classic Navy', accent: '#243b59', watermark: defaultWatermark({ opacity: 10, rotation: -28 }), logo: '',
+  template: 'Classic Navy', accent: '#243b59', watermark: defaultWatermark({ opacity: 10, rotation: 0 }), logo: '',
 })
 
 function totalsFor(draft: Draft) {
@@ -283,7 +283,7 @@ export function InvoiceGenerator() {
     if (draft.paymentTerms.trim()) { y += 10; y = wrap(`Payment terms: ${draft.paymentTerms.trim()}`, 80, y, width - 160, 36, 3) }
     if (draft.notes.trim()) { y += 10; y = wrap(draft.notes, 80, y, width - 160, 36, 4) }
     ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
-    await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent)
+    await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent, { textRatio: 0.09, imageRatio: 0.3 })
     return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
   }
 
@@ -331,7 +331,7 @@ export function InvoiceGenerator() {
 
   const renderPaper = (interactive: boolean) => (
     <article className="document-preview invoice-paper" dir="auto" style={{ '--invoice-accent': draft.accent || template.accent, '--invoice-soft': template.soft, '--invoice-ink': template.ink } as React.CSSProperties}>
-      <WatermarkOverlay value={draft.watermark} interactive={interactive} color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
+      <WatermarkOverlay value={draft.watermark} interactive={interactive} allowCopy color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
       <div className="invoice-paper-top">
         <div className="invoice-paper-brand">
           {draft.logo && <img className="invoice-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
@@ -516,7 +516,7 @@ export function InvoiceGenerator() {
           <p className="invoice-help">PNG, JPG or WebP up to 5 MB. The logo never leaves this browser.</p>
           <h4>Watermark</h4>
           <div className="invoice-chip-grid">
-            {watermarkPresets.map(item => <button type="button" key={item || 'none'} className={draft.watermark.type === 'text' && draft.watermark.text === item ? 'is-active' : ''} aria-pressed={draft.watermark.type === 'text' && draft.watermark.text === item} onClick={() => set('watermark', { ...draft.watermark, type: 'text', text: item })}>{item || 'None'}</button>)}
+            {watermarkPresets.map(item => <button type="button" key={item || 'none'} className={draft.watermark.type === 'text' && draft.watermark.text === item ? 'is-active' : ''} aria-pressed={draft.watermark.type === 'text' && draft.watermark.text === item} onClick={() => set('watermark', item && !draft.watermark.text.trim() && !draft.watermark.image ? { ...draft.watermark, type: 'text', text: item, x: 50, y: 50, rotation: 0, scale: 1, copies: undefined } : { ...draft.watermark, type: 'text', text: item })}>{item || 'None'}</button>)}
           </div>
           <WatermarkControls value={draft.watermark} placeholder="e.g. PAID" onChange={value => set('watermark', value)} />
         </div>}

@@ -1702,3 +1702,8 @@
 @media(min-width:861px){
   .greeting-no-scroll-studio:not(.is-mobile-app){max-width:100%!important}
 }
+
+/* Letterhead text watermark: the handle box hugs the text (it was a fixed
+   30.25cqw square, which also clamped dragging); image watermarks keep
+   their square box matching the exported 180/595 width. */
+.letter-page span.letter-watermark-handle{width:auto;height:auto;max-width:92cqw}
