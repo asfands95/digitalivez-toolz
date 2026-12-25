@@ -864,8 +864,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const theme = OCCASION_THEME[occasion]
   const storageKey = 'digitalivez-premium-studio-' + occasion + '-v1'
   const [project, setProject] = useState<Project>(() => createProject(occasion))
-  const [tab, setTab] = useState<'design' | 'content' | 'elements' | 'brand' | 'print'>('design')
-  const [activePanel, setActivePanel] = useState<'templates' | 'design' | 'content' | 'elements' | 'brand' | 'print' | null>(null)
+  const [tab, setTab] = useState<'design' | 'content' | 'elements' | 'brand' | 'print' | 'share'>('design')
+  const [activePanel, setActivePanel] = useState<'templates' | 'design' | 'content' | 'elements' | 'brand' | 'print' | 'share' | null>(null)
   const [panelExpanded, setPanelExpanded] = useState(false)
   const [preview, setPreview] = useState(false)
   const [fullPreview, setFullPreview] = useState(false)
@@ -1491,11 +1491,22 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         <div className="greeting-tool-launchers flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
           {occasion === 'christmas' && <button type="button" onClick={() => { historyRef.current = { past: [], future: [] }; setProject(createProject(occasion)); setSelectedLayer(null); setPanelExpanded(false); setActivePanel(null); setStatus('A blank Christmas card is ready to design.') }} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d9bd7b]/60 bg-[#fff8e9] px-3.5 text-sm font-semibold text-[#785316] transition hover:bg-white"><Plus size={16}/> Start with Blank</button>}
           <button type="button" onClick={() => setActivePanel(current => current === 'templates' ? null : 'templates')} aria-expanded={activePanel === 'templates'} aria-pressed={activePanel === 'templates'} className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (activePanel === 'templates' ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}><LayoutTemplate size={16}/> Templates</button>
+          {occasion === 'christmas' && <>
+            <span className="greeting-rail-divider" aria-hidden="true" />
+            {project.mode === 'card' ? <>
+              <button type="button" className="greeting-face-rail" aria-pressed={project.activeFace === 'front'} onClick={() => setActiveFace('front')}><PanelTop size={16}/> Front</button>
+              <button type="button" className="greeting-face-rail" aria-pressed={project.activeFace === 'back'} onClick={() => setActiveFace('back')}><PanelTop size={16}/> Back</button>
+            </> : <>
+              <button type="button" className="greeting-face-rail" aria-pressed={!sheetInside} onClick={() => setActiveFace('front')}><PanelTop size={16}/> Outside</button>
+              <button type="button" className="greeting-face-rail" aria-pressed={sheetInside} onClick={() => setActiveFace('insideCenter')}><PanelTop size={16}/> Inside</button>
+            </>}
+          </>}
           {tabButton('design', 'Design', Palette)}
           {tabButton('content', 'Content', Type)}
           {tabButton('elements', 'Elements', Layers3)}
           {tabButton('brand', 'Business', BadgeCheck)}
-          {tabButton('print', occasion === 'christmas' ? 'Export & Print' : 'Print', Printer)}
+          {tabButton('print', occasion === 'christmas' ? 'Export' : 'Print', Printer)}
+          {occasion === 'christmas' && tabButton('share', 'Share & Send', Share2)}
           {occasion === 'christmas' && <label className="greeting-open-project" title="Open a saved project"><FolderOpen size={16}/><span>Open project</span><input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }}/></label>}
         </div>
         <span className="hidden shrink-0 text-[10px] font-semibold text-[#8b958d] sm:block">{project.mode === 'trifold' ? 'Six-panel brochure' : 'Two-sided greeting card'} · {faceName(project.activeFace)}</span>
@@ -1547,45 +1558,6 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             </div>
 
           </div>
-          <div className="mt-4">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-[10px] font-bold uppercase tracking-[.18em] text-white/45">{project.mode === 'card' ? 'CARD SIDES' : 'BROCHURE PANELS'}</p>
-              <span className="text-[10px] text-white/35">{project.mode === 'card' ? '2 editable sides' : '6 editable panels · 2 print pages'}</span>
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-2">
-              {(project.mode === 'card' ? (['front', 'back'] as FaceKey[]) : (sheetInside ? TRI_INSIDE : TRI_OUTSIDE)).map((face, index) => {
-                const d = project.faces[face]
-                const chosen = project.activeFace === face
-                return <button key={face} type="button" onClick={() => setActiveFace(face)} aria-pressed={chosen}
-                  className={'group min-w-[118px] flex-1 rounded-xl border p-2 text-left transition sm:min-w-0 ' + (chosen ? 'border-[#d9bd7b] bg-[#d9bd7b]/10 shadow-[0_0_0_1px_rgba(217,189,123,.18)]' : 'border-white/10 bg-white/[.035] hover:bg-white/[.07]')}>
-                  <span className="mb-2 block h-12 rounded-lg border border-white/10" style={{ background: 'linear-gradient(145deg,' + d.backgroundA + ',' + d.backgroundB + ')' }}>
-                    <span className="flex h-full items-center justify-center font-serif text-[10px]" style={{ color: d.headlineColor }}>{d.headline.slice(0, 18)}</span>
-                  </span>
-                  <span className={'block truncate text-[10px] font-semibold ' + (chosen ? 'text-[#f1dba9]' : 'text-white/65')}>{faceName(face)}</span>
-                  <span className="mt-0.5 block text-[9px] text-white/35">{d.layers.length} elements</span>
-                </button>
-              })}
-            </div>
-            {project.mode === 'trifold' && <div className="mt-1 flex gap-2">
-              <button type="button" className={'min-h-9 rounded-lg px-3 text-[10px] font-semibold ' + (!sheetInside ? 'bg-[#d9bd7b] text-[#172820]' : 'bg-white/5 text-white/65')} onClick={() => setActiveFace('front')}>Outside · front / back / flap</button>
-              <button type="button" className={'min-h-9 rounded-lg px-3 text-[10px] font-semibold ' + (sheetInside ? 'bg-[#d9bd7b] text-[#172820]' : 'bg-white/5 text-white/65')} onClick={() => setActiveFace('insideCenter')}>Inside · three panels</button>
-            </div>}
-          </div>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <button type="button" className={primaryButton} disabled={busy} onClick={() => exportImage('image/png')}><Download size={15} /> Download PNG</button>
-            <button type="button" className={smallButton} disabled={busy} onClick={() => exportImage('image/jpeg')}><FileImage size={15} /> JPEG</button>
-            <button type="button" className={smallButton} disabled={busy} onClick={exportPdf}><FileText size={15} /> Print-ready PDF</button>
-            <button type="button" className={smallButton} disabled={busy} onClick={shareDesign}><Share2 size={15} /> Share image</button>
-            <button type="button" className={smallButton} disabled={busy} onClick={exportBundle}><FolderOpen size={15} /> Complete bundle</button>
-          </div>
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://wa.me/?text=' + shareCaption + '%20' + sharePage} target="_blank" rel="noreferrer">WhatsApp</a>
-            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://t.me/share/url?url=' + sharePage + '&text=' + shareCaption} target="_blank" rel="noreferrer">Telegram</a>
-            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://twitter.com/intent/tweet?text=' + shareCaption + '&url=' + sharePage} target="_blank" rel="noreferrer">X</a>
-            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'https://www.facebook.com/sharer/sharer.php?u=' + sharePage} target="_blank" rel="noreferrer">Facebook</a>
-            <a className="rounded-full border border-white/10 bg-white/[.04] px-3 py-2 text-[10px] font-semibold text-white/60 hover:bg-white/10" href={'mailto:?subject=' + shareSubject + '&body=' + shareCaption + '%0A' + sharePage}>Email</a>
-          </div>
-          <p className="mt-2 text-center text-[10px] leading-relaxed text-white/35">Share image uses your device's native share sheet where available. Social links share the greeting text and studio URL. Artwork is rendered locally in your browser; photos and business details are not uploaded.</p>
           {status && <div role="status" aria-live="polite" className="mt-3 rounded-xl border border-[#d5b870]/20 bg-[#d5b870]/10 px-3.5 py-2.5 text-xs text-[#f3e5c7]">{busy && <LoaderCircle className="mr-2 inline animate-spin" size={13} />}{status}</div>}
         </div>
 
@@ -1735,6 +1707,32 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <div><label className={labelClass}>Logo file</label><label className={smallButton + ' w-full cursor-pointer'}><Upload size={14} /> {project.brand.logo ? 'Replace business logo' : 'Upload transparent logo'}<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="sr-only" onChange={e => { const file = e.target.files?.[0]; e.currentTarget.value = ''; if (!file) return; if (file.size > 5 * 1024 * 1024) { setStatus('Logo must be smaller than 5 MB.'); return } const reader = new FileReader(); reader.onload = () => patchBrand({ logo: String(reader.result || ''), enabled: true }); reader.readAsDataURL(file) }} /></label>{project.brand.logo && <button type="button" onClick={() => patchBrand({ logo: '' })} className="mt-2 text-[10px] font-semibold text-[#a15f56]">Remove logo</button>}</div>
               <label className="flex min-h-11 items-center gap-2 text-xs text-[#68766d]"><input type="checkbox" checked={project.brand.qrEnabled} onChange={e => patchBrand({ qrEnabled: e.target.checked })} className="h-4 w-4 accent-[#315c4d]" /><QrCode size={15} /> Add a scannable QR code to the back / contact panel</label>
               <div className="rounded-xl border border-[#e2e4dd] bg-[#f0f2ec] p-3 text-[10px] leading-relaxed text-[#728078]">Business name, logo, contact details and QR are designed for the reverse side or inside-right panel. Review placement and safe margins before sending to print.</div>
+            </>}
+
+            {tab === 'share' && occasion === 'christmas' && <>
+              <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
+                <p className="text-sm font-bold text-[#31473b]">Share your card</p>
+                <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Share the current design using your device or a social channel.</p>
+                <button type="button" className={primaryButton + ' mt-3 w-full'} disabled={busy} onClick={shareDesign}><Share2 size={14}/> Share image</button>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <a className={smallButton} href={'https://wa.me/?text=' + shareCaption + '%20' + sharePage} target="_blank" rel="noreferrer">WhatsApp</a>
+                  <a className={smallButton} href={'https://t.me/share/url?url=' + sharePage + '&text=' + shareCaption} target="_blank" rel="noreferrer">Telegram</a>
+                  <a className={smallButton} href={'https://twitter.com/intent/tweet?text=' + shareCaption + '&url=' + sharePage} target="_blank" rel="noreferrer">X</a>
+                  <a className={smallButton} href={'https://www.facebook.com/sharer/sharer.php?u=' + sharePage} target="_blank" rel="noreferrer">Facebook</a>
+                  <a className={smallButton + ' col-span-2'} href={'mailto:?subject=' + shareSubject + '&body=' + shareCaption + '%0A' + sharePage}>Email</a>
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
+                <p className="text-sm font-bold text-[#31473b]">Send or download</p>
+                <p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">Choose a file format for printing, messaging or archiving.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button type="button" className={primaryButton + ' w-full'} disabled={busy} onClick={() => exportImage('image/png')}><Download size={14}/> PNG</button>
+                  <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={() => exportImage('image/jpeg')}><FileImage size={14}/> JPEG</button>
+                  <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={exportPdf}><FileText size={14}/> Print PDF</button>
+                  <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={exportBundle}><FolderOpen size={14}/> Full bundle</button>
+                </div>
+              </div>
+              <p className="text-[10px] leading-relaxed text-[#89938b]">Artwork is rendered locally in your browser. Social links share the greeting text and studio URL; Share image uses your device’s native share sheet where available.</p>
             </>}
 
             {tab === 'print' && <>
