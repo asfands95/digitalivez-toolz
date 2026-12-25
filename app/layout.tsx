@@ -38,6 +38,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   colorScheme: 'light dark',
   themeColor: '#0b1f4a',
+  // The on-screen keyboard overlays the visual viewport instead of resizing
+  // the layout, so opening it never collapses or scrolls the studio preview.
+  interactiveWidget: 'resizes-visual',
 }
 
 export default function RootLayout({

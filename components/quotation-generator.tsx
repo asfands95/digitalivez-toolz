@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Minimize2, ClipboardList, Copy, Download, Eye, FileText, ImagePlus, Minus, Palette, Plus, Printer, RotateCcw, Share2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react'
 import { currencies } from '@/lib/tools'
+import { WatermarkControls, WatermarkOverlay, clearedWatermark, defaultWatermark, drawWatermarkCanvas, migrateWatermark, type WatermarkValue } from './watermark'
+import { useMobileAppShell } from './mobile-app-shell'
 
 type Line = { id: string; description: string; quantity: string; price: string }
 type Tab = 'details' | 'items' | 'terms' | 'design' | 'export'
@@ -52,7 +54,7 @@ type Draft = {
   business: string; businessEmail: string; businessAddress: string; client: string; clientEmail: string; clientAddress: string
   number: string; issued: string; validUntil: string; currency: string; lines: Line[]; tax: string; discount: string
   status: Status; deposit: string; scope: string; exclusions: string; paymentTerms: string; notes: string; preparedBy: string
-  template: string; accent: string; watermark: string; watermarkOpacity: number; logo: string
+  template: string; accent: string; watermark: WatermarkValue; logo: string
 }
 const defaultDraft = (): Draft => ({
   business: 'Your Business', businessEmail: '', businessAddress: '', client: 'Customer name', clientEmail: '', clientAddress: '',
@@ -60,7 +62,7 @@ const defaultDraft = (): Draft => ({
   lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '500' }],
   tax: '0', discount: '0', status: 'Draft', deposit: '0',
   scope: '', exclusions: '', paymentTerms: '', notes: 'Thank you for considering us. Reply to accept this quotation and we will schedule the work.',
-  preparedBy: '', template: 'Classic Navy', accent: '#243b59', watermark: '', watermarkOpacity: 10, logo: '',
+  preparedBy: '', template: 'Classic Navy', accent: '#243b59', watermark: defaultWatermark({ opacity: 10, rotation: -28 }), logo: '',
 })
 
 function totalsFor(draft: Draft) {
@@ -115,7 +117,7 @@ export function QuotationGenerator() {
           ...base, ...parsed, lines,
           currency: currencies.some(item => item.code === parsed.currency) ? String(parsed.currency) : base.currency,
           status: statuses.includes(parsed.status as Status) ? parsed.status as Status : base.status,
-          watermarkOpacity: Math.min(60, Math.max(0, Number(parsed.watermarkOpacity) || 0)),
+          watermark: migrateWatermark(parsed.watermark, (parsed as { watermarkOpacity?: unknown }).watermarkOpacity, base.watermark),
           logo: typeof parsed.logo === 'string' && parsed.logo.startsWith('data:image/') ? parsed.logo : '',
         })
         setMessage('Draft restored from this browser.')
@@ -130,7 +132,7 @@ export function QuotationGenerator() {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
       } catch {
-        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, logo: '' })) } catch { /* storage unavailable */ }
+        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, logo: '', watermark: { ...draft.watermark, image: '' } })) } catch { /* storage unavailable */ }
       }
     }, 350)
     return () => window.clearTimeout(timer)
@@ -247,11 +249,7 @@ export function QuotationGenerator() {
     if (draft.paymentTerms.trim()) { y += 10; y = wrap(`Payment terms: ${draft.paymentTerms.trim()}`, 80, y, width - 160, 36, 3) }
     if (draft.notes.trim()) { y += 10; y = wrap(draft.notes, 80, y, width - 160, 36, 4) }
     ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
-    if (draft.watermark.trim()) {
-      ctx.save(); ctx.translate(width / 2, height / 2); ctx.rotate(-0.5)
-      ctx.globalAlpha = Math.min(0.6, draft.watermarkOpacity / 100); ctx.fillStyle = accent
-      ctx.font = '800 130px Arial'; ctx.textAlign = 'center'; ctx.fillText(draft.watermark.trim().slice(0, 18), 0, 0); ctx.restore()
-    }
+    await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent)
     return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
   }
 
@@ -279,12 +277,7 @@ export function QuotationGenerator() {
       <input dir="auto" value={String(draft[key])} onChange={event => set(key, event.target.value as never)} {...props} />
     </label>
   )
-  useEffect(() => {
-    if (!appOpen) return
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = prev }
-  }, [appOpen])
+  useMobileAppShell(appOpen, tab, '.quotation-controls')
   const tabs: { id: Tab; label: string; icon: typeof FileText }[] = [
     { id: 'details', label: 'Details', icon: FileText }, { id: 'items', label: 'Items', icon: ClipboardList },
     { id: 'terms', label: 'Terms', icon: Wallet }, { id: 'design', label: 'Design', icon: Palette },
@@ -296,9 +289,9 @@ export function QuotationGenerator() {
     draft.paymentTerms.trim() ? `Payment terms: ${draft.paymentTerms.trim()}` : '',
   ].filter(Boolean).join('\n')
 
-  const paper = (
+  const renderPaper = (interactive: boolean) => (
     <article className="document-preview quotation-paper" dir="auto" style={{ '--quotation-accent': draft.accent || template.accent, '--quotation-soft': template.soft, '--quotation-ink': template.ink } as React.CSSProperties}>
-      {draft.watermark.trim() && <div className="quotation-watermark" style={{ opacity: draft.watermarkOpacity / 100 }} aria-hidden="true">{draft.watermark.trim()}</div>}
+      <WatermarkOverlay value={draft.watermark} interactive={interactive} color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
       <div className="quotation-paper-top">
         <div className="quotation-paper-brand">
           {draft.logo && <img className="quotation-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
@@ -361,12 +354,12 @@ export function QuotationGenerator() {
       <aside className="quotation-stage" aria-label="Live quotation preview">
         <div className="quotation-stage-toolbar"><span className="quotation-stage-label">LIVE PREVIEW</span><span className="doc-stage-actions"><button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-expanded={!previewCollapsed}>{previewCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />} {previewCollapsed ? 'Show' : 'Hide'}</button><button type="button" className="quotation-full-preview" onClick={openFullPreview}><Eye size={15} /> Full Preview</button></span></div>
         <div className="document-output quotation-output" tabIndex={0} aria-label="Scrollable quotation preview">
-          {paper}
+          {renderPaper(true)}
         </div>
         <p className="quotation-stage-status" role="status"><ShieldCheck size={15} /> {message || 'Your quotation details stay in this browser.'}</p>
       </aside>
 
-      <div className="quotation-controls" onFocus={() => { if (appOpen && window.matchMedia('(max-width: 900px)').matches) setPreviewCollapsed(true) }}>
+      <div className="quotation-controls">
         {tab === 'details' && <div className="quotation-panel">
           <h3>Business &amp; customer</h3>
           <div className="quotation-input-grid">
@@ -477,11 +470,7 @@ export function QuotationGenerator() {
             {draft.logo && <button type="button" className="quotation-icon-button" aria-label="Remove logo" onClick={() => set('logo', '')}><X size={15} /></button>}
           </div>
           <p className="quotation-help">PNG, JPG or WebP up to 5 MB. The logo never leaves this browser.</p>
-          <div className="quotation-input-grid">
-            {field('Watermark text (optional)', 'watermark', { maxLength: '18', placeholder: 'e.g. DRAFT' })}
-            <label className="quotation-field"><span>Watermark opacity · {draft.watermarkOpacity}%</span>
-              <input type="range" min="0" max="40" value={draft.watermarkOpacity} disabled={!draft.watermark.trim()} onChange={event => set('watermarkOpacity', Number(event.target.value))} /></label>
-          </div>
+          <WatermarkControls value={draft.watermark} placeholder="e.g. DRAFT" onChange={value => set('watermark', value)} />
         </div>}
 
         {tab === 'export' && <div className="quotation-panel">
@@ -525,7 +514,7 @@ export function QuotationGenerator() {
         </div>
       </div>
       <div className="stamp-full-art letterhead-full-art doc-full-art" tabIndex={0} aria-label="Scrollable quotation full preview">
-        <div className="doc-full-paper" style={{ zoom: previewZoom / 100 } as React.CSSProperties}>{paper}</div>
+        <div className="doc-full-paper" style={{ zoom: previewZoom / 100 } as React.CSSProperties}>{renderPaper(false)}</div>
       </div>
       <p>Press Escape to return to the editor</p>
     </div>}

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { RotateCw } from 'lucide-react'
+import { RotateCw, X } from 'lucide-react'
 
 type ResizeDirection = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw'
 type Gesture = {
@@ -30,7 +30,7 @@ function constrainPosition(value: number, minimum: number, maximum: number, snap
   return Math.max(firstSnap, Math.min(lastSnap, Math.round(value / snapStep) * snapStep))
 }
 
-export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: controlledScale, onScale, label, selected = false, onSelect, snapToGrid = false, children }: {
+export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: controlledScale, onScale, label, selected: controlledSelected, onSelect, onDelete, snapToGrid = false, className = '', children }: {
   x: number
   y: number
   rotation: number
@@ -42,11 +42,15 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
   label: string
   selected?: boolean
   onSelect?: () => void
+  onDelete?: () => void
+  className?: string
   children: React.ReactNode
 }) {
   const gesture = useRef<Gesture | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const [localScale, setLocalScale] = useState({ x: 1, y: 1 })
+  const [localSelected, setLocalSelected] = useState(false)
+  const selected = controlledSelected ?? localSelected
   const scale = controlledScale ?? localScale
   const latest = useRef({ x, y, rotation, onMove, onRotate, scale, onScale, snapToGrid })
   latest.current = { x, y, rotation, onMove, onRotate, scale, onScale, snapToGrid }
@@ -96,7 +100,17 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
     }
   }, [])
 
+  useEffect(() => {
+    if (controlledSelected !== undefined || !localSelected) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (stage.current && !stage.current.contains(event.target as Node)) setLocalSelected(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [controlledSelected, localSelected])
+
   const begin = (event: React.PointerEvent<HTMLElement>, mode: Gesture['mode'], direction?: ResizeDirection) => {
+    setLocalSelected(true)
     onSelect?.()
     const bounds = stage.current?.parentElement?.getBoundingClientRect()
     const elementBounds = stage.current?.getBoundingClientRect()
@@ -115,8 +129,8 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
       originY: y,
       startScaleX: scale.x,
       startScaleY: scale.y,
-      width: elementBounds.width,
-      height: elementBounds.height,
+      width: stage.current?.offsetWidth || elementBounds.width,
+      height: stage.current?.offsetHeight || elementBounds.height,
     }
     event.preventDefault()
     event.stopPropagation()
@@ -133,14 +147,16 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
     else if (event.key === 'ArrowRight') onMove(constrainPosition(x + amount, insetX, 100 - insetX, snapStep), y)
     else if (event.key === 'ArrowUp') onMove(x, constrainPosition(y - amount, insetY, 100 - insetY, snapStep))
     else if (event.key === 'ArrowDown') onMove(x, constrainPosition(y + amount, insetY, 100 - insetY, snapStep))
+    else if ((event.key === 'Delete' || event.key === 'Backspace') && onDelete) onDelete()
     else return
     event.preventDefault()
   }
 
-  return <div ref={stage} className={`watermark-positioner${selected ? ' is-selected' : ''}`} style={{ left: `${x}%`, top: `${y}%`, transform: `translate(-50%, -50%) rotate(${rotation}deg) scale(${scale.x}, ${scale.y})` }} onPointerDown={event => begin(event, 'move')} onKeyDown={nudge} role="group" aria-label={`${label} placement; use arrow keys to move`} tabIndex={0}>
+  return <div ref={stage} className={`watermark-positioner${selected ? ' is-selected' : ''}${className ? ' ' + className : ''}`} style={{ left: `${x}%`, top: `${y}%`, transform: `translate(-50%, -50%) rotate(${rotation}deg) scale(${scale.x}, ${scale.y})` }} onPointerDown={event => begin(event, 'move')} onKeyDown={nudge} role="group" aria-label={`${label} placement; use arrow keys to move`} tabIndex={0}>
     {children}
     <span className="watermark-positioner-outline" aria-hidden="true"/>
     {resizeDirections.map(direction => <button key={direction} type="button" className={`watermark-positioner-resize watermark-positioner-resize-${direction}`} aria-label={`Drag to resize ${label} ${direction}`} title={`Drag to resize ${label}`} onPointerDown={event => begin(event, 'resize', direction)} onClick={event => event.stopPropagation()}/>) }
     <button type="button" className="watermark-positioner-rotate" aria-label={`Drag to rotate ${label}`} title="Drag to rotate" onPointerDown={event => begin(event, 'rotate')} onClick={event => event.stopPropagation()}><RotateCw aria-hidden="true"/></button>
+    {onDelete && selected && <button type="button" className="watermark-positioner-delete" aria-label={`Delete ${label}`} title={`Delete ${label}`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setLocalSelected(false); onDelete() }}><X aria-hidden="true"/></button>}
   </div>
 }
