@@ -903,6 +903,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const canvasWrapRef = useRef<HTMLDivElement>(null)
   const [canvasBox, setCanvasBox] = useState({ x: 0, y: 0, w: 0, h: 0 })
+  const [wrapBox, setWrapBox] = useState({ w: 0, h: 0 })
   const imagesRef = useRef(new Map<string, HTMLImageElement>())
   // Always redraw with the latest project: image-load callbacks registered
   // before a sticker was added must not paint the stale pre-add project.
@@ -918,6 +919,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     if (!wrap || !canvas) return
     const measure = () => {
       const wr = wrap.getBoundingClientRect()
+      setWrapBox(prev => Math.abs(prev.w - wr.width) < 0.5 && Math.abs(prev.h - wr.height) < 0.5 ? prev : { w: wr.width, h: wr.height })
       const cr = canvas.getBoundingClientRect()
       setCanvasBox(prev => {
         const next = { x: cr.left - wr.left, y: cr.top - wr.top, w: cr.width, h: cr.height }
@@ -962,7 +964,12 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const currentSize = CARD_SIZES[project.size]
   const selectedPaper = PRINT_SIZES[project.print.paper]
   const triFoldAspect = isLandscapePaper(project.print.paper) ? selectedPaper.w / selectedPaper.h : selectedPaper.h / selectedPaper.w
-    const sheetInside = project.activeFace === 'insideLeft' || project.activeFace === 'insideCenter' || project.activeFace === 'insideRight'
+    const cardAspect = project.mode === 'trifold' ? triFoldAspect : currentSize.w / currentSize.h
+  // Exact-aspect display size measured in JS: CSS container-unit formulas plus
+  // legacy max-height clamps stretched the desktop editor canvas (QA5).
+  const canvasDisplayW = wrapBox.w > 0 && wrapBox.h > 0 ? Math.max(1, Math.min(wrapBox.w, wrapBox.h * cardAspect)) : 0
+  const canvasDisplayH = canvasDisplayW > 0 ? canvasDisplayW / cardAspect : 0
+  const sheetInside = project.activeFace === 'insideLeft' || project.activeFace === 'insideCenter' || project.activeFace === 'insideRight'
   const currentSheet = sheetInside ? TRI_INSIDE : TRI_OUTSIDE
   const availableGreetings = useMemo(() => {
     const all = GREETINGS[occasion]
@@ -1264,6 +1271,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       }
       const target = e.target as HTMLElement | null
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+      if (e.key === 'Escape') { setSelectedLayer(null); return }
       if (!selectedLayer) return
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteLayer(selectedLayer); return }
       const step = e.shiftKey ? 0.02 : 0.005
@@ -1704,7 +1712,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               </>}
             </div>
           </div>}
-          <div className="greeting-canvas-stage relative flex min-h-[360px] flex-1 items-start justify-center overflow-hidden rounded-[24px] border px-3 pb-3 pt-3 sm:min-h-[480px] sm:px-5 sm:pb-5 sm:pt-4" style={{ backgroundColor: previewStageColor, borderColor: previewEdgeColor }}>
+          <div onPointerDown={e => { if (!(e.target instanceof Element) || !e.target.closest('canvas,button')) setSelectedLayer(null) }} className="greeting-canvas-stage relative flex min-h-[360px] flex-1 items-start justify-center overflow-hidden rounded-[24px] border px-3 pb-3 pt-3 sm:min-h-[480px] sm:px-5 sm:pb-5 sm:pt-4" style={{ backgroundColor: previewStageColor, borderColor: previewEdgeColor }}>
             <div className="pointer-events-none absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(225,203,151,.35) .65px,transparent .65px)', backgroundSize: '22px 22px' }} />
             <div className="pointer-events-none absolute left-[12%] top-[15%] h-28 w-28 rounded-full bg-[#d9bd7b]/10 blur-3xl" />
             <div className="pointer-events-none absolute bottom-[9%] right-[14%] h-36 w-36 rounded-full bg-[#8fb6ac]/10 blur-3xl" />
@@ -1712,7 +1720,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <canvas ref={canvasRef} role="img" aria-label={project.mode === 'trifold' ? 'Tri-fold Left Center Right panel preview. Tap a panel to select it.' : theme.name + ' card design preview'}
                 onPointerDown={e => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
                 className="greeting-card-canvas block touch-none"
-                style={{ border: '1px solid ' + previewEdgeColor, boxShadow: '0 28px 70px -20px rgba(0,0,0,.48)' }} />
+                style={{ border: '1px solid ' + previewEdgeColor, boxShadow: '0 28px 70px -20px rgba(0,0,0,.48)', ...(canvasDisplayW > 0 ? { width: canvasDisplayW + 'px', height: canvasDisplayH + 'px' } : {}) }} />
               {!preview && selectedLayer && canvasBox.w > 0 && (() => {
                 const layer = design.layers.find(item => item.id === selectedLayer)
                 if (!layer) return null
