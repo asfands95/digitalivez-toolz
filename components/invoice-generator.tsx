@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Minimize2, ClipboardList, Copy, Download, Eye, FileText, ImagePlus, Minus, Palette, Plus, Printer, RotateCcw, Share2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react'
 import { currencies } from '@/lib/tools'
+import { WatermarkControls, WatermarkOverlay, clearedWatermark, defaultWatermark, drawWatermarkCanvas, migrateWatermark, type WatermarkValue } from './watermark'
+import { useMobileAppShell } from './mobile-app-shell'
 
 type Line = { id: string; description: string; quantity: string; price: string }
 type Tab = 'details' | 'items' | 'payment' | 'design' | 'export'
@@ -56,7 +58,7 @@ type Draft = {
   number: string; reference: string; issued: string; dueDate: string; currency: string; lines: Line[]
   tax: string; discount: string; shipping: string; amountPaid: string
   paymentDetails: string; paymentTerms: string; notes: string
-  template: string; accent: string; watermark: string; watermarkOpacity: number; logo: string
+  template: string; accent: string; watermark: WatermarkValue; logo: string
 }
 const defaultDraft = (): Draft => ({
   business: 'Your Business', businessEmail: '', businessAddress: '', client: 'Customer name', clientEmail: '', clientAddress: '',
@@ -64,7 +66,7 @@ const defaultDraft = (): Draft => ({
   lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '500' }],
   tax: '0', discount: '0', shipping: '0', amountPaid: '0',
   paymentDetails: '', paymentTerms: 'Please pay by the due date shown above.', notes: 'Thank you for your business.',
-  template: 'Classic Navy', accent: '#243b59', watermark: '', watermarkOpacity: 10, logo: '',
+  template: 'Classic Navy', accent: '#243b59', watermark: defaultWatermark({ opacity: 10, rotation: -28 }), logo: '',
 })
 
 function totalsFor(draft: Draft) {
@@ -140,8 +142,7 @@ export function InvoiceGenerator() {
           notes: text(parsed.notes, base.notes),
           template: templates.some(item => item.name === parsed.template) ? String(parsed.template) : base.template,
           accent: typeof parsed.accent === 'string' && /^#[0-9a-f]{6}$/i.test(parsed.accent) ? parsed.accent : base.accent,
-          watermark: text(parsed.watermark, ''),
-          watermarkOpacity: Math.min(60, Math.max(0, Number(parsed.watermarkOpacity) || 0)),
+          watermark: migrateWatermark(parsed.watermark, (parsed as { watermarkOpacity?: unknown }).watermarkOpacity, base.watermark),
           logo: typeof parsed.logo === 'string' && parsed.logo.startsWith('data:image/') ? parsed.logo : '',
         })
         setMessage('Draft restored from this browser.')
@@ -156,7 +157,7 @@ export function InvoiceGenerator() {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
       } catch {
-        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, logo: '' })) } catch { /* storage unavailable */ }
+        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, logo: '', watermark: { ...draft.watermark, image: '' } })) } catch { /* storage unavailable */ }
       }
     }, 350)
     return () => window.clearTimeout(timer)
@@ -282,11 +283,7 @@ export function InvoiceGenerator() {
     if (draft.paymentTerms.trim()) { y += 10; y = wrap(`Payment terms: ${draft.paymentTerms.trim()}`, 80, y, width - 160, 36, 3) }
     if (draft.notes.trim()) { y += 10; y = wrap(draft.notes, 80, y, width - 160, 36, 4) }
     ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
-    if (draft.watermark.trim()) {
-      ctx.save(); ctx.translate(width / 2, height / 2); ctx.rotate(-0.5)
-      ctx.globalAlpha = Math.min(0.6, draft.watermarkOpacity / 100); ctx.fillStyle = accent
-      ctx.font = '800 130px Arial'; ctx.textAlign = 'center'; ctx.fillText(draft.watermark.trim().slice(0, 18), 0, 0); ctx.restore()
-    }
+    await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent)
     return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
   }
 
@@ -314,12 +311,7 @@ export function InvoiceGenerator() {
       <input dir="auto" value={String(draft[key])} onChange={event => set(key, event.target.value as never)} {...props} />
     </label>
   )
-  useEffect(() => {
-    if (!appOpen) return
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = prev }
-  }, [appOpen])
+  useMobileAppShell(appOpen, tab, '.invoice-controls')
   const tabs: { id: Tab; label: string; icon: typeof FileText }[] = [
     { id: 'details', label: 'Details', icon: FileText }, { id: 'items', label: 'Items', icon: ClipboardList },
     { id: 'payment', label: 'Payment', icon: Wallet }, { id: 'design', label: 'Design', icon: Palette },
@@ -337,9 +329,9 @@ export function InvoiceGenerator() {
     : dueInDays === 0 ? 'Due today'
     : `Due in ${dueInDays} day${dueInDays === 1 ? '' : 's'}`
 
-  const paper = (
+  const renderPaper = (interactive: boolean) => (
     <article className="document-preview invoice-paper" dir="auto" style={{ '--invoice-accent': draft.accent || template.accent, '--invoice-soft': template.soft, '--invoice-ink': template.ink } as React.CSSProperties}>
-      {draft.watermark.trim() && <div className="invoice-watermark" style={{ opacity: draft.watermarkOpacity / 100 }} aria-hidden="true">{draft.watermark.trim()}</div>}
+      <WatermarkOverlay value={draft.watermark} interactive={interactive} color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
       <div className="invoice-paper-top">
         <div className="invoice-paper-brand">
           {draft.logo && <img className="invoice-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
@@ -403,12 +395,12 @@ export function InvoiceGenerator() {
       <aside className="invoice-stage" aria-label="Live invoice preview">
         <div className="invoice-stage-toolbar"><span className="invoice-stage-label">LIVE PREVIEW</span><span className="doc-stage-actions"><button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-expanded={!previewCollapsed}>{previewCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />} {previewCollapsed ? 'Show' : 'Hide'}</button><button type="button" className="invoice-full-preview" onClick={openFullPreview}><Eye size={15} /> Full Preview</button></span></div>
         <div className="document-output invoice-output" tabIndex={0} aria-label="Scrollable invoice preview">
-          {paper}
+          {renderPaper(true)}
         </div>
         <p className="invoice-stage-status" role="status"><ShieldCheck size={15} /> {message || 'Your invoice details stay in this browser.'}</p>
       </aside>
 
-      <div className="invoice-controls" onFocus={() => { if (appOpen && window.matchMedia('(max-width: 900px)').matches) setPreviewCollapsed(true) }}>
+      <div className="invoice-controls">
         {tab === 'details' && <div className="invoice-panel">
           <h3>Business &amp; customer</h3>
           <div className="invoice-input-grid">
@@ -524,13 +516,9 @@ export function InvoiceGenerator() {
           <p className="invoice-help">PNG, JPG or WebP up to 5 MB. The logo never leaves this browser.</p>
           <h4>Watermark</h4>
           <div className="invoice-chip-grid">
-            {watermarkPresets.map(item => <button type="button" key={item || 'none'} className={draft.watermark === item ? 'is-active' : ''} aria-pressed={draft.watermark === item} onClick={() => set('watermark', item)}>{item || 'None'}</button>)}
+            {watermarkPresets.map(item => <button type="button" key={item || 'none'} className={draft.watermark.type === 'text' && draft.watermark.text === item ? 'is-active' : ''} aria-pressed={draft.watermark.type === 'text' && draft.watermark.text === item} onClick={() => set('watermark', { ...draft.watermark, type: 'text', text: item })}>{item || 'None'}</button>)}
           </div>
-          <div className="invoice-input-grid">
-            {field('Watermark text (optional)', 'watermark', { maxLength: '18', placeholder: 'e.g. PAID' })}
-            <label className="invoice-field"><span>Watermark opacity · {draft.watermarkOpacity}%</span>
-              <input type="range" min="0" max="40" value={draft.watermarkOpacity} disabled={!draft.watermark.trim()} onChange={event => set('watermarkOpacity', Number(event.target.value))} /></label>
-          </div>
+          <WatermarkControls value={draft.watermark} placeholder="e.g. PAID" onChange={value => set('watermark', value)} />
         </div>}
 
         {tab === 'export' && <div className="invoice-panel">
@@ -575,7 +563,7 @@ export function InvoiceGenerator() {
         </div>
       </div>
       <div className="stamp-full-art letterhead-full-art doc-full-art" tabIndex={0} aria-label="Scrollable invoice full preview">
-        <div className="doc-full-paper" style={{ zoom: previewZoom / 100 } as React.CSSProperties}>{paper}</div>
+        <div className="doc-full-paper" style={{ zoom: previewZoom / 100 } as React.CSSProperties}>{renderPaper(false)}</div>
       </div>
       <p>Press Escape to return to the editor</p>
     </div>}

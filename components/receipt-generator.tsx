@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Minimize2, ClipboardList, Copy, Download, Eye, ImagePlus, Minus, Palette, Plus, Printer, Receipt, RotateCcw, Share2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react'
 import { currencies } from '@/lib/tools'
+import { WatermarkControls, WatermarkOverlay, clearedWatermark, defaultWatermark, drawWatermarkCanvas, migrateWatermark, type WatermarkValue } from './watermark'
+import { useMobileAppShell } from './mobile-app-shell'
 
 type Line = { id: string; description: string; quantity: string; price: string }
 type Tab = 'details' | 'items' | 'payment' | 'design' | 'export'
@@ -42,7 +44,7 @@ type Draft = {
   business: string; businessEmail: string; businessAddress: string; client: string; clientEmail: string; clientAddress: string
   number: string; issued: string; paidOn: string; currency: string; lines: Line[]; tax: string; discount: string
   method: string; reference: string; status: Status; amountPaid: string; notes: string; receivedBy: string
-  template: string; accent: string; watermark: string; watermarkOpacity: number; logo: string
+  template: string; accent: string; watermark: WatermarkValue; logo: string
 }
 const defaultDraft = (): Draft => ({
   business: 'Your Business', businessEmail: '', businessAddress: '', client: 'Customer name', clientEmail: '', clientAddress: '',
@@ -50,7 +52,7 @@ const defaultDraft = (): Draft => ({
   lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '125' }],
   tax: '0', discount: '0', method: 'Cash', reference: '', status: 'Paid', amountPaid: '',
   notes: 'Thank you for your business.', receivedBy: '', template: 'Classic Navy', accent: '#243b59',
-  watermark: '', watermarkOpacity: 10, logo: '',
+  watermark: defaultWatermark({ opacity: 10, rotation: -28 }), logo: '',
 })
 
 function totalsFor(draft: Draft) {
@@ -106,7 +108,7 @@ export function ReceiptGenerator() {
           currency: currencies.some(item => item.code === parsed.currency) ? String(parsed.currency) : base.currency,
           status: statuses.includes(parsed.status as Status) ? parsed.status as Status : base.status,
           method: methods.includes(parsed.method as typeof methods[number]) ? String(parsed.method) : base.method,
-          watermarkOpacity: Math.min(60, Math.max(0, Number(parsed.watermarkOpacity) || 0)),
+          watermark: migrateWatermark(parsed.watermark, (parsed as { watermarkOpacity?: unknown }).watermarkOpacity, base.watermark),
           logo: typeof parsed.logo === 'string' && parsed.logo.startsWith('data:image/') ? parsed.logo : '',
         })
         setMessage('Draft restored from this browser.')
@@ -121,7 +123,7 @@ export function ReceiptGenerator() {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
       } catch {
-        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, logo: '' })) } catch { /* storage unavailable */ }
+        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, logo: '', watermark: { ...draft.watermark, image: '' } })) } catch { /* storage unavailable */ }
       }
     }, 350)
     return () => window.clearTimeout(timer)
@@ -230,11 +232,7 @@ export function ReceiptGenerator() {
     if (draft.notes.trim()) { y += 26; ctx.fillStyle = '#5b6b7a'; ctx.font = '400 27px Arial'; y = wrap(draft.notes, 80, y, width - 160, 36, 5) }
     if (draft.receivedBy.trim()) { ctx.fillStyle = template.ink; ctx.font = '400 27px Arial'; ctx.fillText(`Received by: ${draft.receivedBy}`, 80, y + 30) }
     ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
-    if (draft.watermark.trim()) {
-      ctx.save(); ctx.translate(width / 2, height / 2); ctx.rotate(-0.5)
-      ctx.globalAlpha = Math.min(0.6, draft.watermarkOpacity / 100); ctx.fillStyle = accent
-      ctx.font = '800 130px Arial'; ctx.textAlign = 'center'; ctx.fillText(draft.watermark.trim().slice(0, 18), 0, 0); ctx.restore()
-    }
+    await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent)
     return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
   }
 
@@ -261,21 +259,16 @@ export function ReceiptGenerator() {
       <input dir="auto" value={String(draft[key])} onChange={event => set(key, event.target.value as never)} {...props} />
     </label>
   )
-  useEffect(() => {
-    if (!appOpen) return
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = prev }
-  }, [appOpen])
+  useMobileAppShell(appOpen, tab, '.receipt-controls')
   const tabs: { id: Tab; label: string; icon: typeof Receipt }[] = [
     { id: 'details', label: 'Details', icon: Receipt }, { id: 'items', label: 'Items', icon: ClipboardList },
     { id: 'payment', label: 'Payment', icon: Wallet }, { id: 'design', label: 'Design', icon: Palette },
     { id: 'export', label: 'Export', icon: Download },
   ]
 
-  const paper = (
+  const renderPaper = (interactive: boolean) => (
     <article className="document-preview receipt-paper" dir="auto" style={{ '--receipt-accent': draft.accent || template.accent, '--receipt-soft': template.soft, '--receipt-ink': template.ink } as React.CSSProperties}>
-      {draft.watermark.trim() && <div className="receipt-watermark" style={{ opacity: draft.watermarkOpacity / 100 }} aria-hidden="true">{draft.watermark.trim()}</div>}
+      <WatermarkOverlay value={draft.watermark} interactive={interactive} color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
       <div className="receipt-paper-top">
         <div className="receipt-paper-brand">
           {draft.logo && <img className="receipt-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
@@ -335,12 +328,12 @@ export function ReceiptGenerator() {
       <aside className="receipt-stage" aria-label="Live receipt preview">
         <div className="receipt-stage-toolbar"><span className="receipt-stage-label">LIVE PREVIEW</span><span className="doc-stage-actions"><button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-expanded={!previewCollapsed}>{previewCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />} {previewCollapsed ? 'Show' : 'Hide'}</button><button type="button" className="receipt-full-preview" onClick={openFullPreview}><Eye size={15} /> Full Preview</button></span></div>
         <div className="document-output receipt-output" tabIndex={0} aria-label="Scrollable receipt preview">
-          {paper}
+          {renderPaper(true)}
         </div>
         <p className="receipt-stage-status" role="status"><ShieldCheck size={15} /> {message || 'Your receipt details stay in this browser.'}</p>
       </aside>
 
-      <div className="receipt-controls" onFocus={() => { if (appOpen && window.matchMedia('(max-width: 900px)').matches) setPreviewCollapsed(true) }}>
+      <div className="receipt-controls">
         {tab === 'details' && <div className="receipt-panel">
           <h3>Business &amp; customer</h3>
           <div className="receipt-input-grid">
@@ -441,11 +434,7 @@ export function ReceiptGenerator() {
             {draft.logo && <button type="button" className="receipt-icon-button" aria-label="Remove logo" onClick={() => set('logo', '')}><X size={15} /></button>}
           </div>
           <p className="receipt-help">PNG, JPG or WebP up to 5 MB. The logo never leaves this browser.</p>
-          <div className="receipt-input-grid">
-            {field('Watermark text (optional)', 'watermark', { maxLength: '18', placeholder: 'e.g. PAID' })}
-            <label className="receipt-field"><span>Watermark opacity · {draft.watermarkOpacity}%</span>
-              <input type="range" min="0" max="40" value={draft.watermarkOpacity} disabled={!draft.watermark.trim()} onChange={event => set('watermarkOpacity', Number(event.target.value))} /></label>
-          </div>
+          <WatermarkControls value={draft.watermark} placeholder="e.g. PAID" onChange={value => set('watermark', value)} />
         </div>}
 
         {tab === 'export' && <div className="receipt-panel">
@@ -488,7 +477,7 @@ export function ReceiptGenerator() {
         </div>
       </div>
       <div className="stamp-full-art letterhead-full-art doc-full-art" tabIndex={0} aria-label="Scrollable receipt full preview">
-        <div className="doc-full-paper" style={{ zoom: previewZoom / 100 } as React.CSSProperties}>{paper}</div>
+        <div className="doc-full-paper" style={{ zoom: previewZoom / 100 } as React.CSSProperties}>{renderPaper(false)}</div>
       </div>
       <p>Press Escape to return to the editor</p>
     </div>}

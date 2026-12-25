@@ -700,3 +700,61 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
   .qr-studio.is-mobile-app.is-preview-collapsed .qr-rail{grid-row:2}
 }
 @media print{.studio-app-step-nav{display:none!important}.studio-mobile-app.is-mobile-app{position:static!important;height:auto!important;min-height:0!important;max-height:none!important}}
+
+/* Watermark controls + overlay (2026-12-25, all studio tools) */
+.wm-controls{display:grid;gap:10px;padding:12px;border:1px solid #e1e9e5;border-radius:10px;background:#fbfcfb}
+.wm-controls-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:750;color:#243b59}
+.wm-type-toggle{display:inline-flex;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden}
+.wm-type-toggle button{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:6px 12px;border:0;background:#fff;color:#52636c;font-size:12px;font-weight:700;cursor:pointer}
+.wm-type-toggle button.is-active{background:#142338;color:#fff}
+.wm-field{display:grid;gap:5px;font-size:12px;font-weight:650;color:#52636c}
+.wm-field input[type="text"],.wm-field>input:not([type="range"]){min-height:44px;padding:9px 11px;border:1px solid #d8e0e9;border-radius:8px;background:#fff;color:#172b3c;font-size:16px}
+.wm-field input[type="range"]{width:100%;min-height:32px;accent-color:#087e64}
+.wm-file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.wm-upload-row{display:flex;align-items:center;gap:8px}
+.wm-upload-row img{width:44px;height:44px;object-fit:contain;border:1px solid #e1e9e5;border-radius:8px;background:#fff}
+.wm-button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 13px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:750;cursor:pointer}
+.wm-icon-button{display:grid;place-items:center;width:38px;height:38px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#52636c;cursor:pointer}
+.wm-delete{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 13px;border:1px solid #f0c9c4;border-radius:8px;background:#fff5f3;color:#a13b2e;font-size:12px;font-weight:750;cursor:pointer}
+.wm-help{margin:0;font-size:11px;line-height:1.5;color:#73818c}
+.wm-error{margin:0;font-size:12px;color:#a13b2e}
+.wm-overlay-static{position:absolute;z-index:4;display:grid;place-items:center;pointer-events:none}
+.wm-overlay-text{font-weight:800;letter-spacing:.08em;white-space:nowrap;line-height:1.1;color:#516b60}
+.wm-overlay-text.wm-overlay-large{font-size:clamp(24px,7.5vw,72px)}
+.wm-overlay-text.wm-overlay-medium{font-size:clamp(16px,4.5vw,40px)}
+.wm-overlay-text.wm-overlay-small{font-size:clamp(12px,3vw,22px)}
+.wm-overlay-image{object-fit:contain}
+.wm-overlay-image.wm-overlay-large{width:clamp(90px,22vw,220px);max-height:180px}
+.wm-overlay-image.wm-overlay-medium{width:clamp(64px,16vw,150px);max-height:130px}
+.wm-overlay-image.wm-overlay-small{width:clamp(48px,12vw,110px);max-height:90px}
+.watermark-positioner-delete{position:absolute;top:-29px;right:-13px;z-index:3;display:grid;place-items:center;width:24px;height:24px;padding:3px;border:1px solid #a13b2e;border-radius:50%;background:#fff;color:#a13b2e;cursor:pointer;touch-action:none}
+.watermark-positioner-delete svg{width:14px;height:14px}
+/* Handles/guides are editing-only: never in print/PDF output. */
+@media print{.watermark-positioner-delete,.wm-controls{display:none!important}.wm-positioner{border:0!important}}
+/* QR watermark lives in its own frame strip below the code, outside the
+   quiet zone, so it can never affect scannability. */
+.qr-watermark-strip{position:relative;width:100%;height:64px;margin-top:8px;overflow:hidden;border-top:1px dashed #d8e0e9}
+.qr-watermark-strip .wm-overlay-text{font-size:clamp(14px,3.5vw,24px)}
+.qr-watermark-strip .wm-overlay-image{width:auto;height:44px;max-height:44px}
+.qr-watermark-strip .watermark-positioner-rotate{top:-2px}
+.qr-watermark-strip .watermark-positioner-delete{top:-2px;right:-2px}
+/* Mobile app: preview stays as left (2026-12-25). Stable svh shell height
+   (keyboard overlays, layout does not resize), no smooth-scroll jumps, and
+   panel scrolling contained so it never chains to the app/preview. */
+@media(max-width:900px){
+  html:has(.is-mobile-app){scroll-behavior:auto}
+  .doc-mobile-studio.is-mobile-app,.studio-mobile-app.is-mobile-app{height:100svh!important;min-height:100svh!important;max-height:100svh!important}
+  .is-mobile-app .receipt-controls,.is-mobile-app .quotation-controls,.is-mobile-app .invoice-controls,
+  .is-mobile-app .qr-controls,.is-mobile-app .greeting-floating-panel,.is-mobile-app .letterhead-floating-content,
+  .is-mobile-app .stamp-floating-panel{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+}
+
+.wm-positioner{z-index:6;border-color:transparent}
+.wm-positioner.is-selected{border-color:#087e64}
+.wm-positioner .watermark-positioner-outline,.wm-positioner .watermark-positioner-resize,.wm-positioner .watermark-positioner-rotate{opacity:0;pointer-events:none}
+.wm-positioner.is-selected .watermark-positioner-outline,.wm-positioner.is-selected .watermark-positioner-resize,.wm-positioner.is-selected .watermark-positioner-rotate{opacity:1;pointer-events:auto}
+.stamp-canvas{position:relative}
+
+.stamp-artwork-wrap{position:relative;display:inline-block;line-height:0}
+
+.wm-positioner{pointer-events:auto}

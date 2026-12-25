@@ -14,6 +14,8 @@ import {
   Star, Trash2, Type, Undo2, Upload, WandSparkles, X
 } from 'lucide-react'
 import { encodeGif } from './gif-encoder'
+import { WatermarkControls, WatermarkOverlay, clearedWatermark, hasWatermark, type WatermarkValue } from '@/components/watermark'
+import { useMobileAppShell } from '@/components/mobile-app-shell'
 
 export type StudioFonts = Record<string, string>
 type Occasion = 'christmas' | 'ramzan' | 'eid'
@@ -60,6 +62,12 @@ type Design = {
   watermark: string
   watermarkOn: boolean
   watermarkOpacity: number
+  watermarkType: 'text' | 'image'
+  watermarkImage: string
+  watermarkX: number
+  watermarkY: number
+  watermarkRotation: number
+  watermarkScale: number
   layers: Layer[]
 }
 type Brand = {
@@ -266,7 +274,7 @@ function defaultDesign(occasion: Occasion, face: FaceKey): Design {
     headlineColor: theme.headlineColor, textColor: theme.textColor,
     backgroundA: theme.backgroundA, backgroundB: theme.backgroundB, accent: theme.accent,
     align: 'center', bold: false, italic: false, headlineScale: 1, messageScale: 1, lineSpacing: 1.24,
-    shadow: true, outline: false, border: 'double', watermark: '', watermarkOn: false, watermarkOpacity: 0.4, layers: [],
+    shadow: true, outline: false, border: 'double', watermark: '', watermarkOn: false, watermarkOpacity: 0.4, watermarkType: 'text', watermarkImage: '', watermarkX: 82, watermarkY: 94, watermarkRotation: 0, watermarkScale: 1, layers: [],
   }
 }
 function createProject(occasion: Occasion): Project {
@@ -277,6 +285,23 @@ function createProject(occasion: Occasion): Project {
     mode: 'card', size: 'portrait', activeFace: 'front', faces,
     brand: { enabled: false, name: '', tagline: '', website: '', email: '', phone: '', address: '', cta: 'Visit our website', logo: '', qrEnabled: false },
     print: { paper: '5x7', bleed: 3, safeMargin: 5, cropMarks: true, foldGuides: true, duplex: 'flip-short', quality: '300', includeBack: true },
+  }
+}
+function watermarkValueOf(d: Design): WatermarkValue {
+  return {
+    type: d.watermarkType === 'image' ? 'image' : 'text',
+    text: d.watermark || '', image: d.watermarkImage || '',
+    opacity: Math.round((d.watermarkOpacity ?? 0.4) * 100),
+    x: d.watermarkX ?? 82, y: d.watermarkY ?? 94,
+    rotation: d.watermarkRotation ?? 0, scale: d.watermarkScale ?? 1,
+  }
+}
+function watermarkPatch(value: WatermarkValue): Partial<Design> {
+  return {
+    watermarkType: value.type, watermark: value.text, watermarkImage: value.image,
+    watermarkOpacity: value.opacity / 100, watermarkX: value.x, watermarkY: value.y,
+    watermarkRotation: value.rotation, watermarkScale: value.scale,
+    watermarkOn: hasWatermark(value),
   }
 }
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -752,11 +777,25 @@ function drawDesign(
     }
     ctx.restore()
   }
-  if (d.watermarkOn && d.watermark.trim()) {
-    ctx.save(); ctx.globalAlpha = d.watermarkOpacity
-    ctx.font = (unit * 0.026) + 'px ' + (fonts.sans || 'Arial')
-    ctx.fillStyle = dark ? '#ffffff' : '#172b3c'
-    ctx.textAlign = 'right'; ctx.fillText(d.watermark, w - unit * 0.055, h - unit * 0.055)
+  const watermark = watermarkValueOf(d)
+  if (d.watermarkOn && hasWatermark(watermark)) {
+    ctx.save(); ctx.globalAlpha = Math.min(1, Math.max(0, watermark.opacity / 100))
+    ctx.translate(watermark.x / 100 * w, watermark.y / 100 * h)
+    ctx.rotate(watermark.rotation * Math.PI / 180)
+    ctx.scale(watermark.scale, watermark.scale)
+    if (watermark.type === 'image') {
+      const img = images.get('__watermark-' + face)
+      if (img && img.complete && img.naturalWidth) {
+        const box = unit * 0.24
+        const fit = Math.min(box / img.naturalWidth, box / img.naturalHeight)
+        ctx.drawImage(img, -img.naturalWidth * fit / 2, -img.naturalHeight * fit / 2, img.naturalWidth * fit, img.naturalHeight * fit)
+      }
+    } else {
+      ctx.font = '600 ' + (unit * 0.026) + 'px ' + (fonts.sans || 'Arial')
+      ctx.fillStyle = dark ? '#ffffff' : '#172b3c'
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.fillText(watermark.text.trim(), 0, 0)
+    }
     ctx.restore()
   }
 }
@@ -892,12 +931,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   // Owner 2026-12-25: app view is the default on mobile only; Close app returns to the page/SEO content. Desktop unchanged.
   useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setActivePanel(current => current || 'templates'); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
-  useEffect(() => {
-    if (!appOpen) return
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = prev }
-  }, [appOpen])
+  useMobileAppShell(appOpen, activePanel, '.greeting-floating-panel')
   const appSteps = ['templates', 'design', 'content', 'elements', 'brand', 'print', 'share'] as const
   const appStepLabels: Record<string, string> = { templates: 'Templates', design: 'Design', content: 'Content', elements: 'Stickers', brand: 'Business', print: 'Export', share: 'Share & Send' }
   const appStepIndex = Math.max(0, appSteps.indexOf((activePanel || 'templates') as typeof appSteps[number]))
@@ -1163,6 +1197,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }, [project.brand.logo])
   useEffect(() => {
     const allFaces = Object.values(project.faces) as Design[]
+    for (const [faceKey, face] of Object.entries(project.faces) as [FaceKey, Design][]) {
+      if (face.watermarkImage) imageFromUrl(face.watermarkImage, imagesRef.current, '__watermark-' + faceKey, redrawPreview)
+    }
     for (const face of allFaces) {
       for (const layer of face.layers) {
         if (layer.src) imageFromUrl(layer.src, imagesRef.current, layer.id, redrawPreview)
@@ -1795,6 +1832,17 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 onPointerDown={e => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
                 className="greeting-card-canvas block touch-none"
                 style={{ border: '1px solid ' + previewEdgeColor, boxShadow: '0 28px 70px -20px rgba(0,0,0,.48)', ...(canvasDisplayW > 0 ? { width: canvasDisplayW + 'px', height: canvasDisplayH + 'px' } : {}) }} />
+              {!preview && design.watermarkOn && hasWatermark(watermarkValueOf(design)) && canvasBox.w > 0 && (() => {
+                const fractions = project.mode === 'trifold' ? panelFractions() : [1]
+                const panelIndex = project.mode === 'trifold' ? currentSheet.indexOf(project.activeFace) : 0
+                const panelStart = fractions.slice(0, panelIndex).reduce((a, b) => a + b, 0)
+                const panelFraction = fractions[panelIndex]
+                return <div style={{ position: 'absolute', left: canvasBox.x + panelStart * canvasBox.w, top: canvasBox.y, width: panelFraction * canvasBox.w, height: canvasBox.h, pointerEvents: 'none' }}>
+                  <div style={{ position: 'relative', width: '100%', height: '100%', pointerEvents: 'none' }}>
+                    <WatermarkOverlay value={watermarkValueOf(design)} ghost size="small" onChange={value => patchDesign(watermarkPatch(value))} onDelete={() => patchDesign(watermarkPatch(clearedWatermark(watermarkValueOf(design))))} />
+                  </div>
+                </div>
+              })()}
               {!preview && selectedLayer && canvasBox.w > 0 && (() => {
                 const layer = design.layers.find(item => item.id === selectedLayer)
                 if (!layer) return null
@@ -1897,10 +1945,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 <label className="mt-3 block text-[10px] text-[#718078]">Line spacing · {design.lineSpacing.toFixed(2)}<input type="range" min="0.9" max="1.8" step="0.05" value={design.lineSpacing} onChange={e => patchDesign({ lineSpacing: Number(e.target.value) })} className="mt-1 w-full accent-[#315c4d]"/></label>
               </div>
               <div className="border-t border-[#e5e5de] pt-4">
-                <label className={labelClass}>Watermark</label>
-                <input className={inputClass} value={design.watermark} onChange={e => patchDesign({ watermark: e.target.value })} placeholder="Your brand, signature or URL" />
-                <label className="mt-2 flex min-h-10 items-center gap-2 text-xs text-[#66736b]"><input type="checkbox" checked={design.watermarkOn} onChange={e => patchDesign({ watermarkOn: e.target.checked })} className="h-4 w-4 accent-[#315c4d]" /> Show watermark</label>
-                {design.watermarkOn && <input aria-label="Watermark opacity" type="range" min="0.1" max="1" step="0.05" value={design.watermarkOpacity} onChange={e => patchDesign({ watermarkOpacity: Number(e.target.value) })} className="w-full accent-[#315c4d]" />}
+                <WatermarkControls value={watermarkValueOf(design)} placeholder="Your brand, signature or URL" onChange={value => patchDesign(watermarkPatch(value))} note="Applies to this card side. Tap the watermark on the live preview to drag, resize, rotate or delete it. PNG, JPG, print PDF, GIF and live-card exports include it without the editing handles; Clean preview hides the handles." />
               </div>
             </>}
 
