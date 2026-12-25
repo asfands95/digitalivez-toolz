@@ -1427,7 +1427,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }
 
   return (
-    <section className={"premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75]" + (occasion === "christmas" ? " christmas-greeting-studio" : "")}>
+    <section className={"premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]" + (occasion === "christmas" ? " christmas-greeting-studio" : "")}>
       <div className="greeting-studio-header relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_80%_-35%,rgba(211,177,105,.2),transparent_42%),linear-gradient(120deg,#102c27,#071814_62%,#101c2a)] px-4 py-5 text-white sm:px-7 sm:py-6">
         <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full border border-[#e4c77f1c] shadow-[0_0_120px_40px_rgba(212,177,105,.08)]" />
         <div className="relative flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -1437,7 +1437,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <span className="text-white/45">{theme.eyebrow}</span>
             </div>
             <h2 className="font-serif text-2xl font-medium tracking-tight text-[#fff5df] sm:text-3xl">{occasion === "christmas" ? "Christmas Card Maker" : theme.name + " Card & Print Studio"}</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">Design a keepsake, create a two-sided card or build a six-panel business brochure. One project, every side, print-ready.</p>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">{occasion === "christmas" ? "Create a personalised Christmas card, customise every detail and export a polished design for sharing or print." : "Design a keepsake, create a two-sided card or build a six-panel business brochure. One project, every side, print-ready."}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {occasion === 'christmas' ? <>

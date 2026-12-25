@@ -947,6 +947,7 @@
 .christmas-greeting-studio .greeting-open-project{border-top:1px solid #e8ebf0;border-radius:0;margin-top:4px;padding-top:12px}
 .christmas-greeting-studio .greeting-navigation-row>span{display:none!important}
 .christmas-greeting-studio>.greeting-studio-workspace{grid-column:2;grid-row:2;min-height:700px!important;display:block!important;position:relative;overflow:hidden}
+.christmas-greeting-studio>div:last-child{grid-column:1/-1;grid-row:3}
 .christmas-greeting-studio .greeting-preview-column{height:100%;min-height:700px;padding:14px!important}
 .christmas-greeting-studio .greeting-preview-column>div:first-child{margin-bottom:8px}
 .christmas-greeting-studio .greeting-canvas-stage{min-height:390px!important;padding:12px!important}
@@ -975,6 +976,7 @@
  .christmas-greeting-studio .greeting-tool-launchers button,.christmas-greeting-studio .greeting-open-project{width:72px;min-width:72px;min-height:54px;padding:5px 3px;font-size:8px}
  .christmas-greeting-studio .greeting-open-project{margin:0;padding-top:5px;border-top:0;border-left:1px solid #e8ebf0}
  .christmas-greeting-studio>.greeting-studio-workspace{order:1;grid-column:auto;grid-row:auto;min-height:0!important;overflow:visible}
+ .christmas-greeting-studio>div:last-child{order:3;grid-column:auto;grid-row:auto}
  .christmas-greeting-studio .greeting-preview-column{height:auto;min-height:0;padding:10px!important}
  .christmas-greeting-studio .greeting-preview-column.has-floating-panel{padding-bottom:0!important}
  .christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:10px!important}
