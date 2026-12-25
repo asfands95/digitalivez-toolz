@@ -95,12 +95,16 @@ type Project = {
 type Sticker = { id: string; name: string; cat: string; ar?: number; src: string }
 
 const FACE_META: Record<FaceKey, { label: string; sub: string }> = {
-  front: { label: 'Front cover', sub: 'The first impression' },
-  back: { label: 'Back cover', sub: 'Your details and sign-off' },
-  flap: { label: 'Fold-in flap', sub: 'A welcome or introduction' },
-  insideLeft: { label: 'Inside left', sub: 'The opening message' },
-  insideCenter: { label: 'Inside centre', sub: 'Your main story' },
-  insideRight: { label: 'Inside right', sub: 'Details and next steps' },
+  front: { label: 'Outside Right', sub: 'Front cover when folded' },
+  back: { label: 'Outside Center', sub: 'Back cover when folded' },
+  flap: { label: 'Outside Left', sub: 'Fold-in flap when folded' },
+  insideLeft: { label: 'Inside Left', sub: 'The opening message' },
+  insideCenter: { label: 'Inside Center', sub: 'Your main story' },
+  insideRight: { label: 'Inside Right', sub: 'Details and next steps' },
+}
+const PANEL_POSITION: Record<FaceKey, string> = {
+  flap: 'Left', back: 'Center', front: 'Right',
+  insideLeft: 'Left', insideCenter: 'Center', insideRight: 'Right',
 }
 const TRI_OUTSIDE: FaceKey[] = ['flap', 'back', 'front']
 const TRI_INSIDE: FaceKey[] = ['insideLeft', 'insideCenter', 'insideRight']
@@ -602,28 +606,6 @@ function drawDesign(
   grad.addColorStop(0, bgA); grad.addColorStop(1, bgB)
   ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h)
   drawThemeDecor(ctx, w, h, occasion, d.accent, d.template, time)
-  for (const layer of d.layers) {
-    const x = layer.x * w, y = layer.y * h, lw = layer.w * w, lh = layer.h * h
-    ctx.save(); ctx.globalAlpha = layer.opacity; ctx.translate(x + lw / 2, y + lh / 2); ctx.rotate(layer.rotation * Math.PI / 180)
-    if ((layer.kind === 'photo' || (layer.kind === 'sticker' && layer.src)) && layer.src) {
-      const img = images.get(layer.id)
-      if (img && img.complete && img.naturalWidth) {
-        if (layer.frame === 'circle') { ctx.beginPath(); ctx.arc(0, 0, Math.min(lw, lh) / 2, 0, Math.PI * 2); ctx.clip() }
-        else if (layer.frame === 'rounded') { roundRect(ctx, -lw / 2, -lh / 2, lw, lh, Math.min(lw, lh) * 0.1); ctx.clip() }
-        const scale = Math.max(lw / img.naturalWidth, lh / img.naturalHeight)
-        const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale
-        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh)
-        if (layer.kind === 'photo' && layer.frame !== 'none') { ctx.strokeStyle = d.accent; ctx.lineWidth = unit * 0.006; ctx.strokeRect(-lw / 2, -lh / 2, lw, lh) }
-      }
-    } else if (layer.kind === 'sticker') {
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = (Math.min(lw, lh) * 0.76) + 'px "Apple Color Emoji","Segoe UI Emoji",sans-serif'
-      ctx.fillText(layer.emoji || '✦', 0, 0)
-    } else if (layer.kind === 'text') {
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = layer.color; ctx.font = '600 ' + (lh * 0.68) + 'px ' + (fonts.sans || 'Arial')
-      ctx.fillText(layer.text || 'Your text', 0, 0, lw)
-    }
-    ctx.restore()
-  }
   const dark = ['#07151e', '#061c28', '#071f20', '#080d20', '#102a32'].includes(bgB) || !/^#f|^#e|^#c/i.test(bgA)
   const defaultTitle = d.headlineColor || (dark ? '#fff0c9' : '#243a35')
   const defaultBody = d.textColor || (dark ? '#f4ecdf' : '#40504c')
@@ -748,6 +730,28 @@ function drawDesign(
     }
   }
   ctx.restore()
+  for (const layer of d.layers) {
+    const x = layer.x * w, y = layer.y * h, lw = layer.w * w, lh = layer.h * h
+    ctx.save(); ctx.globalAlpha = layer.opacity; ctx.translate(x + lw / 2, y + lh / 2); ctx.rotate(layer.rotation * Math.PI / 180)
+    if ((layer.kind === 'photo' || (layer.kind === 'sticker' && layer.src)) && layer.src) {
+      const img = images.get(layer.id)
+      if (img && img.complete && img.naturalWidth) {
+        if (layer.frame === 'circle') { ctx.beginPath(); ctx.arc(0, 0, Math.min(lw, lh) / 2, 0, Math.PI * 2); ctx.clip() }
+        else if (layer.frame === 'rounded') { roundRect(ctx, -lw / 2, -lh / 2, lw, lh, Math.min(lw, lh) * 0.1); ctx.clip() }
+        const scale = Math.max(lw / img.naturalWidth, lh / img.naturalHeight)
+        const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale
+        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh)
+        if (layer.kind === 'photo' && layer.frame !== 'none') { ctx.strokeStyle = d.accent; ctx.lineWidth = unit * 0.006; ctx.strokeRect(-lw / 2, -lh / 2, lw, lh) }
+      }
+    } else if (layer.kind === 'sticker') {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = (Math.min(lw, lh) * 0.76) + 'px "Apple Color Emoji","Segoe UI Emoji",sans-serif'
+      ctx.fillText(layer.emoji || '✦', 0, 0)
+    } else if (layer.kind === 'text') {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = layer.color; ctx.font = '600 ' + (lh * 0.68) + 'px ' + (fonts.sans || 'Arial')
+      ctx.fillText(layer.text || 'Your text', 0, 0, lw)
+    }
+    ctx.restore()
+  }
   if (d.watermarkOn && d.watermark.trim()) {
     ctx.save(); ctx.globalAlpha = d.watermarkOpacity
     ctx.font = (unit * 0.026) + 'px ' + (fonts.sans || 'Arial')
@@ -759,12 +763,17 @@ function drawDesign(
 function imageFromUrl(src: string, cache: Map<string, HTMLImageElement>, key: string, onLoad?: () => void) {
   if (!src) return
   const current = cache.get(key)
-  if (current?.src === src) return
+  if (current && current.dataset.source === src) {
+    if (current.complete && current.naturalWidth) onLoad?.()
+    else current.addEventListener('load', () => onLoad?.(), { once: true })
+    return
+  }
   const img = new Image()
+  img.dataset.source = src
   img.onload = () => onLoad?.()
   img.onerror = () => { if (cache.get(key) === img) cache.delete(key) }
-  img.src = src
   cache.set(key, img)
+  img.src = src
 }
 function makeCanvas(w: number, h: number) {
   const c = document.createElement('canvas')
@@ -797,7 +806,10 @@ function downloadBlob(blob: Blob, name: string) {
 function canvasBlob(canvas: HTMLCanvasElement, type = 'image/png', quality = 0.94): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The browser could not create this image.')), type, quality))
 }
-function faceName(k: FaceKey) { return FACE_META[k].label }
+function faceName(k: FaceKey, mode: StudioMode = 'trifold') {
+  if (mode === 'card') return k === 'back' ? 'Back' : 'Front'
+  return FACE_META[k].label
+}
 function makeFaceCanvas(
   project: Project, face: FaceKey, occasion: Occasion, fonts: StudioFonts,
   images: Map<string, HTMLImageElement>, width: number, height: number, time = 0
@@ -883,9 +895,29 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const [qrData, setQrData] = useState('')
   const [showPrintHelp, setShowPrintHelp] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const canvasWrapRef = useRef<HTMLDivElement>(null)
+  const [canvasBox, setCanvasBox] = useState({ x: 0, y: 0, w: 0, h: 0 })
   const imagesRef = useRef(new Map<string, HTMLImageElement>())
   const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] })
   const dragRef = useRef<{ face: FaceKey; id: string; mode: 'move' | 'resize'; x: number; y: number; w: number; h: number; startX: number; startY: number; project: Project } | null>(null)
+  useEffect(() => {
+    const wrap = canvasWrapRef.current
+    const canvas = canvasRef.current
+    if (!wrap || !canvas) return
+    const measure = () => {
+      const wr = wrap.getBoundingClientRect()
+      const cr = canvas.getBoundingClientRect()
+      setCanvasBox(prev => {
+        const next = { x: cr.left - wr.left, y: cr.top - wr.top, w: cr.width, h: cr.height }
+        return Math.abs(prev.x - next.x) < 0.5 && Math.abs(prev.y - next.y) < 0.5 && Math.abs(prev.w - next.w) < 0.5 && Math.abs(prev.h - next.h) < 0.5 ? prev : next
+      })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(wrap); observer.observe(canvas)
+    window.addEventListener('resize', measure)
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
+  }, [project.mode, project.size, activePanel, panelExpanded])
 
   useEffect(() => {
     if (!fullPreview) return
@@ -966,7 +998,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const preset = TEMPLATE_PRESETS.find(t => t.id === id)
     if (!preset) return
     patchDesign({ template: id, backgroundA: preset.a, backgroundB: preset.b, accent: preset.accent, headlineColor: preset.title, textColor: preset.text, border: ['pearl', 'minimal', 'botanical'].includes(id) ? 'thin' : 'double' }, true)
-    setStatus(preset.name + ' applied to ' + faceName(project.activeFace).toLowerCase() + '.')
+    setStatus(preset.name + ' applied to ' + faceName(project.activeFace, project.mode).toLowerCase() + '.')
   }
   const patchEveryFace = (key: keyof Design, value: string) => {
     historyRef.current.past.push(snapshot())
@@ -976,10 +1008,15 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       return { ...old, faces }
     })
   }
+  const faceAspect = () => project.mode === 'trifold' ? triFoldAspect / 3 : currentSize.w / currentSize.h
   const addSticker = (sticker: { name: string; emoji: string; src?: string; ar?: number }) => {
     const ar = sticker.ar && sticker.ar > 0 ? sticker.ar : 1
-    const w = ar >= 1 ? 0.24 : 0.24 * ar
-    const h = ar >= 1 ? 0.24 / ar : 0.24
+    // Layer w/h are fractions of panel width/height, so convert through panel aspect
+    // or a square sticker renders stretched tall on a narrow tri-fold panel.
+    const aspect = faceAspect()
+    let w = 0.34
+    let h = (w * aspect) / ar
+    if (h > 0.34) { h = 0.34; w = (h * ar) / aspect }
     const layer: Layer = {
       id: uid(), kind: 'sticker', name: sticker.name, emoji: sticker.emoji, src: sticker.src,
       x: 0.5 - w / 2, y: 0.62 - h / 2, w, h, rotation: 0, opacity: 1, color: design.accent, frame: 'none'
@@ -987,7 +1024,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     patchDesign({ layers: [...design.layers, layer] }, true)
     if (sticker.src) imageFromUrl(sticker.src, imagesRef.current, layer.id, () => drawPreview())
     setSelectedLayer(layer.id)
-    setStatus(sticker.name + ' added. Drag it on the canvas or adjust its position below.')
+    setStatus(sticker.name + ' added to ' + faceName(project.activeFace, project.mode) + '. Drag it on the card, or tap the cross on it to delete.')
   }
   const addTextLayer = () => {
     const layer: Layer = { id: uid(), kind: 'text', name: 'Text element', text: 'Your custom text', x: 0.14, y: 0.69, w: 0.72, h: 0.06, rotation: 0, opacity: 1, color: design.headlineColor }
@@ -1003,8 +1040,10 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       const probe = new Image()
       probe.onload = () => {
         const ar = probe.naturalWidth / Math.max(1, probe.naturalHeight)
-        const w = ar >= 1 ? 0.46 : 0.46 * ar
-        const h = ar >= 1 ? 0.46 / ar : 0.46
+        const aspect = faceAspect()
+        let w = 0.52
+        let h = (w * aspect) / ar
+        if (h > 0.52) { h = 0.52; w = (h * ar) / aspect }
         const layer: Layer = { id: uid(), kind: 'photo', name: file.name, src, x: 0.5 - w / 2, y: 0.6 - h / 2, w, h, rotation: 0, opacity: 1, color: design.accent, frame: 'rounded' }
         patchDesign({ layers: [...design.layers, layer] }, true)
         imageFromUrl(src, imagesRef.current, layer.id, () => drawPreview())
@@ -1125,14 +1164,17 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, rectW, rectH, project.print.foldGuides)
       ctx.drawImage(sheet, 0, 0, rectW, rectH)
       ctx.save()
-      const cellW = rectW / 3, activeIndex = currentSheet.indexOf(project.activeFace)
-      ctx.strokeStyle = '#e8c77f'; ctx.lineWidth = 3; ctx.strokeRect(activeIndex * cellW + 2, 2, cellW - 4, rectH - 4)
+      const fractions = sheetInside ? [1 / 3, 1 / 3, 1 / 3] : (() => { const tuck = (1 / 3) * 0.965; const expanded = (1 - tuck) / 2; return [tuck, expanded, expanded] })()
+      const activeIndex = currentSheet.indexOf(project.activeFace)
+      const cellW = fractions[activeIndex] * rectW
+      const cellX = fractions.slice(0, activeIndex).reduce((a, b) => a + b, 0) * rectW
+      ctx.strokeStyle = '#e8c77f'; ctx.lineWidth = 3; ctx.strokeRect(cellX + 2, 2, cellW - 4, rectH - 4)
       ctx.restore()
       if (!preview && selectedLayer) {
         const selected = design.layers.find(layer => layer.id === selectedLayer)
         if (selected) {
           ctx.save(); ctx.strokeStyle = '#d9bd7b'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 5])
-          ctx.translate(activeIndex * cellW + (selected.x + selected.w / 2) * cellW, (selected.y + selected.h / 2) * rectH)
+          ctx.translate(cellX + (selected.x + selected.w / 2) * cellW, (selected.y + selected.h / 2) * rectH)
           ctx.rotate(selected.rotation * Math.PI / 180)
           ctx.strokeRect(-selected.w * cellW / 2, -selected.h * rectH / 2, selected.w * cellW, selected.h * rectH)
           ctx.setLineDash([]); ctx.fillStyle = '#d9bd7b'; ctx.beginPath(); ctx.arc(selected.w * cellW / 2, selected.h * rectH / 2, 8, 0, Math.PI * 2); ctx.fill(); ctx.restore()
@@ -1217,15 +1259,30 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }, [project, selectedLayer, design])
   useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate, preview, selectedLayer])
 
+  const panelFractions = () => {
+    if (sheetInside) return [1 / 3, 1 / 3, 1 / 3]
+    const tuck = (1 / 3) * 0.965
+    const expanded = (1 - tuck) / 2
+    return [tuck, expanded, expanded]
+  }
   const pointerToFace = (e: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current
     if (!canvas) return null
     const rect = canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return null
     const rawX = (e.clientX - rect.left) / rect.width
     const rawY = (e.clientY - rect.top) / rect.height
     if (project.mode !== 'trifold') return { face: project.activeFace, px: Math.max(0, Math.min(1, rawX)), py: Math.max(0, Math.min(1, rawY)) }
-    const panelIndex = Math.max(0, Math.min(2, Math.floor(rawX * 3)))
-    return { face: currentSheet[panelIndex], px: Math.max(0, Math.min(1, rawX * 3 - panelIndex)), py: Math.max(0, Math.min(1, rawY)) }
+    const fractions = panelFractions()
+    let panelIndex = 2
+    let panelStart = fractions[0] + fractions[1]
+    if (rawX < fractions[0]) { panelIndex = 0; panelStart = 0 }
+    else if (rawX < fractions[0] + fractions[1]) { panelIndex = 1; panelStart = fractions[0] }
+    return {
+      face: currentSheet[panelIndex],
+      px: Math.max(0, Math.min(1, (rawX - panelStart) / fractions[panelIndex])),
+      py: Math.max(0, Math.min(1, rawY)),
+    }
   }
   const layerContains = (layer: Layer, px: number, py: number) => {
     const cx = layer.x + layer.w / 2, cy = layer.y + layer.h / 2
@@ -1233,7 +1290,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const dx = px - cx, dy = py - cy
     const localX = cx + dx * Math.cos(angle) - dy * Math.sin(angle)
     const localY = cy + dx * Math.sin(angle) + dy * Math.cos(angle)
-    return localX >= layer.x && localX <= layer.x + layer.w && localY >= layer.y && localY <= layer.y + layer.h
+    const padX = 0.02, padY = 0.02
+    return localX >= layer.x - padX && localX <= layer.x + layer.w + padX && localY >= layer.y - padY && localY <= layer.y + layer.h + padY
   }
   const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     if (preview) return
@@ -1265,7 +1323,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       const canvas = canvasRef.current; if (!canvas) return
       const rect = canvas.getBoundingClientRect()
       const panelIndex = currentSheet.indexOf(drag.face)
-      px = Math.max(0, Math.min(1, ((e.clientX - rect.left) / rect.width) * 3 - panelIndex))
+      const fractions = panelFractions()
+      const panelStart = fractions.slice(0, panelIndex).reduce((a, b) => a + b, 0)
+      px = Math.max(0, Math.min(1, (((e.clientX - rect.left) / rect.width) - panelStart) / fractions[panelIndex]))
     }
     const dx = px - drag.startX, dy = py - drag.startY
     setProject(old => ({ ...old, faces: { ...old.faces, [drag.face]: { ...old.faces[drag.face], layers: old.faces[drag.face].layers.map(layer => {
@@ -1312,7 +1372,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         : await pngForFace(face, type)
       const extension = type === 'image/jpeg' ? 'jpg' : 'png'
       downloadBlob(blob, 'digitalivez-' + occasion + '-' + face + '.' + extension)
-      setStatus(project.mode === 'card' ? currentSize.label + ' artwork exported.' : faceName(face) + ' print artwork exported at ' + project.print.quality + ' DPI.')
+      setStatus(project.mode === 'card' ? currentSize.label + ' artwork exported.' : faceName(face, project.mode) + ' print artwork exported at ' + project.print.quality + ' DPI.')
     } catch (err) { setStatus(err instanceof Error ? err.message : 'Image export failed.') }
     finally { setBusy(false) }
   }
@@ -1573,7 +1633,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           {occasion === 'christmas' && tabButton('share', 'Share & Send', Share2)}
           {occasion === 'christmas' && <label className="greeting-open-project" title="Open a saved project"><FolderOpen size={16}/><span>Open project</span><input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }}/></label>}
         </div>
-        <span className="hidden shrink-0 text-[10px] font-semibold text-[#8b958d] sm:block">{project.mode === 'trifold' ? 'Six-panel brochure' : 'Two-sided greeting card'} · {faceName(project.activeFace)}</span>
+        <span className="hidden shrink-0 text-[10px] font-semibold text-[#8b958d] sm:block">{project.mode === 'trifold' ? 'Six-panel brochure' : 'Two-sided greeting card'} · {faceName(project.activeFace, project.mode)}</span>
       </div>
 
       <div className={"greeting-studio-workspace relative grid min-h-[760px] grid-cols-1" + (activePanel ? " has-floating-panel" : "")}>
@@ -1602,7 +1662,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           <div className="greeting-preview-toolbar mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">{project.mode === 'trifold' ? (sheetInside ? 'INSIDE SPREAD' : 'OUTSIDE SPREAD') : 'LIVE CANVAS'}</p>
-              <p className="mt-1 text-sm font-semibold text-slate-800">{project.mode === 'trifold' ? 'Three panels · print layout' : faceName(project.activeFace)}</p>
+              <p className="mt-1 text-sm font-semibold text-slate-800">{project.mode === 'trifold' ? 'Three panels · print layout' : faceName(project.activeFace, project.mode)}</p>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1.5">
               <button type="button" className="greeting-preview-action" onClick={() => { setPreview(!preview); setSelectedLayer(null) }}><Eye size={14} /> {preview ? 'Exit preview' : 'Clean preview'}</button>
@@ -1620,7 +1680,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               </> : <>
                 <button type="button" aria-pressed={!sheetInside} onClick={() => setActiveFace('front')}>Outside</button>
                 <button type="button" aria-pressed={sheetInside} onClick={() => setActiveFace('insideCenter')}>Inside</button>
-                {currentSheet.map(face => <button key={face} type="button" aria-pressed={project.activeFace === face} onClick={() => setActiveFace(face)}>{faceName(face)}</button>)}
+                {currentSheet.map(face => <button key={face} type="button" aria-pressed={project.activeFace === face} aria-label={'Select ' + faceName(face, project.mode) + ' panel'} onClick={() => setActiveFace(face)}>{PANEL_POSITION[face]}</button>)}
               </>}
             </div>
           </div>}
@@ -1628,11 +1688,28 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             <div className="pointer-events-none absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(225,203,151,.35) .65px,transparent .65px)', backgroundSize: '22px 22px' }} />
             <div className="pointer-events-none absolute left-[12%] top-[15%] h-28 w-28 rounded-full bg-[#d9bd7b]/10 blur-3xl" />
             <div className="pointer-events-none absolute bottom-[9%] right-[14%] h-36 w-36 rounded-full bg-[#8fb6ac]/10 blur-3xl" />
-            <div className="relative z-10 max-h-full max-w-full rounded-[3px]" style={{ aspectRatio: displayAspect, width: project.mode === 'trifold' ? '100%' : 'auto', height: 'auto', border: '1px solid ' + previewEdgeColor, boxShadow: '0 28px 70px -20px rgba(0,0,0,.48)' }}>
-              <canvas ref={canvasRef} role="img" aria-label={project.mode === 'trifold' ? 'Tri-fold outside or inside panel preview' : theme.name + ' card design preview'}
+            <div ref={canvasWrapRef} className="greeting-canvas-wrap relative z-10">
+              <canvas ref={canvasRef} role="img" aria-label={project.mode === 'trifold' ? 'Tri-fold Left Center Right panel preview. Tap a panel to select it.' : theme.name + ' card design preview'}
                 onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
-                className={'block max-h-[58vh] max-w-full touch-none ' + (project.mode === 'trifold' ? 'w-full' : 'h-auto w-auto')}
-                style={{ aspectRatio: displayAspect, maxWidth: '100%', objectFit: 'contain' }} />
+                className="greeting-card-canvas block touch-none"
+                style={{ border: '1px solid ' + previewEdgeColor, boxShadow: '0 28px 70px -20px rgba(0,0,0,.48)' }} />
+              {!preview && selectedLayer && canvasBox.w > 0 && (() => {
+                const layer = design.layers.find(item => item.id === selectedLayer)
+                if (!layer) return null
+                const fractions = project.mode === 'trifold' ? panelFractions() : [1]
+                const panelIndex = project.mode === 'trifold' ? currentSheet.indexOf(project.activeFace) : 0
+                const panelStart = fractions.slice(0, panelIndex).reduce((a, b) => a + b, 0)
+                const panelFraction = fractions[panelIndex]
+                const cornerX = canvasBox.x + (panelStart + (layer.x + layer.w) * panelFraction) * canvasBox.w
+                const cornerY = canvasBox.y + layer.y * canvasBox.h
+                const btn = 'greeting-layer-quick-btn'
+                return <div className="greeting-layer-quick-actions" style={{ left: Math.max(2, Math.min(canvasBox.x + canvasBox.w - 40, cornerX - 18)), top: Math.max(2, cornerY - 18) }}>
+                  <button type="button" className={btn + ' is-delete'} aria-label={'Delete selected ' + layer.kind} title="Delete"
+                    onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); deleteLayer(layer.id); setStatus(layer.name + ' deleted.') }}><X size={17} /></button>
+                  <button type="button" className={btn} aria-label={'Duplicate selected ' + layer.kind} title="Duplicate"
+                    onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); duplicateLayer(layer) }}><Copy size={15} /></button>
+                </div>
+              })()}
             </div>
 
           </div>
@@ -1723,7 +1800,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 </div>
               </div>}
               <div className="flex items-start justify-between gap-3 rounded-xl border border-[#e3e3da] bg-white p-3">
-                <div><p className="text-xs font-bold text-[#2d4138]">{faceName(project.activeFace)}</p><p className="mt-1 text-[10px] text-[#879188]">{FACE_META[project.activeFace].sub}</p></div>
+                <div><p className="text-xs font-bold text-[#2d4138]">{faceName(project.activeFace, project.mode)}</p><p className="mt-1 text-[10px] text-[#879188]">{FACE_META[project.activeFace].sub}</p></div>
                 <span className="rounded-full bg-[#edf2ec] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#527060]">Editing this side</span>
               </div>
               <div><label className={labelClass} htmlFor="studio-recipient">Recipient / opening line</label><input id="studio-recipient" dir="auto" className={inputClass} value={design.recipient} onChange={e => patchDesign({ recipient: e.target.value })} placeholder="Dear friends, / پیارے..." /></div>
@@ -1854,7 +1931,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <button type="button" className={smallButton + ' w-full'} disabled={busy} onClick={exportBundle}><FolderOpen size={14} /> Export full production bundle</button>
               <div className="rounded-xl border border-[#e2e4dd] bg-[#eff2ec] p-3.5">
                 <button type="button" className="flex w-full items-center justify-between text-left text-xs font-bold text-[#40554a]" onClick={() => setShowPrintHelp(!showPrintHelp)}>Print shop hand-off notes <ChevronDown size={14} className={showPrintHelp ? 'rotate-180' : ''} /></button>
-                {showPrintHelp && <div className="mt-2 space-y-2 text-[10px] leading-relaxed text-[#78847b]"><p><strong>Two-sided card:</strong> PDF page 1 is the front; page 2 is the reverse. The flip-edge selector is guidance for the print dialog; confirm the correct duplex setting with your printer before a full run.</p><p><strong>Tri-fold:</strong> PDF page 1 is the outside (fold-in flap, back cover, front cover from left to right). Page 2 is the inside spread. Ask your printer to check panel creep and fold allowance on a proof.</p><p><strong>Colour:</strong> Export is RGB. A print shop may convert to its CMYK profile. Request a physical proof for brand-critical colours.</p><p><strong>Bleed:</strong> The PDF extends outside artwork edges into the selected bleed area and includes crop marks. Safe-area guides are a visual reminder, not an automatic content-repositioning lock.</p></div>}
+                {showPrintHelp && <div className="mt-2 space-y-2 text-[10px] leading-relaxed text-[#78847b]"><p><strong>Two-sided card:</strong> PDF page 1 is the front; page 2 is the reverse. The flip-edge selector is guidance for the print dialog; confirm the correct duplex setting with your printer before a full run.</p><p><strong>Tri-fold:</strong> PDF page 1 is the outside (Left, Center and Right panels). Page 2 is the inside (Left, Center and Right). Ask your printer to check panel creep and fold allowance on a proof.</p><p><strong>Colour:</strong> Export is RGB. A print shop may convert to its CMYK profile. Request a physical proof for brand-critical colours.</p><p><strong>Bleed:</strong> The PDF extends outside artwork edges into the selected bleed area and includes crop marks. Safe-area guides are a visual reminder, not an automatic content-repositioning lock.</p></div>}
               </div>
               <div className="grid grid-cols-2 gap-2 border-t border-[#e5e5de] pt-4">
                 <button type="button" className={smallButton} disabled={busy} onClick={exportGif}><Sparkles size={14} /> Animated GIF</button>
