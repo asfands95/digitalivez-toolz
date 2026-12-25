@@ -13,6 +13,8 @@ import { WatermarkPositioner } from './watermark-positioner'
  * Exports draw the same model onto canvas/SVG, so no handles or guides
  * ever appear in a downloaded file.
  */
+export type WatermarkPlacement = { x: number; y: number; rotation: number; scale: number }
+
 export type WatermarkValue = {
   type: 'text' | 'image'
   text: string
@@ -22,10 +24,12 @@ export type WatermarkValue = {
   y: number
   rotation: number
   scale: number
+  /** Extra copies of the same watermark (copy handle), each placed freely. */
+  copies?: WatermarkPlacement[]
 }
 
 export const defaultWatermark = (patch: Partial<WatermarkValue> = {}): WatermarkValue => ({
-  type: 'text', text: '', image: '', opacity: 18, x: 50, y: 50, rotation: -24, scale: 1, ...patch,
+  type: 'text', text: '', image: '', opacity: 18, x: 50, y: 50, rotation: 0, scale: 1, ...patch,
 })
 
 const clamp = (value: unknown, min: number, max: number, fallback: number) => {
@@ -44,6 +48,12 @@ export function normalizeWatermark(raw: Partial<WatermarkValue> | undefined, fal
     y: clamp(raw.y, 0, 100, fallback.y),
     rotation: clamp(raw.rotation, -180, 180, fallback.rotation),
     scale: clamp(raw.scale, 0.25, 4, fallback.scale),
+    copies: Array.isArray(raw.copies)
+      ? raw.copies.slice(0, 8).filter(copy => copy && typeof copy === 'object').map(copy => ({
+          x: clamp(copy.x, 0, 100, 50), y: clamp(copy.y, 0, 100, 50),
+          rotation: clamp(copy.rotation, -180, 180, 0), scale: clamp(copy.scale, 0.25, 4, 1),
+        }))
+      : undefined,
   }
 }
 
@@ -56,7 +66,7 @@ export function migrateWatermark(raw: unknown, legacyOpacity: unknown, fallback:
 export const hasWatermark = (value: WatermarkValue) =>
   value.type === 'image' ? Boolean(value.image) : Boolean(value.text.trim())
 
-export const clearedWatermark = (value: WatermarkValue): WatermarkValue => ({ ...value, text: '', image: '' })
+export const clearedWatermark = (value: WatermarkValue): WatermarkValue => ({ ...value, text: '', image: '', copies: undefined })
 
 const escapeXml = (value: string) =>
   value.replace(/[<>&'"]/g, char => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[char]!)
@@ -67,16 +77,19 @@ export function watermarkSvgMarkup(
   options: { offsetX?: number; offsetY?: number; textRatio?: number; imageRatio?: number; imageHeightRatio?: number } = {},
 ) {
   if (!hasWatermark(value)) return ''
-  const cx = (options.offsetX || 0) + value.x / 100 * width
-  const cy = (options.offsetY || 0) + value.y / 100 * height
-  const transform = `translate(${cx} ${cy}) rotate(${value.rotation}) scale(${value.scale})`
-  if (value.type === 'image') {
-    const w = width * (options.imageRatio ?? 0.34)
-    const h = height * (options.imageHeightRatio ?? options.imageRatio ?? 0.34)
-    return `<g opacity="${value.opacity / 100}" transform="${transform}"><image x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" href="${escapeXml(value.image)}" preserveAspectRatio="xMidYMid meet"/></g>`
-  }
-  const fontSize = width * (options.textRatio ?? 0.105)
-  return `<g opacity="${value.opacity / 100}" transform="${transform}"><text text-anchor="middle" dominant-baseline="middle" font-family="Arial, sans-serif" font-size="${fontSize}" font-weight="800" letter-spacing="${fontSize * 0.08}" fill="${escapeXml(color)}">${escapeXml(value.text.trim().slice(0, 40))}</text></g>`
+  const placements: WatermarkPlacement[] = [{ x: value.x, y: value.y, rotation: value.rotation, scale: value.scale }, ...(value.copies || [])]
+  return placements.map(placement => {
+    const cx = (options.offsetX || 0) + placement.x / 100 * width
+    const cy = (options.offsetY || 0) + placement.y / 100 * height
+    const transform = `translate(${cx} ${cy}) rotate(${placement.rotation}) scale(${placement.scale})`
+    if (value.type === 'image') {
+      const w = width * (options.imageRatio ?? 0.34)
+      const h = height * (options.imageHeightRatio ?? options.imageRatio ?? 0.34)
+      return `<g opacity="${value.opacity / 100}" transform="${transform}"><image x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" href="${escapeXml(value.image)}" preserveAspectRatio="xMidYMid meet"/></g>`
+    }
+    const fontSize = width * (options.textRatio ?? 0.105)
+    return `<g opacity="${value.opacity / 100}" transform="${transform}"><text text-anchor="middle" dominant-baseline="middle" font-family="Arial, sans-serif" font-size="${fontSize}" font-weight="800" letter-spacing="${fontSize * 0.08}" fill="${escapeXml(color)}">${escapeXml(value.text.trim().slice(0, 40))}</text></g>`
+  }).join('')
 }
 
 /** Draw the watermark onto a canvas region (exports; no handles/guides). */
@@ -87,12 +100,14 @@ export async function drawWatermarkCanvas(
   if (!hasWatermark(value)) return
   const offsetX = options.offsetX || 0
   const offsetY = options.offsetY || 0
+  const placements: WatermarkPlacement[] = [{ x: value.x, y: value.y, rotation: value.rotation, scale: value.scale }, ...(value.copies || [])]
+  for (const placement of placements) {
   ctx.save()
   if (options.clip) { ctx.beginPath(); ctx.rect(offsetX, offsetY, width, height); ctx.clip() }
   ctx.globalAlpha = Math.min(1, Math.max(0, value.opacity / 100))
-  ctx.translate(offsetX + value.x / 100 * width, offsetY + value.y / 100 * height)
-  ctx.rotate(value.rotation * Math.PI / 180)
-  ctx.scale(value.scale, value.scale)
+  ctx.translate(offsetX + placement.x / 100 * width, offsetY + placement.y / 100 * height)
+  ctx.rotate(placement.rotation * Math.PI / 180)
+  ctx.scale(placement.scale, placement.scale)
   if (value.type === 'image') {
     try {
       const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -117,9 +132,10 @@ export async function drawWatermarkCanvas(
     ctx.fillText(value.text.trim().slice(0, 40), 0, 0)
   }
   ctx.restore()
+  }
 }
 
-export function WatermarkOverlay({ value, onChange, onDelete, interactive = true, ghost = false, size = 'large', color }: {
+export function WatermarkOverlay({ value, onChange, onDelete, interactive = true, ghost = false, size = 'large', color, allowCopy = false }: {
   value: WatermarkValue
   onChange: (value: WatermarkValue) => void
   onDelete?: () => void
@@ -129,23 +145,43 @@ export function WatermarkOverlay({ value, onChange, onDelete, interactive = true
   ghost?: boolean
   size?: 'large' | 'medium' | 'small'
   color?: string
+  /** Show the copy handle (tools whose export draws every copy). */
+  allowCopy?: boolean
 }) {
   if (!hasWatermark(value)) return null
   const content = value.type === 'image'
     ? <img className={`wm-overlay-image wm-overlay-${size}`} src={value.image} alt="" draggable={false} style={{ opacity: value.opacity / 100, visibility: ghost ? 'hidden' : undefined }} />
     : <span className={`wm-overlay-text wm-overlay-${size}`} style={{ opacity: value.opacity / 100, color, visibility: ghost ? 'hidden' : undefined }}>{value.text.trim()}</span>
+  const placements: WatermarkPlacement[] = [{ x: value.x, y: value.y, rotation: value.rotation, scale: value.scale }, ...(value.copies || [])]
   if (!interactive) {
-    return <div className="wm-overlay-static" aria-hidden="true" style={{ left: `${value.x}%`, top: `${value.y}%`, transform: `translate(-50%, -50%) rotate(${value.rotation}deg) scale(${value.scale})` }}>{content}</div>
+    return <>{placements.map((placement, index) => <div key={index} className="wm-overlay-static" aria-hidden="true" style={{ left: `${placement.x}%`, top: `${placement.y}%`, transform: `translate(-50%, -50%) rotate(${placement.rotation}deg) scale(${placement.scale})` }}>{content}</div>)}</>
   }
-  return <WatermarkPositioner
-    x={value.x} y={value.y} rotation={value.rotation}
-    scale={{ x: value.scale, y: value.scale }}
-    onMove={(x, y) => onChange({ ...value, x, y })}
-    onRotate={rotation => onChange({ ...value, rotation })}
-    onScale={next => onChange({ ...value, scale: clamp(Math.abs(next.x - value.scale) > 0.001 ? next.x : next.y, 0.25, 4, value.scale) })}
-    onDelete={onDelete}
+  const updatePlacement = (index: number, placement: WatermarkPlacement) => {
+    if (index === 0) onChange({ ...value, ...placement })
+    else onChange({ ...value, copies: (value.copies || []).map((copy, i) => i === index - 1 ? placement : copy) })
+  }
+  const copyPlacement = (placement: WatermarkPlacement) => {
+    if ((value.copies || []).length >= 8) return
+    const offset = (axis: number) => Math.min(98, Math.max(2, axis + (axis > 88 ? -8 : 8)))
+    onChange({ ...value, copies: [...(value.copies || []), { ...placement, x: offset(placement.x), y: offset(placement.y) }] })
+  }
+  const deletePlacement = (index: number) => {
+    if (index > 0) { onChange({ ...value, copies: (value.copies || []).filter((_, i) => i !== index - 1) }); return }
+    const [first, ...rest] = value.copies || []
+    if (first) onChange({ ...value, ...first, copies: rest.length ? rest : undefined })
+    else onDelete?.()
+  }
+  return <>{placements.map((placement, index) => <WatermarkPositioner
+    key={index}
+    x={placement.x} y={placement.y} rotation={placement.rotation}
+    scale={{ x: placement.scale, y: placement.scale }}
+    onMove={(x, y) => updatePlacement(index, { ...placement, x, y })}
+    onRotate={rotation => updatePlacement(index, { ...placement, rotation })}
+    onScale={next => updatePlacement(index, { ...placement, scale: clamp(Math.abs(next.x - placement.scale) > 0.001 ? next.x : next.y, 0.25, 4, placement.scale) })}
+    onDelete={onDelete || index > 0 || (value.copies || []).length ? () => deletePlacement(index) : undefined}
+    onCopy={allowCopy ? () => copyPlacement(placement) : undefined}
     label="watermark" className="wm-positioner"
-  >{content}</WatermarkPositioner>
+  >{content}</WatermarkPositioner>)}</>
 }
 
 export function WatermarkControls({ value, onChange, note, placeholder = 'e.g. DRAFT' }: {
@@ -157,12 +193,15 @@ export function WatermarkControls({ value, onChange, note, placeholder = 'e.g. D
   const fileRef = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const active = hasWatermark(value)
+  // Empty -> filled: drop straight into the middle centre at size 100%.
+  const dropIn = (next: WatermarkValue): WatermarkValue =>
+    !value.text.trim() && !value.image && hasWatermark(next) ? { ...next, x: 50, y: 50, rotation: 0, scale: 1, copies: undefined } : next
   const loadImage = (file: File) => {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setError('Choose a PNG, JPG or WebP watermark image.'); return }
     if (file.size > 5 * 1024 * 1024) { setError('That image is over 5 MB. Choose a smaller one.'); return }
     const reader = new FileReader()
     reader.onload = () => {
-      if (typeof reader.result === 'string') { setError(''); onChange({ ...value, type: 'image', image: reader.result }) }
+      if (typeof reader.result === 'string') { setError(''); onChange(dropIn({ ...value, type: 'image', image: reader.result })) }
     }
     reader.onerror = () => setError('The watermark image could not be read. Try another image.')
     reader.readAsDataURL(file)
@@ -170,13 +209,13 @@ export function WatermarkControls({ value, onChange, note, placeholder = 'e.g. D
   return <div className="wm-controls">
     <div className="wm-controls-head"><span>Watermark</span>
       <div className="wm-type-toggle" role="group" aria-label="Watermark type">
-        <button type="button" aria-pressed={value.type === 'text'} className={value.type === 'text' ? 'is-active' : ''} onClick={() => onChange({ ...value, type: 'text' })}><Type size={14} /> Text</button>
-        <button type="button" aria-pressed={value.type === 'image'} className={value.type === 'image' ? 'is-active' : ''} onClick={() => onChange({ ...value, type: 'image' })}><ImagePlus size={14} /> Image</button>
+        <button type="button" aria-pressed={value.type === 'text'} className={value.type === 'text' ? 'is-active' : ''} onClick={() => onChange(dropIn({ ...value, type: 'text' }))}><Type size={14} /> Text</button>
+        <button type="button" aria-pressed={value.type === 'image'} className={value.type === 'image' ? 'is-active' : ''} onClick={() => onChange(dropIn({ ...value, type: 'image' }))}><ImagePlus size={14} /> Image</button>
       </div>
     </div>
     {value.type === 'text'
       ? <label className="wm-field"><span>Watermark text (optional)</span>
-          <input value={value.text} maxLength={40} placeholder={placeholder} onChange={event => onChange({ ...value, text: event.target.value })} />
+          <input value={value.text} maxLength={40} placeholder={placeholder} onChange={event => onChange(dropIn({ ...value, text: event.target.value }))} />
         </label>
       : <div className="wm-field"><span>Watermark image (optional)</span>
           <input ref={fileRef} className="wm-file-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload a watermark image" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) loadImage(file); event.currentTarget.value = '' }} />

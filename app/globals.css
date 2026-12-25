@@ -758,3 +758,35 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 .stamp-artwork-wrap{position:relative;display:inline-block;line-height:0}
 
 .wm-positioner{pointer-events:auto}
+
+/* Document watermark placement fix (2026-12-25). The paper rules
+   (.invoice-paper>* etc.) set position:relative on every child, which beat
+   .watermark-positioner's absolute positioning: the watermark sat in flow
+   at the top of the paper, huge and rotated, and could not be dragged to
+   the lower half. The overlay is always absolutely placed by centre %. */
+.watermark-positioner{position:absolute!important;max-width:none;max-height:none;touch-action:none;cursor:grab}
+.watermark-positioner:active{cursor:grabbing}
+.wm-overlay-static{position:absolute!important;pointer-events:none}
+/* Centre/middle dotted guides, shown while dragging through the centre. */
+.wm-center-guide{position:absolute;z-index:5;pointer-events:none}
+.wm-center-guide-x{left:50%;top:0;bottom:0;border-left:2px dotted #b08d4f}
+.wm-center-guide-y{top:50%;left:0;right:0;border-top:2px dotted #b08d4f}
+/* Handles: small x / copy / resize / rotate, visible only when selected.
+   (Older rules hid outline+rotate with display:none!important everywhere.) */
+.watermark-positioner:not(.is-selected) .watermark-positioner-outline,
+.watermark-positioner:not(.is-selected) .watermark-positioner-resize,
+.watermark-positioner:not(.is-selected) .watermark-positioner-rotate{opacity:0!important;pointer-events:none!important}
+.watermark-positioner.is-selected .watermark-positioner-outline{display:block!important;opacity:1}
+.watermark-positioner.is-selected .watermark-positioner-resize{display:block!important;opacity:1;pointer-events:auto;width:12px;height:12px;border:1.5px solid #087e64;border-radius:3px;background:#fff;touch-action:none}
+.watermark-positioner.is-selected .watermark-positioner-rotate{display:grid!important;opacity:1;pointer-events:auto;width:24px;height:24px;border:1.5px solid #087e64;border-radius:50%;background:#fff;color:#087e64;touch-action:none}
+.watermark-positioner-copy{position:absolute;top:-29px;left:-13px;z-index:3;display:grid;place-items:center;width:24px;height:24px;padding:3px;border:1.5px solid #087e64;border-radius:50%;background:#fff;color:#087e64;cursor:pointer;touch-action:none}
+.watermark-positioner-copy svg{width:13px;height:13px}
+.watermark-positioner-delete{border-width:1.5px}
+/* Document papers are the sizing container, like the Image Tools frame:
+   watermark text/image scale with the paper, not the viewport, and match
+   the export ratios (text 9% of width, image 30% of width). */
+.receipt-paper,.quotation-paper,.invoice-paper{container-type:inline-size}
+.receipt-paper .wm-overlay-text,.quotation-paper .wm-overlay-text,.invoice-paper .wm-overlay-text{font-size:9cqw}
+.receipt-paper .wm-overlay-image,.quotation-paper .wm-overlay-image,.invoice-paper .wm-overlay-image{width:30cqw;max-height:45cqw}
+/* Editing chrome never prints; the watermark itself does. */
+@media print{.watermark-positioner-outline,.watermark-positioner-resize,.watermark-positioner-rotate,.watermark-positioner-copy,.watermark-positioner-delete,.wm-center-guide{display:none!important}}
