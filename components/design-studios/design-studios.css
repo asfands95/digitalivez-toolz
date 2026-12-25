@@ -768,19 +768,16 @@
 }
 
 
-/* Letterhead mobile spacing: keep the two header rows and bottom tool rail fully visible. */
+/* Letterhead mobile header: preserve its natural two-row height instead of shrinking it inside the fixed editor. */
 @media(max-width:600px){
-  .design-studio.letterhead-studio{
-    height:calc(100svh - 145px);
-    min-height:500px;
-    max-height:none;
-  }
   .design-studio.letterhead-studio>.studio-topbar{
     display:grid;
     grid-template-columns:minmax(0,1fr);
-    align-content:center;
+    align-content:start;
+    flex:0 0 auto;
+    height:auto;
+    min-height:max-content;
     gap:8px;
-    min-height:0;
     padding:10px 12px;
     overflow:visible;
   }
@@ -801,7 +798,6 @@
     width:100%;
     min-width:0;
     gap:7px;
-    flex-wrap:nowrap;
   }
   .design-studio.letterhead-studio .studio-name-input{
     width:100%;
@@ -819,26 +815,5 @@
     padding:0 10px;
     justify-content:center;
     font-size:10px;
-  }
-  .design-studio.letterhead-studio>.letterhead-focused-canvas{
-    grid-template-rows:44px minmax(0,1fr) 82px;
-    min-height:0;
-  }
-  .design-studio.letterhead-studio .studio-canvas-toolbar{
-    min-height:44px;
-    padding:0 10px;
-  }
-  .design-studio.letterhead-studio .letterhead-tool-launchers{
-    min-height:82px;
-    padding:18px 10px 9px;
-    gap:8px;
-    align-items:center;
-  }
-  .design-studio.letterhead-studio .letterhead-tool-launchers button{
-    flex:0 0 86px;
-    width:86px;
-    min-height:52px;
-    padding:5px 4px;
-    line-height:1.25;
   }
 }
