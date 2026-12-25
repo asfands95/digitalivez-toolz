@@ -1,0 +1,671 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { PDFDocument } from 'pdf-lib'
+import { encodeGif } from './gif-encoder'
+import { PremiumGreetingStudio } from './premium-greeting-studio'
+
+export type CardFonts = Record<string, string>
+
+type LayerKind = 'photo' | 'sticker' | 'text'
+type Layer = {
+  id: string; kind: LayerKind; x: number; y: number; w: number; h: number
+  rotation: number; opacity: number; src?: string; shape?: string; text?: string
+  color?: string; frame?: 'rounded' | 'circle' | 'none'
+}
+type Template = {
+  id: string; name: string; group: string; bg: [string, string]; accent: string
+  headline: string; text: string; decor: string; frame: string; font: string
+}
+type CardState = {
+  templateId: string; sizeId: string; recipient: string; headline: string
+  message: string; sender: string; fontId: string; headlineColor: string
+  textColor: string; bgFrom: string; bgTo: string; useCustomBg: boolean
+  border: string; align: 'left' | 'center' | 'right'; bold: boolean; italic: boolean
+  headlineScale: number; messageScale: number; lineSpacing: number
+  shadow: boolean; outline: boolean; layers: Layer[]
+  watermarkOn: boolean; watermarkText: string; watermarkPos: string; watermarkOpacity: number
+}
+
+const SIZES = [
+  { id: 'square', name: 'Square post 1080×1080', w: 1080, h: 1080, print: null as null | [number, number] },
+  { id: 'portrait', name: 'Portrait 1080×1350', w: 1080, h: 1350, print: null },
+  { id: 'story', name: 'Story / Status 1080×1920', w: 1080, h: 1920, print: null },
+  { id: 'landscape', name: 'Landscape 1920×1080', w: 1920, h: 1080, print: null },
+  { id: 'print57', name: 'Print 5×7 in (1500×2100)', w: 1500, h: 2100, print: [5, 7] as [number, number] },
+  { id: 'a6', name: 'Print A6 (1240×1748)', w: 1240, h: 1748, print: [4.13, 5.83] as [number, number] },
+  { id: 'print75', name: 'Print 7×5 in landscape', w: 2100, h: 1500, print: [7, 5] as [number, number] },
+]
+
+const TEMPLATES: Template[] = [
+  { id: 'blank', name: 'Blank Card — Start from Scratch', group: 'Blank · your own design', bg: ['#fffdf7', '#f7f5f0'], accent: '#c4a46c', headline: '#172b3c', text: '#334155', decor: 'none', frame: 'none', font: 'script' },
+  { id: 'classic-red', name: 'Classic Red & Gold', group: 'Classic', bg: ['#7f1d1d', '#450a0a'], accent: '#fbbf24', headline: '#fef3c7', text: '#fee2e2', decor: 'tree', frame: 'gold', font: 'script' },
+  { id: 'evergreen', name: 'Evergreen Forest', group: 'Classic', bg: ['#14532d', '#052e16'], accent: '#facc15', headline: '#fef9c3', text: '#dcfce7', decor: 'trees', frame: 'thin', font: 'serif' },
+  { id: 'nordic', name: 'Nordic Minimal', group: 'Minimal', bg: ['#f8fafc', '#e2e8f0'], accent: '#b91c1c', headline: '#7f1d1d', text: '#334155', decor: 'minimal', frame: 'none', font: 'sans' },
+  { id: 'navy-gold', name: 'Midnight Navy & Gold', group: 'Elegant', bg: ['#172554', '#020617'], accent: '#f59e0b', headline: '#fde68a', text: '#e0e7ff', decor: 'stars', frame: 'gold', font: 'display' },
+  { id: 'snowy-pearl', name: 'Snowy Pearl', group: 'Minimal', bg: ['#fff7ed', '#ffedd5'], accent: '#c2410c', headline: '#9a3412', text: '#57534e', decor: 'snowman', frame: 'thin', font: 'script2' },
+  { id: 'photo-frame', name: 'Photo Frame', group: 'Photo', bg: ['#831843', '#500724'], accent: '#fbbf24', headline: '#ffffff', text: '#fce7f3', decor: 'frame', frame: 'gold', font: 'script' },
+  { id: 'corporate', name: 'Corporate Greeting', group: 'Business', bg: ['#0f766e', '#042f2e'], accent: '#fde68a', headline: '#ffffff', text: '#ccfbf1', decor: 'minimal', frame: 'thin', font: 'sans' },
+  { id: 'kids', name: 'Kids & Family Fun', group: 'Family', bg: ['#1d4ed8', '#172554'], accent: '#f87171', headline: '#ffffff', text: '#dbeafe', decor: 'gifts', frame: 'dots', font: 'sans' },
+  { id: 'nativity', name: 'Star of Bethlehem', group: 'Religious', bg: ['#1e1b4b', '#0f172a'], accent: '#fde68a', headline: '#fef3c7', text: '#e2e8f0', decor: 'nativity', frame: 'none', font: 'serif' },
+  { id: 'wreath', name: 'Holly Wreath', group: 'Classic', bg: ['#fefce8', '#fef9c3'], accent: '#166534', headline: '#14532d', text: '#3f6212', decor: 'wreath', frame: 'none', font: 'script2' },
+  { id: 'baubles', name: 'Golden Baubles', group: 'Elegant', bg: ['#581c87', '#2e1065'], accent: '#fbbf24', headline: '#fef3c7', text: '#ede9fe', decor: 'baubles', frame: 'gold', font: 'display' },
+  { id: 'watercolor', name: 'Winter Watercolor', group: 'Elegant', bg: ['#bae6fd', '#e0f2fe'], accent: '#0369a1', headline: '#075985', text: '#334155', decor: 'hills', frame: 'thin', font: 'script' },
+  { id: 'new-year', name: 'Happy New Year', group: 'New Year', bg: ['#111827', '#000000'], accent: '#f59e0b', headline: '#fde68a', text: '#f3f4f6', decor: 'confetti', frame: 'gold', font: 'display' },
+  { id: 'candy', name: 'Candy Cane', group: 'Family', bg: ['#fff1f2', '#ffe4e6'], accent: '#e11d48', headline: '#9f1239', text: '#881337', decor: 'candy', frame: 'dots', font: 'script2' },
+]
+
+const FONT_OPTIONS = [
+  { id: 'script', name: 'Great Vibes (script)' },
+  { id: 'script2', name: 'Dancing Script' },
+  { id: 'serif', name: 'Playfair Display' },
+  { id: 'display', name: 'Cinzel (elegant caps)' },
+  { id: 'sans', name: 'Poppins (modern)' },
+  { id: 'body', name: 'Lora (classic)' },
+  { id: 'nastaliq', name: 'Noto Nastaliq Urdu' },
+  { id: 'amiri', name: 'Amiri (Khatati / Naskh)' },
+  { id: 'scheherazade', name: 'Scheherazade (Khatati)' },
+  { id: 'ruqaa', name: 'Aref Ruqaa (calligraphy)' },
+  { id: 'kufi', name: 'Reem Kufi (geometric)' },
+]
+const ARABIC_FONT_IDS = ['nastaliq', 'amiri', 'scheherazade', 'ruqaa', 'kufi']
+
+const GREETINGS: { group: string; text: string }[] = [
+  { group: 'Family', text: 'Wishing you a Christmas filled with love, laughter and the people who matter most. Merry Christmas!' },
+  { group: 'Family', text: 'May your home be warm, your hearts be full and your Christmas be merry and bright.' },
+  { group: 'Family', text: 'Sending you all our love this Christmas. Thank you for making every year special.' },
+  { group: 'Family', text: 'Hope your Christmas is wrapped in happiness and tied with love. See you soon!' },
+  { group: 'Friends', text: 'Merry Christmas, my friend! May your holidays sparkle with joy and good company.' },
+  { group: 'Friends', text: 'Wishing you cozy moments, sweet treats and a wonderful Christmas.' },
+  { group: 'Friends', text: 'Cheers to friendship and a festive season full of laughter. Merry Christmas!' },
+  { group: 'Friends', text: 'May the magic of Christmas fill every corner of your heart and home.' },
+  { group: 'Corporate', text: 'Season\u2019s greetings from our team. Thank you for your trust and partnership this year.' },
+  { group: 'Corporate', text: 'Wishing you and your family a Merry Christmas and a prosperous New Year.' },
+  { group: 'Corporate', text: 'With gratitude for a wonderful year of working together, we wish you happy holidays.' },
+  { group: 'Corporate', text: 'May the festive season bring you rest, joy and success in the year ahead.' },
+  { group: 'Religious', text: 'May the light of Christ fill your heart with peace and hope this Christmas.' },
+  { group: 'Religious', text: 'For unto us a child is born. Wishing you a blessed and peaceful Christmas.' },
+  { group: 'Religious', text: 'Glory to God in the highest, and on earth peace. Merry Christmas to you and yours.' },
+  { group: 'Funny', text: 'Hope your Christmas is tree-mendous and your New Year is snow much fun!' },
+  { group: 'Funny', text: 'May your holidays be merry, your cocoa be hot and your relatives be brief. Merry Christmas!' },
+  { group: 'Funny', text: 'Sending you Christmas cheer and permission to eat cookies for breakfast.' },
+  { group: 'Short', text: 'Merry Christmas and Happy New Year!' },
+  { group: 'Short', text: 'Warm wishes for a joyful Christmas.' },
+  { group: 'Short', text: 'Peace, love and joy this Christmas.' },
+  { group: 'Short', text: 'Have a holly, jolly Christmas!' },
+  { group: 'New Year', text: 'Wishing you health, happiness and new beginnings in the year ahead. Happy New Year!' },
+  { group: 'New Year', text: 'May the New Year bring you closer to everything you have been hoping for.' },
+  { group: 'Urdu', text: 'کرسمس مبارک! آپ کے گھر میں امن، خوشی اور محبت قائم رہے۔' },
+  { group: 'Urdu', text: 'اس کرسمس پر آپ اور آپ کے خاندان کے لیے صحت، سکون اور خوشیوں کی دعا ہے۔' },
+  { group: 'Urdu', text: 'خدا کرے یہ کرسمس آپ کی زندگی میں امید، محبت اور روشنی لے کر آئے۔' },
+  { group: 'Urdu', text: 'نیا سال آپ کے لیے نئی امیدیں، کامیابیاں اور خوشیاں لے کر آئے۔' },
+  { group: 'Roman Urdu', text: 'Christmas Mubarak! Aap ke ghar mein aman, khushi aur mohabbat rahe.' },
+  { group: 'Roman Urdu', text: 'Is Christmas par aap aur aap ke ghar walon ke liye sehat aur sukoon ki dua.' },
+  { group: 'Roman Urdu', text: 'Khuda kare yeh Christmas aap ki zindagi mein umeed aur roshni le kar aaye.' },
+  { group: 'Roman Urdu', text: 'Naya saal aap ke liye nayi umeedein, kamyabi aur khushiyan laaye.' },
+]
+
+const STICKER_CATS = ['All', 'Characters', 'Decor', 'Text', 'Recent']
+type StickerDef = { id: string; name: string; cat: string; ar: number; src: string }
+const PALETTE = ['#ffffff', '#fef3c7', '#fbbf24', '#f59e0b', '#dc2626', '#7f1d1d', '#166534', '#14532d', '#172554', '#0ea5e9', '#831843', '#111827']
+
+const uid = () => Math.random().toString(36).slice(2, 9)
+const isArabic = (text: string) => /[\u0600-\u06FF\u0750-\u077F]/.test(text)
+type TextDirection = 'ltr' | 'rtl'
+type MixedTextLine = { text: string; direction: TextDirection }
+function textDirection(text: string): TextDirection {
+  for (const char of text) {
+    if (isArabic(char)) return 'rtl'
+    if (/[A-Za-z0-9]/.test(char)) return 'ltr'
+  }
+  return 'ltr'
+}
+const HEADLINE_PRESETS = ['Merry Christmas', 'Happy Holidays', 'Season’s Greetings', 'Happy New Year', 'کرسمس مبارک', 'نیا سال مبارک']
+const DEFAULT_STATE: CardState = {
+  templateId: 'classic-red', sizeId: 'portrait', recipient: 'Dear Family,',
+  headline: 'Merry Christmas', message: GREETINGS[0].text, sender: 'With love, The Ahmed Family',
+  fontId: 'script', headlineColor: '#fef3c7', textColor: '#fee2e2',
+  bgFrom: '#7f1d1d', bgTo: '#450a0a', useCustomBg: false, border: 'gold',
+  align: 'center', bold: false, italic: false, headlineScale: 1, messageScale: 1,
+  lineSpacing: 1.35, shadow: true, outline: false, layers: [],
+  watermarkOn: false, watermarkText: '', watermarkPos: 'bottom-right', watermarkOpacity: 0.55,
+}
+
+// Deterministic pseudo-random for stable snow/decor
+function seeded(seed: number) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646 } }
+
+// Premium sticker artwork v3 — simple, elegant objects (no faces); cute faces only on reindeer/snowman characters
+function lg(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]) {
+  const g = ctx.createLinearGradient(x0, y0, x1, y1); for (const [o, c] of stops) g.addColorStop(o, c); return g
+}
+function rg(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, stops: [number, string][]) {
+  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); for (const [o, c] of stops) g.addColorStop(o, c); return g
+}
+function ell(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, fill: string | CanvasGradient, rot = 0) {
+  ctx.save(); ctx.fillStyle = fill; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+}
+function circ(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string | CanvasGradient) { ell(ctx, x, y, r, r, fill) }
+function softShadow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) { ell(ctx, x, y, rx, ry, 'rgba(15,23,42,.18)') }
+function shine(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, a = 0.75) { ell(ctx, x, y, rx, ry, `rgba(255,255,255,${a})`, -0.6) }
+function sparkle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color = '#fff7cc') {
+  ctx.save(); ctx.fillStyle = color; ctx.beginPath()
+  ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.quadraticCurveTo(x, y, x, y + r); ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r); ctx.fill(); ctx.restore()
+}
+function cuteEye(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  ell(ctx, x, y, r * 0.82, r, '#2b1a12'); circ(ctx, x - r * 0.28, y - r * 0.34, r * 0.34, '#ffffff'); circ(ctx, x + r * 0.3, y + r * 0.32, r * 0.16, 'rgba(255,255,255,.9)')
+}
+function smile(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color = '#7c2d12') {
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = r * 0.22; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x, y, r, 0.25 * Math.PI, 0.75 * Math.PI); ctx.stroke(); ctx.restore()
+}
+function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string | CanvasGradient) {
+  ctx.save(); ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); ctx.restore()
+}
+
+function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string, rot = -Math.PI / 2) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot + Math.PI / 2)
+  ctx.shadowColor = 'rgba(245,158,11,.55)'; ctx.shadowBlur = r * 0.35
+  ctx.fillStyle = rg(ctx, 0, 0, r, [[0, '#fff7cc'], [0.45, color || '#fbbf24'], [1, '#d97706']])
+  ctx.beginPath()
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.52, a = -Math.PI / 2 + (i * Math.PI) / 5
+    const x = Math.cos(a) * rad, y = Math.sin(a) * rad
+    if (i === 0) ctx.moveTo(x, y); else { const pa = -Math.PI / 2 + ((i - 0.5) * Math.PI) / 5; ctx.quadraticCurveTo(Math.cos(pa) * rad * 1.08, Math.sin(pa) * rad * 1.08, x, y) }
+  }
+  ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0
+  ctx.strokeStyle = 'rgba(146,64,14,.35)'; ctx.lineWidth = r * 0.045; ctx.stroke()
+  // premium bevel: inner facet lines from centre, no face
+  ctx.strokeStyle = 'rgba(255,247,204,.55)'; ctx.lineWidth = r * 0.03; ctx.lineCap = 'round'
+  for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82); ctx.stroke() }
+  circ(ctx, 0, 0, r * 0.09, rg(ctx, 0, 0, r * 0.09, [[0, '#ffffff'], [1, '#d97706']]))
+  shine(ctx, -r * 0.28, -r * 0.5, r * 0.16, r * 0.07, 0.85)
+  ctx.restore()
+}
+function tree(ctx: CanvasRenderingContext2D, cx: number, baseY: number, h: number, color: string, accent: string) {
+  const w = h * 0.72
+  ctx.save(); softShadow(ctx, cx, baseY + h * 0.01, w * 0.42, h * 0.035)
+  rr(ctx, cx - w * 0.07, baseY - h * 0.1, w * 0.14, h * 0.1, h * 0.02, lg(ctx, cx, baseY - h * 0.1, cx, baseY, [[0, '#a16207'], [1, '#713f12']]))
+  const tiers: [number, number, number][] = [[0.92, 0.1, 0.4], [0.74, 0.34, 0.38], [0.54, 0.56, 0.36]]
+  for (const [tw, by, th] of tiers) {
+    const W = w * tw, Y = baseY - h * by, top = Y - h * th
+    ctx.fillStyle = lg(ctx, cx - W / 2, top, cx + W / 2, Y, [[0, '#2f9e5f'], [0.45, color], [1, '#07331b']])
+    ctx.beginPath(); ctx.moveTo(cx, top)
+    ctx.quadraticCurveTo(cx + W * 0.22, top + h * th * 0.55, cx + W / 2, Y)
+    for (let i = 3; i >= 0; i--) ctx.quadraticCurveTo(cx + W * ((i - 0.5) / 4), Y + h * 0.045, cx + W * ((i - 1) / 4), Y)
+    ctx.quadraticCurveTo(cx - W * 0.22, top + h * th * 0.55, cx, top)
+    ctx.closePath(); ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = h * 0.013; ctx.lineCap = 'round'
+    ctx.beginPath(); ctx.moveTo(cx - W * 0.3, Y - h * 0.012); ctx.quadraticCurveTo(cx, Y + h * 0.032, cx + W * 0.3, Y - h * 0.012); ctx.stroke()
+  }
+  // garland + baubles
+  const rnd = seeded(42), cols = ['#dc2626', accent, '#fef3c7', '#b91c1c', '#fde68a']
+  ctx.strokeStyle = 'rgba(253,224,71,.85)'; ctx.lineWidth = h * 0.012
+  for (let row = 0; row < 3; row++) { ctx.beginPath(); const yy = baseY - h * (0.24 + row * 0.22); ctx.moveTo(cx - w * (0.34 - row * 0.07), yy); ctx.quadraticCurveTo(cx, yy + h * 0.09, cx + w * (0.34 - row * 0.07), yy); ctx.stroke() }
+  for (let i = 0; i < 18; i++) {
+    const yy = baseY - h * (0.16 + rnd() * 0.68), spread = w * 0.26 * (1 - (baseY - yy) / h * 0.7), x = cx + (rnd() - 0.5) * 2 * spread, r = h * 0.022
+    circ(ctx, x, yy, r, rg(ctx, x, yy, r, [[0, '#ffffff'], [0.35, cols[i % cols.length]], [1, '#7f1d1d']]))
+  }
+  star(ctx, cx, baseY - h * 0.97, h * 0.085, accent)
+  sparkle(ctx, cx - w * 0.42, baseY - h * 0.72, h * 0.035); sparkle(ctx, cx + w * 0.44, baseY - h * 0.5, h * 0.028)
+  ctx.restore()
+}
+function snowman(ctx: CanvasRenderingContext2D, cx: number, baseY: number, h: number) {
+  ctx.save(); softShadow(ctx, cx, baseY, h * 0.3, h * 0.045)
+  // stick arms behind body
+  ctx.strokeStyle = '#92400e'; ctx.lineCap = 'round'
+  for (const d of [-1, 1]) {
+    ctx.lineWidth = h * 0.028; ctx.beginPath(); ctx.moveTo(cx + d * h * 0.16, baseY - h * 0.52); ctx.quadraticCurveTo(cx + d * h * 0.34, baseY - h * 0.62, cx + d * h * 0.42, baseY - h * 0.76); ctx.stroke()
+    ctx.lineWidth = h * 0.018
+    for (const [dx, dy] of [[0.42, 0.76], [0.36, 0.7]]) { ctx.beginPath(); ctx.moveTo(cx + d * h * dx, baseY - h * dy); ctx.lineTo(cx + d * h * (dx + 0.07), baseY - h * (dy + 0.07)); ctx.stroke() }
+    // mitten
+    circ(ctx, cx + d * h * 0.43, baseY - h * 0.77, h * 0.055, rg(ctx, cx + d * h * 0.43, baseY - h * 0.77, h * 0.055, [[0, '#fca5a5'], [1, '#dc2626']]))
+    ell(ctx, cx + d * h * 0.39, baseY - h * 0.72, h * 0.03, h * 0.022, '#b91c1c', d * 0.7)
+  }
+  // body: big cute proportions
+  const body = (y: number, r: number) => { circ(ctx, cx, y, r, rg(ctx, cx, y, r, [[0, '#ffffff'], [0.65, '#f1f5f9'], [1, '#cbd5e1']])); ctx.strokeStyle = 'rgba(148,163,184,.45)'; ctx.lineWidth = h * 0.008; ctx.beginPath(); ctx.arc(cx, y, r, 0, Math.PI * 2); ctx.stroke() }
+  body(baseY - h * 0.24, h * 0.27); body(baseY - h * 0.58, h * 0.2); body(baseY - h * 0.85, h * 0.165)
+  shine(ctx, cx - h * 0.1, baseY - h * 0.36, h * 0.07, h * 0.035, 0.9); shine(ctx, cx - h * 0.07, baseY - h * 0.68, h * 0.05, h * 0.026, 0.9)
+  // buttons
+  for (const yy of [0.62, 0.52]) { circ(ctx, cx, baseY - h * yy, h * 0.026, rg(ctx, cx, baseY - h * yy, h * 0.026, [[0, '#475569'], [1, '#0f172a']])); circ(ctx, cx - h * 0.008, baseY - h * yy - h * 0.008, h * 0.007, '#fff') }
+  circ(ctx, cx, baseY - h * 0.28, h * 0.026, '#1e293b')
+  // face: big eyes, carrot, smile, blush
+  cuteEye(ctx, cx - h * 0.055, baseY - h * 0.89, h * 0.026); cuteEye(ctx, cx + h * 0.055, baseY - h * 0.89, h * 0.026)
+  ell(ctx, cx - h * 0.11, baseY - h * 0.81, h * 0.032, h * 0.018, 'rgba(244,114,182,.32)'); ell(ctx, cx + h * 0.11, baseY - h * 0.81, h * 0.032, h * 0.018, 'rgba(244,114,182,.32)')
+  ctx.fillStyle = lg(ctx, cx, baseY - h * 0.86, cx + h * 0.16, baseY - h * 0.82, [[0, '#fdba74'], [1, '#ea580c']])
+  ctx.beginPath(); ctx.moveTo(cx - h * 0.01, baseY - h * 0.865); ctx.quadraticCurveTo(cx + h * 0.1, baseY - h * 0.845, cx + h * 0.17, baseY - h * 0.82); ctx.quadraticCurveTo(cx + h * 0.08, baseY - h * 0.8, cx - h * 0.01, baseY - h * 0.805); ctx.closePath(); ctx.fill()
+  ctx.strokeStyle = 'rgba(154,52,18,.6)'; ctx.lineWidth = h * 0.008
+  for (const fx of [0.04, 0.08]) { ctx.beginPath(); ctx.moveTo(cx + h * fx, baseY - h * 0.85); ctx.lineTo(cx + h * fx, baseY - h * 0.815); ctx.stroke() }
+  smile(ctx, cx - h * 0.02, baseY - h * 0.8, h * 0.045)
+  // top hat tilted
+  ctx.save(); ctx.translate(cx - h * 0.02, baseY - h * 0.99); ctx.rotate(-0.14)
+  ell(ctx, 0, 0, h * 0.19, h * 0.045, lg(ctx, -h * 0.19, 0, h * 0.19, 0, [[0, '#334155'], [0.5, '#0f172a'], [1, '#1e293b']]))
+  rr(ctx, -h * 0.125, -h * 0.2, h * 0.25, h * 0.2, h * 0.03, lg(ctx, -h * 0.125, 0, h * 0.125, 0, [[0, '#475569'], [0.45, '#111827'], [1, '#020617']]))
+  rr(ctx, -h * 0.125, -h * 0.055, h * 0.25, h * 0.055, h * 0.01, lg(ctx, 0, -h * 0.055, 0, 0, [[0, '#f87171'], [1, '#b91c1c']]))
+  circ(ctx, h * 0.07, -h * 0.028, h * 0.02, '#fbbf24'); shine(ctx, -h * 0.07, -h * 0.15, h * 0.035, h * 0.07, 0.35)
+  ctx.restore()
+  // striped scarf with fringe
+  ctx.save(); ctx.beginPath(); ctx.ellipse(cx, baseY - h * 0.715, h * 0.17, h * 0.055, 0, 0, Math.PI * 2); ctx.clip()
+  rr(ctx, cx - h * 0.18, baseY - h * 0.78, h * 0.36, h * 0.13, h * 0.05, lg(ctx, cx - h * 0.18, 0, cx + h * 0.18, 0, [[0, '#ef4444'], [0.5, '#dc2626'], [1, '#991b1b']]))
+  ctx.fillStyle = '#fef3c7'; for (let i = -2; i < 3; i++) ctx.fillRect(cx + i * h * 0.07 - h * 0.012, baseY - h * 0.78, h * 0.024, h * 0.13)
+  ctx.restore()
+  ctx.save(); ctx.translate(cx + h * 0.11, baseY - h * 0.68); ctx.rotate(0.18)
+  rr(ctx, -h * 0.045, 0, h * 0.09, h * 0.2, h * 0.02, lg(ctx, 0, 0, 0, h * 0.2, [[0, '#dc2626'], [1, '#991b1b']]))
+  ctx.fillStyle = '#fef3c7'; ctx.fillRect(-h * 0.045, h * 0.07, h * 0.09, h * 0.025); ctx.fillRect(-h * 0.045, h * 0.14, h * 0.09, h * 0.025)
+  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = h * 0.012; ctx.lineCap = 'round'
+  for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(i * h * 0.03, h * 0.2); ctx.lineTo(i * h * 0.03, h * 0.24); ctx.stroke() }
+  ctx.restore()
+  sparkle(ctx, cx - h * 0.34, baseY - h * 0.9, h * 0.035, '#bae6fd'); sparkle(ctx, cx + h * 0.36, baseY - h * 0.45, h * 0.028, '#fff7cc')
+  ctx.restore()
+}
+function gift(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, box: string, ribbon: string) {
+  ctx.save(); softShadow(ctx, x + s / 2, y + s * 0.88, s * 0.48, s * 0.06)
+  rr(ctx, x, y, s, s * 0.85, s * 0.06, lg(ctx, x, y, x + s, y + s, [[0, '#f87171'], [0.45, box], [1, '#7f1d1d']]))
+  ctx.fillStyle = 'rgba(255,255,255,.22)'; for (const [fx, fy] of [[0.18, 0.3], [0.78, 0.24], [0.24, 0.66], [0.82, 0.62]]) circ(ctx, x + s * fx, y + s * fy, s * 0.045, 'rgba(255,255,255,.25)')
+  rr(ctx, x + s * 0.41, y, s * 0.18, s * 0.85, s * 0.02, lg(ctx, x + s * 0.41, 0, x + s * 0.59, 0, [[0, '#fde68a'], [0.5, ribbon], [1, '#b45309']]))
+  rr(ctx, x - s * 0.05, y - s * 0.16, s * 1.1, s * 0.19, s * 0.05, lg(ctx, x, y - s * 0.16, x, y, [[0, '#ef4444'], [1, '#991b1b']]))
+  rr(ctx, x + s * 0.41, y - s * 0.16, s * 0.18, s * 0.19, s * 0.02, ribbon)
+  // bow loops
+  for (const d of [-1, 1]) {
+    ctx.save(); ctx.translate(x + s * 0.5, y - s * 0.18); ctx.rotate(d * 0.55)
+    ell(ctx, d * s * 0.17, 0, s * 0.19, s * 0.1, lg(ctx, 0, -s * 0.1, 0, s * 0.1, [[0, '#fde68a'], [1, '#d97706']]))
+    ell(ctx, d * s * 0.17, 0, s * 0.1, s * 0.045, 'rgba(146,64,14,.45)')
+    ctx.restore()
+  }
+  circ(ctx, x + s * 0.5, y - s * 0.18, s * 0.075, rg(ctx, x + s * 0.5, y - s * 0.18, s * 0.075, [[0, '#fff7cc'], [1, '#d97706']]))
+  // elegant gold dot pattern, no face
+  for (const [fx, fy] of [[0.2, 0.45], [0.8, 0.45], [0.2, 0.72], [0.8, 0.72]] as [number, number][]) { circ(ctx, x + s * fx, y + s * fy, s * 0.028, 'rgba(253,230,138,.85)'); circ(ctx, x + s * fx, y + s * fy, s * 0.012, '#fff7cc') }
+  shine(ctx, x + s * 0.16, y + s * 0.1, s * 0.1, s * 0.04, 0.5)
+  ctx.restore()
+}
+function drawSticker(ctx: CanvasRenderingContext2D, shape: string, w: number, h: number, color: string) {
+  const s = Math.min(w, h)
+  ctx.save(); ctx.translate(w / 2, h / 2)
+  if (shape === 'tree') tree(ctx, 0, s * 0.48, s * 0.92, '#166534', '#fbbf24')
+  else if (shape === 'star') { softShadow(ctx, 0, s * 0.44, s * 0.3, s * 0.05); star(ctx, 0, -s * 0.02, s * 0.47, color || '#f59e0b'); sparkle(ctx, -s * 0.42, -s * 0.34, s * 0.06); sparkle(ctx, s * 0.44, s * 0.2, s * 0.045) }
+  else if (shape === 'gift') gift(ctx, -s * 0.42, -s * 0.26, s * 0.84, '#dc2626', '#fbbf24')
+  else if (shape === 'snowman') snowman(ctx, 0, s * 0.5, s * 0.9)
+  else if (shape === 'bauble') {
+    softShadow(ctx, 0, s * 0.47, s * 0.28, s * 0.045)
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = s * 0.022; ctx.beginPath(); ctx.moveTo(0, -s * 0.5); ctx.quadraticCurveTo(s * 0.03, -s * 0.4, 0, -s * 0.3); ctx.stroke()
+    const base = color || '#dc2626'
+    circ(ctx, 0, s * 0.09, s * 0.39, rg(ctx, 0, s * 0.09, s * 0.39, [[0, '#ffffff'], [0.28, base], [0.75, base], [1, '#450a0a']]))
+    ctx.save(); ctx.beginPath(); ctx.arc(0, s * 0.09, s * 0.39, 0, Math.PI * 2); ctx.clip()
+    ctx.fillStyle = 'rgba(251,191,36,.9)'; ctx.fillRect(-s * 0.4, s * 0.02, s * 0.8, s * 0.07); ctx.fillRect(-s * 0.4, s * 0.2, s * 0.8, s * 0.045)
+    for (let i = -3; i <= 3; i++) { circ(ctx, i * s * 0.11, s * 0.055, s * 0.018, '#fff7cc'); sparkle(ctx, i * s * 0.13, -s * 0.14, s * 0.028, 'rgba(255,247,204,.9)') }
+    ell(ctx, 0, s * 0.42, s * 0.3, s * 0.12, 'rgba(0,0,0,.18)')
+    ctx.restore()
+    rr(ctx, -s * 0.11, -s * 0.36, s * 0.22, s * 0.1, s * 0.02, lg(ctx, -s * 0.11, 0, s * 0.11, 0, [[0, '#fde68a'], [0.5, '#f59e0b'], [1, '#92400e']]))
+    ctx.strokeStyle = 'rgba(146,64,14,.6)'; ctx.lineWidth = s * 0.012; for (const fx of [-0.06, 0, 0.06]) { ctx.beginPath(); ctx.moveTo(s * fx, -s * 0.35); ctx.lineTo(s * fx, -s * 0.27); ctx.stroke() }
+    // elegant gold snowflake motif, no face
+    ctx.save(); ctx.translate(0, s * 0.14); ctx.strokeStyle = 'rgba(255,247,204,.95)'; ctx.lineCap = 'round'
+    for (let i = 0; i < 6; i++) { ctx.save(); ctx.rotate((i * Math.PI) / 3); ctx.lineWidth = s * 0.022; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -s * 0.15); ctx.moveTo(0, -s * 0.09); ctx.lineTo(-s * 0.05, -s * 0.14); ctx.moveTo(0, -s * 0.09); ctx.lineTo(s * 0.05, -s * 0.14); ctx.stroke(); ctx.restore() }
+    circ(ctx, 0, 0, s * 0.028, '#fff7cc'); ctx.restore()
+    shine(ctx, -s * 0.17, -s * 0.1, s * 0.11, s * 0.05, 0.9)
+  } else if (shape === 'bell') {
+    softShadow(ctx, 0, s * 0.47, s * 0.3, s * 0.045)
+    const base = color || '#f59e0b'
+    ctx.fillStyle = lg(ctx, -s * 0.4, 0, s * 0.4, 0, [[0, '#fde68a'], [0.35, base], [0.75, '#d97706'], [1, '#92400e']])
+    ctx.beginPath(); ctx.moveTo(0, -s * 0.4)
+    ctx.bezierCurveTo(s * 0.3, -s * 0.38, s * 0.34, -s * 0.08, s * 0.36, s * 0.16)
+    ctx.quadraticCurveTo(s * 0.48, s * 0.3, s * 0.44, s * 0.37); ctx.lineTo(-s * 0.44, s * 0.37)
+    ctx.quadraticCurveTo(-s * 0.48, s * 0.3, -s * 0.36, s * 0.16)
+    ctx.bezierCurveTo(-s * 0.34, -s * 0.08, -s * 0.3, -s * 0.38, 0, -s * 0.4); ctx.fill()
+    ctx.strokeStyle = 'rgba(146,64,14,.45)'; ctx.lineWidth = s * 0.016
+    for (const yy of [0.18, 0.27]) { ctx.beginPath(); ctx.moveTo(-s * 0.4, s * yy); ctx.quadraticCurveTo(0, s * (yy + 0.05), s * 0.4, s * yy); ctx.stroke() }
+    circ(ctx, 0, -s * 0.43, s * 0.07, rg(ctx, 0, -s * 0.43, s * 0.07, [[0, '#fff7cc'], [1, '#b45309']]))
+    circ(ctx, 0, s * 0.43, s * 0.095, rg(ctx, 0, s * 0.43, s * 0.095, [[0, '#fde68a'], [1, '#92400e']]))
+    // holly bow on top
+    for (const d of [-1, 1]) ell(ctx, d * s * 0.13, -s * 0.34, s * 0.14, s * 0.06, lg(ctx, 0, -s * 0.4, 0, -s * 0.28, [[0, '#4ade80'], [1, '#166534']]), d * -0.5)
+    circ(ctx, 0, -s * 0.33, s * 0.045, '#dc2626'); circ(ctx, -s * 0.015, -s * 0.345, s * 0.014, '#fff')
+    // engraved star motif, no face
+    sparkle(ctx, 0, s * 0.02, s * 0.11, 'rgba(255,247,204,.95)'); circ(ctx, 0, s * 0.02, s * 0.025, '#fffbeb')
+    shine(ctx, -s * 0.2, -s * 0.18, s * 0.07, s * 0.16, 0.65)
+  } else if (shape === 'candle') {
+    softShadow(ctx, 0, s * 0.47, s * 0.3, s * 0.045)
+    const glow = rg(ctx, 0, -s * 0.26, s * 0.34, [[0, 'rgba(253,224,71,.75)'], [1, 'rgba(253,224,71,0)']]); circ(ctx, 0, -s * 0.26, s * 0.34, glow)
+    ell(ctx, 0, s * 0.42, s * 0.34, s * 0.07, lg(ctx, -s * 0.34, 0, s * 0.34, 0, [[0, '#fde68a'], [0.5, '#d97706'], [1, '#92400e']]))
+    rr(ctx, -s * 0.19, -s * 0.04, s * 0.38, s * 0.46, s * 0.05, lg(ctx, -s * 0.19, 0, s * 0.19, 0, [[0, '#ffffff'], [0.45, '#fef3c7'], [1, '#fcd34d']]))
+    // wax drips
+    ctx.fillStyle = '#fffbeb'; ctx.beginPath(); ctx.moveTo(-s * 0.19, -s * 0.02)
+    for (const [fx, len] of [[-0.12, 0.1], [-0.02, 0.16], [0.08, 0.08], [0.16, 0.13]] as [number, number][]) { ctx.quadraticCurveTo(s * fx, s * len, s * (fx + 0.05), -s * 0.02) }
+    ctx.lineTo(s * 0.19, -s * 0.06); ctx.lineTo(-s * 0.19, -s * 0.06); ctx.closePath(); ctx.fill()
+    ctx.fillStyle = 'rgba(220,38,38,.9)'; ctx.fillRect(-s * 0.19, s * 0.24, s * 0.38, s * 0.055)
+    for (let i = -2; i <= 2; i++) circ(ctx, i * s * 0.08, s * 0.267, s * 0.016, '#fde68a')
+    ctx.strokeStyle = '#451a03'; ctx.lineWidth = s * 0.018; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, -s * 0.05); ctx.quadraticCurveTo(s * 0.015, -s * 0.11, 0, -s * 0.15); ctx.stroke()
+    const flame = (fw: number, fh: number, fill: string | CanvasGradient) => {
+      ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(0, -s * 0.08 - fh)
+      ctx.bezierCurveTo(fw, -s * 0.08 - fh * 0.55, fw * 0.85, -s * 0.08 - fh * 0.12, 0, -s * 0.08)
+      ctx.bezierCurveTo(-fw * 0.85, -s * 0.08 - fh * 0.12, -fw, -s * 0.08 - fh * 0.55, 0, -s * 0.08 - fh); ctx.fill()
+    }
+    flame(s * 0.11, s * 0.38, lg(ctx, 0, -s * 0.46, 0, -s * 0.08, [[0, '#fde68a'], [0.55, '#f59e0b'], [1, '#ea580c']]))
+    flame(s * 0.055, s * 0.24, lg(ctx, 0, -s * 0.32, 0, -s * 0.08, [[0, '#fffbeb'], [1, '#fcd34d']]))
+    // delicate gold holly motif on wax, no face
+    for (const d of [-1, 1]) ell(ctx, d * s * 0.055, s * 0.13, s * 0.07, s * 0.028, 'rgba(22,101,52,.85)', d * -0.5)
+    circ(ctx, 0, s * 0.15, s * 0.028, '#dc2626'); circ(ctx, -s * 0.01, s * 0.14, s * 0.009, '#fff')
+    for (const d of [-1, 1]) ell(ctx, d * s * 0.27, s * 0.36, s * 0.13, s * 0.05, lg(ctx, 0, s * 0.3, 0, s * 0.42, [[0, '#4ade80'], [1, '#14532d']]), d * 0.45)
+    circ(ctx, -s * 0.24, s * 0.4, s * 0.04, '#dc2626'); circ(ctx, s * 0.25, s * 0.41, s * 0.035, '#ef4444')
+  } else if (shape === 'holly') {
+    softShadow(ctx, 0, s * 0.44, s * 0.3, s * 0.045)
+    const leaf = (rot: number, len: number) => {
+      ctx.save(); ctx.rotate(rot); ctx.translate(0, -s * 0.05)
+      ctx.fillStyle = lg(ctx, 0, -len, 0, 0, [[0, '#4ade80'], [0.55, '#16a34a'], [1, '#14532d']])
+      ctx.beginPath(); ctx.moveTo(0, -len)
+      for (let i = 1; i <= 4; i++) { const y = -len + (len * i) / 4; ctx.lineTo(s * (i % 2 ? 0.17 : 0.1), y - len * 0.08); ctx.lineTo(s * 0.07, y) }
+      ctx.lineTo(0, s * 0.06)
+      for (let i = 4; i >= 1; i--) { const y = -len + (len * i) / 4; ctx.lineTo(-s * 0.07, y); ctx.lineTo(-s * (i % 2 ? 0.17 : 0.1), y - len * 0.08) }
+      ctx.closePath(); ctx.fill()
+      ctx.strokeStyle = 'rgba(220,252,231,.8)'; ctx.lineWidth = s * 0.014; ctx.beginPath(); ctx.moveTo(0, -len + s * 0.03); ctx.lineTo(0, 0); ctx.stroke()
+      ctx.restore()
+    }
+    leaf(-0.8, s * 0.5); leaf(0.8, s * 0.5); leaf(0, s * 0.56)
+    for (const [x, y, r] of [[-0.13, 0.1, 0.125], [0.13, 0.1, 0.125], [0, 0.24, 0.14]] as [number, number, number][]) {
+      circ(ctx, x * s, y * s, r * s, rg(ctx, x * s, y * s, r * s, [[0, '#fecaca'], [0.35, '#ef4444'], [1, '#7f1d1d']]))
+      shine(ctx, x * s - r * s * 0.35, y * s - r * s * 0.4, r * s * 0.32, r * s * 0.18, 0.95)
+    }
+    sparkle(ctx, -s * 0.4, -s * 0.3, s * 0.05, '#bbf7d0'); sparkle(ctx, s * 0.42, -s * 0.12, s * 0.04)
+  } else if (shape === 'snowflake') {
+    const base = color && color !== '#f59e0b' ? color : '#7dd3fc'
+    ctx.save(); ctx.shadowColor = 'rgba(56,189,248,.6)'; ctx.shadowBlur = s * 0.06
+    ctx.strokeStyle = lg(ctx, 0, -s * 0.5, 0, s * 0.5, [[0, '#ffffff'], [0.5, base], [1, '#0284c7']]); ctx.lineCap = 'round'
+    for (let i = 0; i < 6; i++) {
+      ctx.save(); ctx.rotate((i * Math.PI) / 3); ctx.lineWidth = s * 0.05
+      ctx.beginPath(); ctx.moveTo(0, -s * 0.08); ctx.lineTo(0, -s * 0.47); ctx.stroke()
+      for (const [yy, len] of [[0.24, 0.15], [0.36, 0.11]] as [number, number][]) {
+        ctx.lineWidth = s * 0.038; ctx.beginPath()
+        ctx.moveTo(0, -s * yy); ctx.lineTo(-s * len, -s * (yy + len * 0.85))
+        ctx.moveTo(0, -s * yy); ctx.lineTo(s * len, -s * (yy + len * 0.85)); ctx.stroke()
+      }
+      circ(ctx, 0, -s * 0.48, s * 0.035, '#e0f2fe'); ctx.restore()
+    }
+    ctx.restore()
+    // crystal hexagon centre, no face
+    ctx.save(); ctx.fillStyle = rg(ctx, 0, 0, s * 0.13, [[0, '#ffffff'], [0.7, '#e0f2fe'], [1, '#7dd3fc']])
+    ctx.strokeStyle = 'rgba(2,132,199,.55)'; ctx.lineWidth = s * 0.016; ctx.beginPath()
+    for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3 - Math.PI / 2, x = Math.cos(a) * s * 0.12, y = Math.sin(a) * s * 0.12; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) }
+    ctx.closePath(); ctx.fill(); ctx.stroke(); circ(ctx, 0, 0, s * 0.035, '#ffffff'); ctx.restore()
+    sparkle(ctx, -s * 0.42, s * 0.34, s * 0.05, '#e0f2fe'); sparkle(ctx, s * 0.44, -s * 0.36, s * 0.045, '#ffffff')
+  } else if (shape === 'reindeer') {
+    softShadow(ctx, 0, s * 0.48, s * 0.3, s * 0.045)
+    // antlers: branched, tapered, behind head
+    for (const d of [-1, 1]) {
+      ctx.strokeStyle = lg(ctx, 0, -s * 0.5, 0, -s * 0.2, [[0, '#d6a05a'], [1, '#92400e']]); ctx.lineCap = 'round'
+      ctx.lineWidth = s * 0.045; ctx.beginPath(); ctx.moveTo(d * s * 0.13, -s * 0.27); ctx.quadraticCurveTo(d * s * 0.3, -s * 0.4, d * s * 0.38, -s * 0.5); ctx.stroke()
+      ctx.lineWidth = s * 0.034
+      const branches: [number, number, number, number][] = [[0.22, 0.36, 0.2, 0.5], [0.3, 0.43, 0.38, 0.52], [0.17, 0.31, 0.07, 0.42]]
+      for (const [x1, y1, x2, y2] of branches) { ctx.beginPath(); ctx.moveTo(d * s * x1, -s * y1); ctx.quadraticCurveTo(d * s * ((x1 + x2) / 2), -s * ((y1 + y2) / 2 + 0.02), d * s * x2, -s * y2); ctx.stroke() }
+      // ear
+      ell(ctx, d * s * 0.34, -s * 0.16, s * 0.14, s * 0.075, lg(ctx, d * s * 0.2, 0, d * s * 0.48, 0, [[0, '#d97706'], [1, '#92400e']]), d * 0.55)
+      ell(ctx, d * s * 0.35, -s * 0.16, s * 0.085, s * 0.04, '#fbcfe8', d * 0.55)
+    }
+    // head: big cute rounded
+    ell(ctx, 0, s * 0.03, s * 0.335, s * 0.37, lg(ctx, -s * 0.33, -s * 0.34, s * 0.33, s * 0.4, [[0, '#f0b269'], [0.5, '#c97b3d'], [1, '#8a4b1f']]))
+    // forehead tuft
+    ctx.fillStyle = '#8a4b1f'; ctx.beginPath(); ctx.moveTo(-s * 0.12, -s * 0.3); ctx.quadraticCurveTo(-s * 0.05, -s * 0.42, 0, -s * 0.32); ctx.quadraticCurveTo(s * 0.05, -s * 0.44, s * 0.12, -s * 0.3); ctx.quadraticCurveTo(0, -s * 0.24, -s * 0.12, -s * 0.3); ctx.fill()
+    // muzzle
+    ell(ctx, 0, s * 0.22, s * 0.21, s * 0.165, lg(ctx, 0, s * 0.05, 0, s * 0.39, [[0, '#fff7e6'], [1, '#f3d9b0']]))
+    // gentle eyes, no lashes; subtle blush
+    cuteEye(ctx, -s * 0.14, -s * 0.06, s * 0.048); cuteEye(ctx, s * 0.14, -s * 0.06, s * 0.048)
+    ell(ctx, -s * 0.24, s * 0.09, s * 0.055, s * 0.03, 'rgba(244,114,182,.30)'); ell(ctx, s * 0.24, s * 0.09, s * 0.055, s * 0.03, 'rgba(244,114,182,.30)')
+    // glowing red nose
+    circ(ctx, 0, s * 0.15, s * 0.13, rg(ctx, 0, s * 0.15, s * 0.13, [[0, 'rgba(248,113,113,.55)'], [1, 'rgba(248,113,113,0)']]))
+    ell(ctx, 0, s * 0.15, s * 0.085, s * 0.07, rg(ctx, 0, s * 0.15, s * 0.085, [[0, '#fecaca'], [0.35, '#ef4444'], [1, '#991b1b']]))
+    shine(ctx, -s * 0.03, s * 0.12, s * 0.032, s * 0.018, 0.95)
+    smile(ctx, 0, s * 0.24, s * 0.07, '#7c2d12')
+    // collar with bells
+    ctx.save(); ctx.beginPath(); ctx.ellipse(0, s * 0.4, s * 0.24, s * 0.075, 0, 0, Math.PI); ctx.clip()
+    rr(ctx, -s * 0.26, s * 0.33, s * 0.52, s * 0.14, s * 0.05, lg(ctx, 0, s * 0.33, 0, s * 0.47, [[0, '#ef4444'], [1, '#991b1b']]))
+    ctx.restore()
+    for (const fx of [-0.15, 0, 0.15]) { circ(ctx, s * fx, s * 0.44, s * 0.042, rg(ctx, s * fx, s * 0.44, s * 0.042, [[0, '#fff7cc'], [1, '#d97706']])); circ(ctx, s * fx - s * 0.013, s * 0.427, s * 0.011, '#fff') }
+    sparkle(ctx, -s * 0.44, -s * 0.42, s * 0.05); sparkle(ctx, s * 0.46, s * 0.28, s * 0.04, '#fde68a')
+  }
+  ctx.restore()
+}
+
+function drawDecor(ctx: CanvasRenderingContext2D, t: Template, W: number, H: number, time: number) {
+  if (t.decor === 'none') return
+  const u = Math.min(W, H)
+  const rnd = seeded(7)
+  // falling / static snow
+  ctx.save()
+  for (let i = 0; i < 90; i++) {
+    const x0 = rnd() * W, y0 = rnd() * H, r = u * (0.003 + rnd() * 0.008), speed = 0.02 + rnd() * 0.05
+    const y = time > 0 ? (y0 + time * speed * H) % H : y0
+    const x = x0 + (time > 0 ? Math.sin(time * 1.4 + i) * u * 0.008 : 0)
+    ctx.fillStyle = `rgba(255,255,255,${0.35 + rnd() * 0.55})`
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+  }
+  ctx.restore()
+  const d = t.decor
+  if (d === 'tree') { tree(ctx, W * 0.5, H * 0.985, u * 0.34, '#14532d', t.accent); gift(ctx, W * 0.5 - u * 0.2, H * 0.93, u * 0.09, '#b91c1c', '#fbbf24'); gift(ctx, W * 0.5 + u * 0.12, H * 0.945, u * 0.075, '#166534', '#fde68a') }
+  else if (d === 'trees') { tree(ctx, W * 0.14, H * 0.99, u * 0.4, '#052e16', t.accent); tree(ctx, W * 0.87, H * 0.99, u * 0.32, '#064e3b', t.accent); tree(ctx, W * 0.5, H * 1.0, u * 0.22, '#14532d', t.accent) }
+  else if (d === 'minimal') { tree(ctx, W * 0.5, H * 0.97, u * 0.2, t.accent === '#fde68a' ? '#0f766e' : '#166534', '#dc2626'); star(ctx, W * 0.5, H * 0.1, u * 0.03, '#f59e0b') }
+  else if (d === 'stars' || d === 'nativity') {
+    const r2 = seeded(99)
+    for (let i = 0; i < 70; i++) { const tw = time > 0 ? 0.5 + 0.5 * Math.sin(time * 3 + i * 1.7) : 0.8; ctx.fillStyle = `rgba(253,230,138,${0.35 + tw * 0.6})`; ctx.beginPath(); ctx.arc(r2() * W, r2() * H * 0.75, u * (0.002 + r2() * 0.005), 0, Math.PI * 2); ctx.fill() }
+    star(ctx, W * 0.5, H * 0.13, u * (d === 'nativity' ? 0.075 : 0.045), '#fde68a')
+    ctx.strokeStyle = 'rgba(253,230,138,.65)'; ctx.lineWidth = u * 0.006
+    ctx.beginPath(); ctx.moveTo(W * 0.5, H * 0.13 + u * 0.05); ctx.lineTo(W * 0.5, H * (d === 'nativity' ? 0.62 : 0.3)); ctx.stroke()
+    if (d === 'nativity') {
+      ctx.fillStyle = '#020617'; ctx.beginPath(); ctx.moveTo(0, H); ctx.quadraticCurveTo(W * 0.3, H * 0.78, W * 0.55, H * 0.88); ctx.quadraticCurveTo(W * 0.8, H * 0.96, W, H * 0.9); ctx.lineTo(W, H); ctx.closePath(); ctx.fill()
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = u * 0.008
+      ctx.beginPath(); ctx.moveTo(W * 0.38, H * 0.92); ctx.lineTo(W * 0.5, H * 0.8); ctx.lineTo(W * 0.62, H * 0.92); ctx.stroke()
+    }
+  }
+  else if (d === 'snowman') { snowman(ctx, W * 0.82, H * 0.98, u * 0.34); tree(ctx, W * 0.15, H * 0.98, u * 0.3, '#166534', '#f59e0b') }
+  else if (d === 'frame') { const r2 = seeded(5); for (let i = 0; i < 26; i++) star(ctx, r2() * W, r2() * H, u * 0.012, 'rgba(251,191,36,.8)') }
+  else if (d === 'gifts') { gift(ctx, W * 0.08, H * 0.86, u * 0.13, '#dc2626', '#fbbf24'); gift(ctx, W * 0.8, H * 0.88, u * 0.11, '#16a34a', '#ffffff'); snowman(ctx, W * 0.5, H * 0.99, u * 0.24) }
+  else if (d === 'wreath') {
+    const cx = W * 0.5, cy = H * 0.16, R = u * 0.13
+    for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2; ctx.save(); ctx.translate(cx + Math.cos(a) * R, cy + Math.sin(a) * R); ctx.rotate(a + 0.6); ctx.fillStyle = i % 2 ? '#166534' : '#15803d'; ctx.beginPath(); ctx.ellipse(0, 0, u * 0.035, u * 0.016, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore() }
+    const r2 = seeded(3); ctx.fillStyle = '#dc2626'
+    for (let i = 0; i < 12; i++) { const a = r2() * Math.PI * 2; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R, u * 0.011, 0, Math.PI * 2); ctx.fill() }
+  }
+  else if (d === 'baubles') {
+    const spots: [number, number, number, string][] = [[0.14, 0.16, 0.055, '#dc2626'], [0.86, 0.13, 0.065, '#f59e0b'], [0.72, 0.3, 0.04, '#ec4899'], [0.26, 0.32, 0.038, '#38bdf8'], [0.5, 0.08, 0.045, '#a78bfa']]
+    for (const [fx, fy, fr, col] of spots) {
+      ctx.strokeStyle = 'rgba(251,191,36,.8)'; ctx.lineWidth = u * 0.004
+      ctx.beginPath(); ctx.moveTo(W * fx, 0); ctx.lineTo(W * fx, H * fy - u * fr); ctx.stroke()
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(W * fx, H * fy, u * fr, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(W * fx - u * fr * 0.35, H * fy - u * fr * 0.35, u * fr * 0.28, 0, Math.PI * 2); ctx.fill()
+    }
+  }
+  else if (d === 'hills') {
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(0, H); ctx.quadraticCurveTo(W * 0.3, H * 0.8, W * 0.6, H * 0.9); ctx.quadraticCurveTo(W * 0.85, H * 0.97, W, H * 0.92); ctx.lineTo(W, H); ctx.closePath(); ctx.fill()
+    tree(ctx, W * 0.16, H * 0.96, u * 0.26, '#166534', '#f59e0b'); snowman(ctx, W * 0.84, H * 0.97, u * 0.26)
+  }
+  else if (d === 'confetti') {
+    const r2 = seeded(11); const cols = ['#f59e0b', '#fbbf24', '#ffffff', '#38bdf8', '#f472b6']
+    for (let i = 0; i < 110; i++) { ctx.save(); ctx.translate(r2() * W, r2() * H); ctx.rotate(r2() * Math.PI); ctx.fillStyle = cols[i % cols.length]; ctx.globalAlpha = 0.5 + r2() * 0.5; ctx.fillRect(-u * 0.008, -u * 0.003, u * 0.016, u * 0.006); ctx.restore() }
+    ctx.globalAlpha = 1
+  }
+  else if (d === 'candy') {
+    for (const fx of [0.1, 0.9]) {
+      ctx.save(); ctx.translate(W * fx, H * 0.9); ctx.rotate(fx < 0.5 ? -0.25 : 0.25)
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = u * 0.045; ctx.lineCap = 'round'
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -u * 0.22); ctx.arc(u * 0.05, -u * 0.22, u * 0.05, Math.PI, 0); ctx.stroke()
+      ctx.strokeStyle = '#e11d48'; ctx.lineWidth = u * 0.045; ctx.setLineDash([u * 0.035, u * 0.045])
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -u * 0.22); ctx.arc(u * 0.05, -u * 0.22, u * 0.05, Math.PI, 0); ctx.stroke()
+      ctx.restore()
+    }
+  }
+}
+
+function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const lines: string[] = []
+  for (const para of text.split('\n')) {
+    const words = para.split(/\s+/).filter(Boolean)
+    if (!words.length) { lines.push(''); continue }
+    let line = words[0]
+    for (let i = 1; i < words.length; i++) {
+      if (ctx.measureText(line + ' ' + words[i]).width > maxWidth) { lines.push(line); line = words[i] }
+      else line += ' ' + words[i]
+    }
+    lines.push(line)
+  }
+  return lines
+}
+function wrapMixedText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, fontForDirection: (direction: TextDirection) => string): MixedTextLine[] {
+  const result: MixedTextLine[] = []
+  for (const paragraph of text.replace(/\r\n?/g, '\n').split('\n')) {
+    if (!paragraph.trim()) { result.push({ text: '', direction: 'ltr' }); continue }
+    let direction: TextDirection | null = null
+    let words: string[] = []
+    const flush = () => {
+      if (!direction || words.length === 0) return
+      ctx.direction = direction
+      ctx.font = fontForDirection(direction)
+      for (const line of wrapText(ctx, words.join(' '), maxWidth)) result.push({ text: line, direction })
+      words = []
+    }
+    for (const word of paragraph.trim().split(/\s+/u)) {
+      const next: TextDirection = isArabic(word) ? 'rtl' : /[A-Za-z0-9]/.test(word) ? 'ltr' : direction || 'ltr'
+      if (direction && direction !== next) flush()
+      direction = next
+      words.push(word)
+    }
+    flush()
+  }
+  return result
+}
+
+function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, s: CardState, fonts: CardFonts, images: Map<string, HTMLImageElement>, time = 0) {
+  const t = TEMPLATES.find(x => x.id === s.templateId) || TEMPLATES[0]
+  const u = Math.min(W, H)
+  const grad = ctx.createLinearGradient(0, 0, W * 0.3, H)
+  grad.addColorStop(0, s.useCustomBg ? s.bgFrom : t.bg[0])
+  grad.addColorStop(1, s.useCustomBg ? s.bgTo : t.bg[1])
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H)
+  drawDecor(ctx, t, W, H, time)
+
+  // layers under text? photos/stickers/text in order
+  for (const layer of s.layers) drawLayer(ctx, W, H, layer, fonts, images)
+
+  const fade = time > 0 ? Math.min(1, time / 1.2) : 1
+  ctx.save(); ctx.globalAlpha = fade
+  const family = fonts[s.fontId] || 'Georgia, serif'
+  const bodyFamily = fonts.body || 'Georgia, serif'
+  const arabicFamily = ARABIC_FONT_IDS.includes(s.fontId) ? family : (fonts.nastaliq || bodyFamily)
+  const familyForText = (text: string) => isArabic(text) ? arabicFamily : (ARABIC_FONT_IDS.includes(s.fontId) ? bodyFamily : family)
+  const alignX = s.align === 'left' ? W * 0.1 : s.align === 'right' ? W * 0.9 : W * 0.5
+  ctx.textAlign = s.align; ctx.textBaseline = 'middle'
+  if (s.shadow) { ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = u * 0.012; ctx.shadowOffsetY = u * 0.004 }
+  const style = `${s.italic ? 'italic ' : ''}${s.bold ? '700 ' : ''}`
+  const drawText = (text: string, y: number, size: number, color: string, fam: string, weight = '') => {
+    ctx.direction = textDirection(text)
+    const fontStyle = isArabic(text) ? (s.bold ? '700 ' : '') : style
+    ctx.font = `${fontStyle}${weight}${size}px ${fam}`
+    ctx.fillStyle = color
+    if (s.outline) { ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = size * 0.06; ctx.strokeText(text, alignX, y) }
+    ctx.fillText(text, alignX, y)
+  }
+  const hasPhoto = s.layers.some(l => l.kind === 'photo')
+  const topY = hasPhoto ? H * 0.56 : H * 0.3
+  if (s.recipient.trim()) drawText(s.recipient, topY - u * 0.16, u * 0.038, s.textColor, familyForText(s.recipient))
+  // headline auto-fit
+  let hSize = u * 0.115 * s.headlineScale
+  const headlineFamily = familyForText(s.headline)
+  ctx.direction = textDirection(s.headline)
+  ctx.font = `${style}${hSize}px ${headlineFamily}`
+  while (ctx.measureText(s.headline).width > W * 0.86 && hSize > u * 0.04) { hSize *= 0.94; ctx.font = `${style}${hSize}px ${headlineFamily}` }
+  drawText(s.headline, topY, hSize, s.headlineColor, headlineFamily)
+  // divider
+  ctx.shadowBlur = 0
+  ctx.strokeStyle = t.accent; ctx.lineWidth = Math.max(2, u * 0.004)
+  const divY = topY + hSize * 0.75
+  ctx.beginPath(); ctx.moveTo(W * 0.5 - u * 0.14, divY); ctx.lineTo(W * 0.5 - u * 0.03, divY); ctx.moveTo(W * 0.5 + u * 0.03, divY); ctx.lineTo(W * 0.5 + u * 0.14, divY); ctx.stroke()
+  star(ctx, W * 0.5, divY, u * 0.016, t.accent)
+  // message
+  const messageStartY = divY + u * 0.07
+  const availableMessageHeight = Math.max(u * 0.12, H * 0.9 - messageStartY - u * 0.085)
+  let fittedScale = s.messageScale
+  const messageFont = (direction: TextDirection, scale: number) => {
+    const arabic = direction === 'rtl'
+    const fontSize = u * (arabic ? 0.046 : 0.04) * scale
+    const familyForLine = arabic ? arabicFamily : bodyFamily
+    const fontStyle = arabic ? (s.bold ? '700 ' : '') : (s.italic ? 'italic ' : '') + (s.bold ? '700 ' : '')
+    return `${fontStyle}${fontSize}px ${familyForLine}`
+  }
+  let messageLines = wrapMixedText(ctx, s.message, W * 0.8, direction => messageFont(direction, fittedScale))
+  const lineHeightFor = (line: MixedTextLine, scale: number) => u * (line.direction === 'rtl' ? 0.046 : 0.04) * scale * s.lineSpacing * (line.direction === 'rtl' ? 1.5 : 1.22)
+  const totalHeight = (items: MixedTextLine[], scale: number) => items.reduce((sum, line) => sum + lineHeightFor(line, scale), 0)
+  for (let attempt = 0; attempt < 14 && totalHeight(messageLines, fittedScale) > availableMessageHeight && fittedScale > 0.5; attempt++) {
+    fittedScale = Math.max(0.5, fittedScale * 0.9)
+    messageLines = wrapMixedText(ctx, s.message, W * 0.8, direction => messageFont(direction, fittedScale))
+  }
+  let usedHeight = 0
+  for (const line of messageLines) {
+    const lineHeight = lineHeightFor(line, fittedScale)
+    if (usedHeight + lineHeight > availableMessageHeight) break
+    const fontSize = u * (line.direction === 'rtl' ? 0.046 : 0.04) * fittedScale
+    drawText(line.text, messageStartY + usedHeight, fontSize, s.textColor, line.direction === 'rtl' ? arabicFamily : bodyFamily)
+    usedHeight += lineHeight
+  }
+  if (s.sender.trim()) drawText(s.sender, H * 0.9, u * 0.042, s.headlineColor, familyForText(s.sender))
+  ctx.restore()
+
+  // border frame
+  if (s.border !== 'none') {
+    ctx.save()
+    const inset = u * 0.035
+    if (s.border === 'gold') { ctx.strokeStyle = '#d4af37'; ctx.lineWidth = u * 0.006; ctx.strokeRect(inset, inset, W - inset * 2, H - inset * 2); ctx.lineWidth = u * 0.002; ctx.strokeRect(inset * 1.5, inset * 1.5, W - inset * 3, H - inset * 3) }
+    else if (s.border === 'thin') { ctx.strokeStyle = t.accent; ctx.lineWidth = u * 0.003; ctx.strokeRect(inset, inset, W - inset * 2, H - inset * 2) }
+    else if (s.border === 'dots') { ctx.fillStyle = t.accent; const step = u * 0.045; for (let x = inset; x <= W - inset; x += step) { ctx.beginPath(); ctx.arc(x, inset, u * 0.007, 0, Math.PI * 2); ctx.arc(x, H - inset, u * 0.007, 0, Math.PI * 2); ctx.fill() } for (let y = inset; y <= H - inset; y += step) { ctx.beginPath(); ctx.arc(inset, y, u * 0.007, 0, Math.PI * 2); ctx.arc(W - inset, y, u * 0.007, 0, Math.PI * 2); ctx.fill() } }
+    ctx.restore()
+  }
+  // watermark (user's own, optional)
+  if (s.watermarkOn && s.watermarkText.trim()) {
+    ctx.save(); ctx.globalAlpha = s.watermarkOpacity
+    ctx.font = `${u * 0.032}px ${fonts.sans || 'Arial, sans-serif'}`
+    ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 6
+    const pad = u * 0.05
+    const pos: Record<string, [number, number, CanvasTextAlign]> = {
+      'bottom-right': [W - pad, H - pad, 'right'], 'bottom-left': [pad, H - pad, 'left'],
+      'top-right': [W - pad, pad, 'right'], 'top-left': [pad, pad, 'left'], center: [W / 2, H / 2, 'center'],
+    }
+    const [x, y, al] = pos[s.watermarkPos] || pos['bottom-right']
+    ctx.textAlign = al; ctx.textBaseline = 'middle'; ctx.fillText(s.watermarkText, x, y)
+    ctx.restore()
+  }
+}
+
+function drawLayer(ctx: CanvasRenderingContext2D, W: number, H: number, layer: Layer, fonts: CardFonts, images: Map<string, HTMLImageElement>) {
+  const x = layer.x * W, y = layer.y * H, w = layer.w * W, h = layer.h * H
+  ctx.save(); ctx.globalAlpha = layer.opacity
+  ctx.translate(x + w / 2, y + h / 2); ctx.rotate((layer.rotation * Math.PI) / 180); ctx.translate(-w / 2, -h / 2)
+  if (layer.kind === 'photo' && layer.src) {
+    const img = images.get(layer.id)
+    if (img && img.complete && img.naturalWidth) {
+      ctx.save()
+      if (layer.frame === 'circle') { ctx.beginPath(); ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.clip() }
+      else if (layer.frame === 'rounded') { ctx.beginPath(); ctx.roundRect(0, 0, w, h, Math.min(w, h) * 0.08); ctx.clip() }
+      const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight)
+      const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale
+      ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh)
+      ctx.restore()
+      ctx.strokeStyle = '#d4af37'; ctx.lineWidth = Math.min(W, H) * 0.006
+      if (layer.frame === 'circle') { ctx.beginPath(); ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.stroke() }
+      else if (layer.frame !== 'none') { ctx.beginPath(); ctx.roundRect(0, 0, w, h, Math.min(w, h) * 0.08); ctx.stroke() }
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(0, 0, w, h)
+      ctx.fillStyle = '#fff'; ctx.font = `${Math.min(w, h) * 0.09}px Arial`; ctx.textAlign = 'center'
+      ctx.fillText('Your photo', w / 2, h / 2)
+    }
+  } else if (layer.kind === 'sticker' && layer.shape) {
+    const img = images.get(layer.id)
+    if (img && img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, w, h)
+    else if (['tree','star','gift','snowman','bauble','bell','candle','holly','snowflake','reindeer'].includes(layer.shape)) drawSticker(ctx, layer.shape, w, h, layer.color || '#f59e0b')
+  } else if (layer.kind === 'text') {
+    ctx.fillStyle = layer.color || '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.font = `${h * 0.6}px ${fonts.script || 'Georgia, serif'}`
+    ctx.fillText(layer.text || 'Text', w / 2, h / 2, w)
+  }
+  ctx.restore()
+}
+
+const inputCls = 'w-full rounded-lg border border-[#d8e2de] bg-white px-3 py-2 text-sm text-[#172b3c]'
+const labelCls = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-[#647482]'
+const btnCls = 'rounded-lg border border-[#d8e2de] bg-white px-3 py-2 text-sm font-medium text-[#172b3c] hover:bg-[#f4f7f6] disabled:opacity-50'
+const primaryCls = 'rounded-lg bg-[#b91c1c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#991b1b] disabled:opacity-50'
+
+export function ChristmasCardMaker({ fonts }: { fonts: CardFonts }) {
+  return <PremiumGreetingStudio occasion="christmas" fonts={fonts} />
+}
