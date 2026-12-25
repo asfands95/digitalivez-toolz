@@ -1454,3 +1454,27 @@
     object-fit:contain;
   }
 }
+
+/* Christmas QA5 2026-12-25: desktop editor stretch, deselect handles, top gap.
+   Root cause: legacy rule
+   .christmas-greeting-studio .greeting-preview-column .greeting-canvas-stage canvas
+   {max-height:calc(100dvh - 360px)!important} has higher specificity than the
+   QA4 override, so height was clamped while width stayed wide -> card and
+   stickers stretched wide on desktop (mobile/full preview unaffected).
+   Canvas display size is now also set in JS from the measured stage box at
+   exact card aspect; these high-specificity rules stop any clamp distorting it. */
+.christmas-greeting-studio .greeting-preview-column .greeting-canvas-stage canvas.greeting-card-canvas{
+  max-width:100%!important;max-height:100%!important;object-fit:contain;flex:none;
+}
+@media(min-width:861px){
+  .christmas-greeting-studio .greeting-preview-column .greeting-canvas-stage canvas.greeting-card-canvas{
+    /* JS inline width/height (exact aspect) wins; no independent clamp. */
+    max-width:none!important;max-height:none!important;
+  }
+}
+/* Top gap: match Letterhead screenshot spacing between breadcrumb row and
+   blue module header (Christmas sat visibly closer). */
+.design-studio-first>.breadcrumbs+.christmas-greeting-studio{margin-top:42px!important}
+@media(max-width:700px){
+  .design-studio-first>.breadcrumbs+.christmas-greeting-studio{margin-top:28px!important}
+}
