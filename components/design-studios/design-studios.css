@@ -1411,3 +1411,24 @@
   /* Keep perfect mobile layout; only match Letterhead rail colours. */
   .christmas-greeting-studio>.greeting-navigation-row{background:#fff!important;border-top:1px solid #e3e8ef!important}
 }
+
+/* Christmas QA3 2026-12-25: smaller quick buttons, visible resize handle,
+   Letterhead top gap. Letterhead module (.design-studio) sits 18px below
+   the page crumbs (14px at <=700px); Christmas section had no top margin. */
+.christmas-greeting-studio{margin-top:18px}
+@media(max-width:700px){
+  .christmas-greeting-studio{margin-top:14px}
+}
+.christmas-greeting-studio .greeting-layer-quick-actions{gap:3px}
+.christmas-greeting-studio .greeting-layer-quick-btn{
+  width:22px;height:22px;border-width:1.5px;
+  box-shadow:0 2px 7px rgba(15,23,42,.3);
+}
+.greeting-layer-resize-handle{
+  position:absolute;z-index:26;width:26px;height:26px;display:grid;place-items:center;
+  border:2px solid #fff;border-radius:50%;background:#2563eb;color:#fff;
+  box-shadow:0 3px 10px rgba(15,23,42,.4);cursor:nwse-resize;touch-action:none;
+  padding:0;
+}
+.greeting-layer-resize-handle:hover{background:#1d4ed8}
+.greeting-layer-resize-handle:active{transform:scale(.94)}
