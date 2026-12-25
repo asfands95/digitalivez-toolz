@@ -1484,91 +1484,206 @@
   .design-studio-first>.greeting-app-studio{margin-top:20px!important}
 }
 
-/* Ramzan ONLY no-scroll studio test 2026-12-25 (revertable; Christmas/Eid
-   unchanged). One-screen studio: preview complete on one side, rail left,
+/* No-scroll studio (Ramzan approved 2026-12-25, extended to Christmas;
+   Eid unchanged). One-screen studio: preview complete on one side, rail left,
    control panel right with internal scroll only. SEO content below the
    studio section is untouched and still scrolls normally. */
 @media(min-width:861px){
-  .ramzan-no-scroll-studio{
+  .greeting-no-scroll-studio{
     height:min(940px,calc(100dvh - 16px))!important;
     min-height:min(620px,calc(100dvh - 16px))!important;
     max-width:1500px!important;
   }
   /* Compact header */
-  .ramzan-no-scroll-studio>.greeting-studio-header{min-height:52px!important;padding:7px 14px!important}
-  .ramzan-no-scroll-studio>.greeting-studio-header h2{font-size:16px!important}
-  .ramzan-no-scroll-studio>.greeting-studio-header p{
+  .greeting-no-scroll-studio>.greeting-studio-header{min-height:52px!important;padding:7px 14px!important}
+  .greeting-no-scroll-studio>.greeting-studio-header h2{font-size:16px!important}
+  .greeting-no-scroll-studio>.greeting-studio-header p{
     margin-top:1px!important;font-size:10.5px!important;white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis;max-width:560px;
   }
-  .ramzan-no-scroll-studio>.greeting-studio-footer{display:none!important}
+  .greeting-no-scroll-studio>.greeting-studio-footer{display:none!important}
   /* Workspace: preview | panel columns, no overlay */
-  .ramzan-no-scroll-studio>.greeting-studio-workspace{
+  .greeting-no-scroll-studio>.greeting-studio-workspace{
     display:grid!important;grid-template-columns:minmax(0,1fr);
     grid-template-rows:minmax(0,1fr);overflow:hidden;
   }
-  .ramzan-no-scroll-studio>.greeting-studio-workspace.has-floating-panel{
+  .greeting-no-scroll-studio>.greeting-studio-workspace.has-floating-panel{
     grid-template-columns:minmax(0,1fr) min(372px,38%);
   }
-  .ramzan-no-scroll-studio .greeting-preview-column{
+  .greeting-no-scroll-studio .greeting-preview-column{
     grid-column:1;grid-row:1;height:100%;min-height:0;padding:10px 12px!important;
   }
-  .ramzan-no-scroll-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{
+  .greeting-no-scroll-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{
     padding-right:6px!important;
   }
-  .ramzan-no-scroll-studio .greeting-preview-toolbar{margin-bottom:6px!important}
-  .ramzan-no-scroll-studio .greeting-face-switch-wrap{margin-bottom:6px;min-height:36px}
+  .greeting-no-scroll-studio .greeting-preview-toolbar{margin-bottom:6px!important}
+  .greeting-no-scroll-studio .greeting-face-switch-wrap{margin-bottom:6px;min-height:36px}
   /* Panel is a real right column; only its body scrolls */
-  .ramzan-no-scroll-studio .greeting-floating-panel.is-open{
+  .greeting-no-scroll-studio .greeting-floating-panel.is-open{
     position:relative!important;inset:auto!important;
     grid-column:2;grid-row:1;
     width:auto!important;min-width:0!important;height:100%!important;max-height:100%!important;
     margin:0;border:0!important;border-left:1px solid #d8e0e9!important;border-radius:0!important;
     box-shadow:none!important;backdrop-filter:none;
   }
-  .ramzan-no-scroll-studio .greeting-floating-heading{min-height:52px!important;padding:9px 13px!important}
-  .ramzan-no-scroll-studio .greeting-controls-floating-panel>div:nth-child(2),
-  .ramzan-no-scroll-studio .greeting-template-floating-panel>div:nth-child(2){
+  .greeting-no-scroll-studio .greeting-floating-heading{min-height:52px!important;padding:9px 13px!important}
+  .greeting-no-scroll-studio .greeting-controls-floating-panel>div:nth-child(2),
+  .greeting-no-scroll-studio .greeting-template-floating-panel>div:nth-child(2){
     min-height:0!important;flex:1 1 auto;overflow-y:auto!important;
     overscroll-behavior:contain;scrollbar-width:thin;
   }
   /* Rail fits without page scroll; internal scroll only if very short */
-  .ramzan-no-scroll-studio>.greeting-navigation-row{overflow:hidden}
-  .ramzan-no-scroll-studio .greeting-tool-launchers{overflow-y:auto;scrollbar-width:none}
-  .ramzan-no-scroll-studio .greeting-tool-launchers::-webkit-scrollbar{display:none}
+  .greeting-no-scroll-studio>.greeting-navigation-row{overflow:hidden}
+  .greeting-no-scroll-studio .greeting-tool-launchers{overflow-y:auto;scrollbar-width:none}
+  .greeting-no-scroll-studio .greeting-tool-launchers::-webkit-scrollbar{display:none}
 }
 @media(max-width:860px){
   /* Mobile: studio = one screen; preview pinned top, sheet+rail below.
      Panel overlays only the lower part of the stage, preview stays visible. */
-  .ramzan-no-scroll-studio{
+  .greeting-no-scroll-studio{
     height:min(900px,calc(100dvh - 10px))!important;
     min-height:min(560px,calc(100dvh - 10px))!important;
   }
-  .ramzan-no-scroll-studio>.greeting-studio-header{min-height:50px!important;padding:7px 10px!important}
-  .ramzan-no-scroll-studio>.greeting-studio-header p{display:none!important}
-  .ramzan-no-scroll-studio>.greeting-studio-footer{display:none!important}
-  .ramzan-no-scroll-studio>.greeting-studio-workspace{
+  .greeting-no-scroll-studio>.greeting-studio-header{min-height:50px!important;padding:7px 10px!important}
+  .greeting-no-scroll-studio>.greeting-studio-header p{display:none!important}
+  .greeting-no-scroll-studio>.greeting-studio-footer{display:none!important}
+  .greeting-no-scroll-studio>.greeting-studio-workspace{
     flex:1 1 0;min-height:0!important;overflow:hidden!important;
   }
-  .ramzan-no-scroll-studio .greeting-preview-column{height:100%;padding:7px!important}
-  .ramzan-no-scroll-studio .greeting-preview-toolbar{margin-bottom:4px!important}
-  .ramzan-no-scroll-studio .greeting-face-switch-wrap{margin-bottom:4px;min-height:34px}
+  .greeting-no-scroll-studio .greeting-preview-column{height:100%;padding:7px!important}
+  .greeting-no-scroll-studio .greeting-preview-toolbar{margin-bottom:4px!important}
+  .greeting-no-scroll-studio .greeting-face-switch-wrap{margin-bottom:4px;min-height:34px}
   /* When sheet open, reserve its height so preview shrinks but stays complete */
-  .ramzan-no-scroll-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{
+  .greeting-no-scroll-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{
     padding-bottom:calc(44% + 10px)!important;padding-right:6px!important;
   }
-  .ramzan-no-scroll-studio .greeting-floating-panel.is-open{
+  .greeting-no-scroll-studio .greeting-floating-panel.is-open{
     height:44%!important;max-height:44%!important;min-height:0!important;
     right:6px;bottom:6px;left:6px;
   }
-  .ramzan-no-scroll-studio .greeting-floating-panel.is-open.is-expanded{
+  .greeting-no-scroll-studio .greeting-floating-panel.is-open.is-expanded{
     height:68%!important;max-height:68%!important;
   }
-  .ramzan-no-scroll-studio .greeting-preview-column.has-floating-panel:has(.is-expanded) .greeting-canvas-stage{
+  .greeting-no-scroll-studio .greeting-preview-column.has-floating-panel:has(.is-expanded) .greeting-canvas-stage{
     padding-bottom:calc(68% + 10px)!important;
   }
-  .ramzan-no-scroll-studio .greeting-controls-floating-panel>div:nth-child(2),
-  .ramzan-no-scroll-studio .greeting-template-floating-panel>div:nth-child(2){
+  .greeting-no-scroll-studio .greeting-controls-floating-panel>div:nth-child(2),
+  .greeting-no-scroll-studio .greeting-template-floating-panel>div:nth-child(2){
     min-height:0!important;flex:1 1 auto;overflow-y:auto!important;overscroll-behavior:contain;
   }
+}
+
+/* No-scroll studio extended to Letterhead + Stamp 2026-12-25 (owner approved
+   Ramzan test). One-screen: preview complete fixed, rail left / bottom on
+   mobile, panel right column / bottom sheet, internal panel scroll only.
+   SEO content below each studio is untouched. */
+@media(min-width:601px){
+  .design-studio.letterhead-studio{
+    height:min(940px,calc(100dvh - 16px))!important;
+    min-height:min(620px,calc(100dvh - 16px))!important;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .design-studio.letterhead-studio>.studio-topbar{min-height:52px!important;padding:7px 14px!important;flex:0 0 auto}
+  .design-studio.letterhead-studio>.letterhead-focused-canvas{flex:1 1 auto;min-height:0!important}
+  .design-studio.letterhead-studio .letterhead-preview-workspace{
+    display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+    min-height:0;height:100%;overflow:hidden;
+  }
+  .design-studio.letterhead-studio .letterhead-preview-workspace:has(>.letterhead-floating-panel){
+    grid-template-columns:minmax(0,1fr) min(372px,38%);
+  }
+  .design-studio.letterhead-studio .letterhead-preview-workspace .letter-page-stage,
+  .design-studio.letterhead-studio .letterhead-preview-workspace .letter-page-stage.has-floating-panel{
+    position:relative!important;inset:auto!important;grid-column:1;grid-row:1;
+    height:100%!important;min-height:0!important;padding:10px!important;overflow:hidden!important;
+  }
+  .design-studio.letterhead-studio .letterhead-preview-workspace .letter-page{
+    height:calc(100% - 8px)!important;width:auto!important;max-width:100%;max-height:100%;
+  }
+  .design-studio.letterhead-studio .letterhead-floating-panel{
+    position:relative!important;inset:auto!important;grid-column:2;grid-row:1;
+    width:auto!important;min-width:0!important;max-width:none!important;
+    height:100%!important;max-height:100%!important;margin:0;
+    border:0!important;border-left:1px solid #d8e0e9!important;border-radius:0!important;
+    box-shadow:none!important;backdrop-filter:none;display:flex;flex-direction:column;
+  }
+  .design-studio.letterhead-studio .letterhead-floating-content{
+    flex:1 1 auto;min-height:0;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-width:thin;
+  }
+  .design-studio.letterhead-studio .letter-preview-caption{display:none!important}
+  .design-studio.letterhead-studio .studio-status{flex:0 0 auto;min-height:20px}
+  .design-studio.letterhead-studio .letterhead-tool-launchers{overflow-y:auto;scrollbar-width:none}
+  .design-studio.letterhead-studio .letterhead-tool-launchers::-webkit-scrollbar{display:none}
+}
+@media(max-width:600px){
+  .design-studio.letterhead-studio{
+    height:min(900px,calc(100dvh - 10px))!important;
+    min-height:min(560px,calc(100dvh - 10px))!important;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .design-studio.letterhead-studio>.studio-topbar{flex:0 0 auto}
+  .design-studio.letterhead-studio>.letterhead-focused-canvas{flex:1 1 auto;min-height:0!important}
+  .design-studio.letterhead-studio .letter-preview-caption{display:none!important}
+  .design-studio.letterhead-studio .studio-status{flex:0 0 auto;min-height:18px}
+}
+@media(min-width:901px){
+  .design-studio.stamp-studio{
+    height:min(940px,calc(100dvh - 16px))!important;
+    min-height:min(620px,calc(100dvh - 16px))!important;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .design-studio.stamp-studio>.studio-topbar{min-height:52px!important;padding:7px 14px!important;flex:0 0 auto}
+  .design-studio.stamp-studio>.stamp-editor-layout{flex:1 1 auto;min-height:0!important}
+  .design-studio.stamp-studio .stamp-tool-launchers{overflow-y:auto;scrollbar-width:none}
+  .design-studio.stamp-studio .stamp-tool-launchers::-webkit-scrollbar{display:none}
+  .design-studio.stamp-studio .stamp-focused-shell{
+    display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+    height:100%;min-height:0;overflow:hidden;
+  }
+  .design-studio.stamp-studio .stamp-focused-shell[data-active-panel]:not([data-active-panel=""]){
+    grid-template-columns:minmax(0,1fr) min(372px,38%);
+  }
+  .design-studio.stamp-studio .stamp-focused-shell>.studio-canvas-column{
+    grid-column:1;grid-row:1;min-height:0;height:100%;display:flex;flex-direction:column;
+  }
+  .design-studio.stamp-studio .stamp-focused-shell .stamp-canvas-wrap{
+    flex:1 1 auto;min-height:0!important;height:auto!important;padding:10px 12px!important;overflow:hidden;
+  }
+  .design-studio.stamp-studio .stamp-floating-panel.is-open{
+    position:relative!important;inset:auto!important;grid-column:2;grid-row:1;
+    width:auto!important;min-width:0!important;max-width:none!important;
+    height:100%!important;max-height:100%!important;margin:0;
+    border:0!important;border-left:1px solid #d8e0e9!important;border-radius:0!important;
+    box-shadow:none!important;backdrop-filter:none;display:flex;flex-direction:column;overflow:hidden;
+  }
+  .design-studio.stamp-studio .stamp-floating-panel .studio-panel-heading{flex:0 0 auto}
+  .design-studio.stamp-studio .stamp-template-list{
+    flex:1 1 auto;min-height:0;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-width:thin;
+  }
+  .design-studio.stamp-studio #stamp-controls-panel.is-open{overflow-y:auto!important;overscroll-behavior:contain;scrollbar-width:thin}
+  .design-studio.stamp-studio #stamp-controls-panel.is-open>.studio-panel-heading{
+    position:sticky;top:0;z-index:2;background:#fff;
+  }
+}
+@media(max-width:900px){
+  .design-studio.stamp-studio{
+    height:min(900px,calc(100dvh - 10px))!important;
+    min-height:min(560px,calc(100dvh - 10px))!important;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .design-studio.stamp-studio>.studio-topbar{flex:0 0 auto}
+  .design-studio.stamp-studio>.stamp-editor-layout{
+    flex:1 1 auto;min-height:0!important;display:flex;flex-direction:column;
+  }
+  .design-studio.stamp-studio .stamp-focused-shell{
+    order:1;flex:1 1 auto;min-height:0!important;height:auto!important;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .design-studio.stamp-studio .stamp-focused-shell>.studio-canvas-column{
+    flex:1 1 auto;min-height:0;display:flex;flex-direction:column;
+  }
+  .design-studio.stamp-studio .stamp-focused-shell .stamp-canvas-wrap{
+    flex:1 1 auto;min-height:0!important;height:auto!important;
+  }
+  .design-studio.stamp-studio .stamp-workspace-nav{order:2;flex:0 0 auto}
 }
