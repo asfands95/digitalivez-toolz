@@ -8,7 +8,7 @@ import { BrandedFilePicker, formatFileSize } from '@/components/branded-file-pic
 import { WatermarkPositioner } from '@/components/watermark-positioner'
 import { WatermarkControls, WatermarkOverlay, defaultWatermark, hasWatermark, type WatermarkValue } from '@/components/watermark'
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
-import { addPdfPageNumbers, applyStudioWatermarkToPdf, canEncode, compressPdf, countPdfPages, imageDimensions, imagesToPdf, inspectPdf, makeFavicons, mergePdfs, pdfToJpg, processImage, rotatePdf, sniffImageType, splitPdf, zipOutputs, type ImageOperationOptions, type LocalOutput, type PdfPagePreview, type ProgressUpdate } from '@/lib/browser-file-processing'
+import { addPdfPageNumbers, applyStudioWatermarkToPdf, canEncode, compressPdf, countPdfPages, imageDimensions, imagesToPdf, inspectPdf, makeFavicons, renderPdfPagePreview, mergePdfs, pdfToJpg, processImage, rotatePdf, sniffImageType, splitPdf, zipOutputs, type ImageOperationOptions, type LocalOutput, type PdfPagePreview, type ProgressUpdate } from '@/lib/browser-file-processing'
 
 const PDF_ACCEPT = '.pdf,application/pdf'
 const IMAGE_ACCEPT = '.jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif'
@@ -183,6 +183,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [studioPanel, setStudioPanel] = useState('upload')
   const [studioWatermark, setStudioWatermark] = useState<WatermarkValue>(() => slug === 'pdf-watermark' ? defaultWatermark({ text: 'CONFIDENTIAL', opacity: 20 }) : defaultWatermark({ opacity: 35 }))
   const [previewPage, setPreviewPage] = useState(1)
+  const [sharpPreview, setSharpPreview] = useState<{ key: string; src: string } | null>(null)
+  const sharpPreviewCache = useRef(new Map<string, string>())
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
   const [previewChoice, setPreviewChoice] = useState<'source' | 'result'>('source')
   const [faviconSizes, setFaviconSizes] = useState<number[]>(FAVICON_SIZE_OPTIONS)
@@ -208,6 +210,20 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [slug])
   const sourceUrl = useObjectUrl(files[0])
+  // Render the previewed PDF page sharp immediately on upload / page change,
+  // instead of stretching the small grid thumbnail across the stage (blur).
+  useEffect(() => {
+    if (!isPdf || !files[0] || thumbnails.length === 0) { setSharpPreview(null); return }
+    const page = Math.min(Math.max(1, previewPage), thumbnails.length)
+    const key = `${fileKey(files[0])}#${page}`
+    const cached = sharpPreviewCache.current.get(key)
+    if (cached) { setSharpPreview({ key, src: cached }); return }
+    let active = true
+    renderPdfPagePreview(files[0], page)
+      .then(src => { sharpPreviewCache.current.set(key, src); if (active) setSharpPreview({ key, src }) })
+      .catch(() => { /* thumbnail fallback stays */ })
+    return () => { active = false }
+  }, [isPdf, files, previewPage, thumbnails.length])
   const watermarkImageUrl = useObjectUrl(watermarkFile[0])
   const firstImageOutput = outputs.find(output => output.kind === 'image')
   const resultUrl = useObjectUrl(firstImageOutput?.blob)
@@ -672,6 +688,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const watermarkOverlay = hasWatermark(studioWatermark) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} onDelete={() => setStudioWatermark({ ...studioWatermark, text: '', image: '', copies: undefined })} color="#667085" allowCopy />
     const centerGuides = hasWatermark(studioWatermark) ? { x: Math.abs(studioWatermark.x - 50) < 2, y: Math.abs(studioWatermark.y - 50) < 2 } : undefined
     const thumb = thumbnails[Math.min(Math.max(1, previewPage), Math.max(1, thumbnails.length)) - 1]
+    const thumbSrc = thumb && sharpPreview && files[0] && sharpPreview.key === `${fileKey(files[0])}#${thumb.page}` ? sharpPreview.src : thumb?.src
     const pageIncluded = !pageTool || !thumb || selectedPages.includes(thumb.page)
     const rotation = slug === 'rotate-pdf' && thumb ? (rotations[thumb.page] || 0) : 0
     const swapped = rotation === 90 || rotation === 270
@@ -699,7 +716,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           </StudioFrame><p className="img-stage-caption">{files[0]?.name}{files.length > 1 ? ` · page 1 of ${files.length}` : ''} · {pageSize === 'fit' ? 'Page fits image' : `${pageSize.toUpperCase()} ${orientation}`} · {scaling === 'fill' ? 'Fill page' : 'Fit inside page'}</p></>
         : thumb
           ? <><StudioFrame width={frameWidth} height={frameHeight} guides={centerGuides} className={pageIncluded ? '' : 'pdf-frame-excluded'}>
-              <img src={thumb.src} alt={`PDF page ${thumb.page} preview`} draggable={false} style={rotation ? { transform: `rotate(${rotation}deg)`, objectFit: 'contain' } : undefined} />
+              <img src={thumbSrc} alt={`PDF page ${thumb.page} preview`} draggable={false} style={rotation ? { transform: `rotate(${rotation}deg)`, objectFit: 'contain' } : undefined} />
               {slug === 'add-page-numbers' && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: `clamp(10px, ${numberSize / 6}vw, ${numberSize * 1.6}px)`, color: numberColor } as CSSProperties}>{numberForPage}</span>}
               {!pageIncluded && <span className="pdf-excluded-badge">Not included</span>}
               {watermarkOverlay}
@@ -828,13 +845,13 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       >
         {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : exportPanel}
       </ImageStudioShell>
-      {fullPreviewOpen && (showingResult ? firstOutputUrl : thumb?.src || sourceUrl) && <ImageFullPreview title={`${tool.name} — full preview`} caption={showingResult ? 'Processed result with watermark, complete and unstretched.' : thumb ? `Page ${thumb.page} with watermark, complete and unstretched.` : 'First page with watermark, complete and unstretched.'} onClose={() => setFullPreviewOpen(false)}>
+      {fullPreviewOpen && (showingResult ? firstOutputUrl : thumbSrc || sourceUrl) && <ImageFullPreview title={`${tool.name} — full preview`} caption={showingResult ? 'Processed result with watermark, complete and unstretched.' : thumb ? `Page ${thumb.page} with watermark, complete and unstretched.` : 'First page with watermark, complete and unstretched.'} onClose={() => setFullPreviewOpen(false)}>
         {showingResult && outputs[0]?.kind === 'pdf'
           ? <iframe className="pdf-full-frame" src={`${firstOutputUrl}#toolbar=0&navpanes=0`} title={`${tool.name} full preview`} />
           : <FullPreviewFrame width={frameWidth} height={frameHeight} className="img-full-frame-pdf">
               {slug === 'jpg-to-pdf' && !showingResult
                 ? <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / 2.1)}%` }}><img src={sourceUrl} alt={`${tool.name} full preview`} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} /></div>
-                : <img src={showingResult ? firstOutputUrl : thumb?.src || sourceUrl} alt={`${tool.name} full preview`} style={rotation && !showingResult ? { transform: `rotate(${rotation}deg)` } : undefined} />}
+                : <img src={showingResult ? firstOutputUrl : thumbSrc || sourceUrl} alt={`${tool.name} full preview`} style={rotation && !showingResult ? { transform: `rotate(${rotation}deg)` } : undefined} />}
               {slug === 'add-page-numbers' && !showingResult && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: `clamp(10px, ${numberSize / 6}vw, ${numberSize * 1.6}px)`, color: numberColor } as CSSProperties}>{numberForPage}</span>}
               {!showingResult && hasWatermark(studioWatermark) && (slug !== 'pdf-watermark' || !thumb || selectedPages.includes(thumb.page)) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} interactive={false} color="#667085" />}
             </FullPreviewFrame>}

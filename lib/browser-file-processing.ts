@@ -30,20 +30,49 @@ export async function inspectPdf(file: File, onProgress?: ProgressUpdate): Promi
   for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
     const page = await pdf.getPage(pageNumber)
     const baseViewport = page.getViewport({ scale: 1 })
-    const viewport = page.getViewport({ scale: Math.min(0.34, 260 / baseViewport.width) })
+    const viewport = page.getViewport({ scale: Math.min(0.9, 520 / baseViewport.width) })
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.ceil(viewport.width))
     canvas.height = Math.max(1, Math.ceil(viewport.height))
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Your browser could not render this PDF page.')
     await page.render({ canvas, canvasContext: context, viewport }).promise
-    thumbnails.push({ page: pageNumber, src: canvas.toDataURL('image/jpeg', 0.72), width: baseViewport.width, height: baseViewport.height, rotation: page.rotate })
+    thumbnails.push({ page: pageNumber, src: canvas.toDataURL('image/jpeg', 0.85), width: baseViewport.width, height: baseViewport.height, rotation: page.rotate })
     onProgress?.('Rendering page thumbnails', pageNumber, pdf.numPages)
     page.cleanup()
   }
   const pageCount = pdf.numPages
   await destroy()
   return { pageCount, thumbnails }
+}
+
+/** Sharp, readable render of one uploaded page for the live/full preview.
+ *  Thumbnails are only ~520px wide; stretching one across the studio stage
+ *  made uploaded PDFs look blurred until processing produced a result.
+ *  Render the page the user is looking at at ~1500px wide (retina-crisp
+ *  on the stage), capped by total pixels so huge pages stay safe. */
+export async function renderPdfPagePreview(file: File, pageNumber: number, targetWidth = 1500): Promise<string> {
+  const { document: pdf, destroy } = await openPdf(file)
+  try {
+    const page = await pdf.getPage(Math.min(Math.max(1, pageNumber), pdf.numPages))
+    const baseViewport = page.getViewport({ scale: 1 })
+    const pixelCapScale = Math.sqrt(6_000_000 / Math.max(1, baseViewport.width * baseViewport.height))
+    const scale = Math.max(0.5, Math.min(targetWidth / baseViewport.width, 3, pixelCapScale))
+    const viewport = page.getViewport({ scale })
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.ceil(viewport.width))
+    canvas.height = Math.max(1, Math.ceil(viewport.height))
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Your browser could not render this PDF page.')
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    await page.render({ canvas, canvasContext: context, viewport }).promise
+    const src = canvas.toDataURL('image/jpeg', 0.92)
+    page.cleanup()
+    canvas.width = 0
+    canvas.height = 0
+    return src
+  } finally { await destroy() }
 }
 
 export async function mergePdfs(files: File[], onProgress: ProgressUpdate): Promise<LocalOutput> {
