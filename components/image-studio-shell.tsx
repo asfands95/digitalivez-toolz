@@ -120,6 +120,15 @@ export function ChipGroup({ label, value, options, onChange, disabled }: {
   </div>
 }
 
+/** Artwork frame inside Full preview: exact aspect, watermark overlay
+ *  (static, no handles) positioned over the artwork exactly as exported. */
+export function FullPreviewFrame({ width, height, className = '', children }: {
+  width: number; height: number; className?: string; children: ReactNode
+}) {
+  const safeWidth = Math.max(1, width || 4); const safeHeight = Math.max(1, height || 3)
+  return <div className={`img-full-frame ${className}`} style={{ '--img-ar': safeWidth / safeHeight, aspectRatio: `${safeWidth} / ${safeHeight}` } as CSSProperties}>{children}</div>
+}
+
 export function FullPreviewButton({ onClick, label = 'Full preview' }: { onClick: () => void; label?: string }) {
   return <button type="button" className="img-full-preview-trigger" onClick={onClick}><Expand size={14} /> {label}</button>
 }

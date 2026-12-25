@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Copy, Download, FileText, ImagePlus, LoaderCircle, Pencil, Redo2, RotateCw, SlidersHorizontal, Stamp, Trash2, Undo2, Upload, X } from 'lucide-react'
 import { BrandedFilePicker, formatFileSize } from '@/components/branded-file-picker'
-import { ChipGroup, FullPreviewButton, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
+import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
 import { placeOnRotatedPage } from '@/lib/browser-file-processing'
 
 type FontFamily = 'Helvetica' | 'TimesRoman' | 'Courier'
@@ -462,8 +462,13 @@ export function PdfEditor() {
       <input ref={imageInputRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-label="Upload an image for the PDF" onChange={event => { const chosen = event.currentTarget.files?.[0]; if (chosen) void loadImage(chosen); event.currentTarget.value = '' }} />
       {studioPanel === 'upload' ? uploadPanel : studioPanel === 'edit' ? editPanel : studioPanel === 'watermark' ? watermarkPanel : exportPanel}
     </ImageStudioShell>
-    {fullPreviewOpen && currentPage && <ImageFullPreview title="Edit PDF Online — full preview" caption={`Page ${page}, complete and unstretched. Editing handles are not shown here or in downloads.`} onClose={() => setFullPreviewOpen(false)}>
-      <img src={viewerSrc || currentPage.src} alt={`PDF page ${page} full preview`} />
+    {fullPreviewOpen && currentPage && <ImageFullPreview title="Edit PDF Online — full preview" caption={`Page ${page} with watermark and additions, complete and unstretched. Editing handles are not shown here or in downloads.`} onClose={() => setFullPreviewOpen(false)}>
+      <FullPreviewFrame width={currentPage.width} height={currentPage.height} className="img-full-frame-pdf">
+        <img src={viewerSrc || currentPage.src} alt={`PDF page ${page} full preview`} />
+        <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${Math.max(8, mark.size)}px`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, opacity: mark.opacity, pointerEvents: 'none' }}>
+          {mark.kind === 'text' || mark.kind === 'signature' ? <span className="pdf-editor-mark-content">{mark.text}</span> : mark.kind === 'image' && mark.src ? <img src={mark.src} alt="" draggable={false} /> : null}
+        </div>)}</div>
+      </FullPreviewFrame>
     </ImageFullPreview>}
   </>
 }

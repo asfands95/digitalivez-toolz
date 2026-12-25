@@ -7,7 +7,7 @@ import { socialImagePresets } from '@/lib/image-presets'
 import { BrandedFilePicker, formatFileSize } from '@/components/branded-file-picker'
 import { WatermarkPositioner } from '@/components/watermark-positioner'
 import { WatermarkControls, WatermarkOverlay, defaultWatermark, hasWatermark, type WatermarkValue } from '@/components/watermark'
-import { ChipGroup, FullPreviewButton, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
+import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
 import { addPdfPageNumbers, applyStudioWatermarkToPdf, canEncode, compressPdf, countPdfPages, imageDimensions, imagesToPdf, inspectPdf, makeFavicons, mergePdfs, pdfToJpg, processImage, rotatePdf, sniffImageType, splitPdf, zipOutputs, type ImageOperationOptions, type LocalOutput, type PdfPagePreview, type ProgressUpdate } from '@/lib/browser-file-processing'
 
 const PDF_ACCEPT = '.pdf,application/pdf'
@@ -828,10 +828,16 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       >
         {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : exportPanel}
       </ImageStudioShell>
-      {fullPreviewOpen && (showingResult ? firstOutputUrl : thumb?.src || sourceUrl) && <ImageFullPreview title={`${tool.name} — full preview`} caption={showingResult ? 'Processed result, complete and unstretched.' : thumb ? `Page ${thumb.page}, complete and unstretched.` : 'First image, complete and unstretched.'} onClose={() => setFullPreviewOpen(false)}>
+      {fullPreviewOpen && (showingResult ? firstOutputUrl : thumb?.src || sourceUrl) && <ImageFullPreview title={`${tool.name} — full preview`} caption={showingResult ? 'Processed result with watermark, complete and unstretched.' : thumb ? `Page ${thumb.page} with watermark, complete and unstretched.` : 'First page with watermark, complete and unstretched.'} onClose={() => setFullPreviewOpen(false)}>
         {showingResult && outputs[0]?.kind === 'pdf'
           ? <iframe className="pdf-full-frame" src={`${firstOutputUrl}#toolbar=0&navpanes=0`} title={`${tool.name} full preview`} />
-          : <img src={showingResult ? firstOutputUrl : thumb?.src || sourceUrl} alt={`${tool.name} full preview`} style={rotation && !showingResult ? { transform: `rotate(${rotation}deg)` } : undefined} />}
+          : <FullPreviewFrame width={frameWidth} height={frameHeight} className="img-full-frame-pdf">
+              {slug === 'jpg-to-pdf' && !showingResult
+                ? <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / 2.1)}%` }}><img src={sourceUrl} alt={`${tool.name} full preview`} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} /></div>
+                : <img src={showingResult ? firstOutputUrl : thumb?.src || sourceUrl} alt={`${tool.name} full preview`} style={rotation && !showingResult ? { transform: `rotate(${rotation}deg)` } : undefined} />}
+              {slug === 'add-page-numbers' && !showingResult && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: `clamp(10px, ${numberSize / 6}vw, ${numberSize * 1.6}px)`, color: numberColor } as CSSProperties}>{numberForPage}</span>}
+              {!showingResult && hasWatermark(studioWatermark) && (slug !== 'pdf-watermark' || !thumb || selectedPages.includes(thumb.page)) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} interactive={false} color="#667085" />}
+            </FullPreviewFrame>}
       </ImageFullPreview>}
     </>
   }
@@ -852,13 +858,14 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const changeWatermark = (next: WatermarkValue) => { setStudioWatermark(next); if (outputs.length) { setPreviewChoice('source'); setStatus('Watermark changed — run the tool again to update the download.') } }
     const watermarkOverlay = hasWatermark(studioWatermark) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} onDelete={() => setStudioWatermark({ ...studioWatermark, text: '', image: '' })} color="#ffffff" />
     const centerGuides = hasWatermark(studioWatermark) ? { x: Math.abs(studioWatermark.x - 50) < 2, y: Math.abs(studioWatermark.y - 50) < 2 } : undefined
+    const fullWatermark = slug === 'image-cropper' && !resultUrl ? { ...studioWatermark, x: (crop.x + studioWatermark.x / 100 * crop.width) * 100, y: (crop.y + studioWatermark.y / 100 * crop.height) * 100, scale: studioWatermark.scale * crop.width, copies: studioWatermark.copies?.map(copy => ({ ...copy, x: (crop.x + copy.x / 100 * crop.width) * 100, y: (crop.y + copy.y / 100 * crop.height) * 100, scale: copy.scale * crop.width })) } : studioWatermark
     const showingResult = previewChoice === 'result' && Boolean(resultUrl) && slug !== 'image-cropper' && slug !== 'favicon-generator'
     const stageImageUrl = showingResult ? resultUrl : sourceUrl
     const targetWidth = slug === 'social-media-resizer' ? activePreset.width : resizeMode === 'percentage' && imageMeta ? Math.max(1, Math.round(imageMeta.width * percentageValue / 100)) : resizeWidth
     const targetHeight = slug === 'social-media-resizer' ? activePreset.height : resizeMode === 'percentage' && imageMeta ? Math.max(1, Math.round(imageMeta.height * percentageValue / 100)) : resizeHeight
     const frameWidth = slug === 'favicon-generator' ? 512 : slug === 'social-media-resizer' || slug === 'image-resizer' ? targetWidth : slug === 'image-to-base64' && base64Mode === 'decode' ? decodedMeta?.width || 4 : imageMeta?.width || 4
     const frameHeight = slug === 'favicon-generator' ? 512 : slug === 'social-media-resizer' || slug === 'image-resizer' ? targetHeight : slug === 'image-to-base64' && base64Mode === 'decode' ? decodedMeta?.height || 3 : imageMeta?.height || 3
-    const fullPreviewUrl = slug === 'favicon-generator' ? largestFaviconUrl || sourceUrl : resultUrl || sourceUrl
+    const fullPreviewUrl = slug === 'favicon-generator' ? (previewChoice === 'result' ? largestFaviconUrl || sourceUrl : sourceUrl) : showingResult ? resultUrl : slug === 'image-cropper' ? resultUrl || sourceUrl : slug === 'image-to-base64' && base64Mode === 'decode' ? resultUrl : sourceUrl
     const emptyPreview = <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.333, aspectRatio: '4 / 3' } as CSSProperties}><ImagePlus size={30} /><strong>{slug === 'image-to-base64' && base64Mode === 'decode' ? 'Paste Base64 to preview' : 'Choose an image to begin'}</strong><span>{slug === 'image-to-base64' && base64Mode === 'decode' ? 'The decoded image preview appears here, complete and unstretched.' : 'Your image preview appears here complete at its true proportions. Files stay on this device.'}</span></div></div>
     const preview = slug === 'favicon-generator' && previewChoice === 'result' && outputs.length > 0
       ? <><div className="img-favicon-grid" aria-label="Generated favicon sizes">{outputs.map(output => <FaviconCell key={output.name} output={output} />)}</div><p className="img-stage-caption">Generated sizes at actual pixels (large sizes scaled to fit) · ICO contains 16–64 px</p></>
@@ -1005,8 +1012,11 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       >
         {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : exportPanel}
       </ImageStudioShell>
-      {fullPreviewOpen && fullPreviewUrl && <ImageFullPreview title={`${tool.name} — full preview`} caption={slug === 'favicon-generator' ? `Largest generated icon (${largestFavicon?.name || 'source'}).` : showingResult || resultUrl ? 'Processed result at its true proportions.' : 'Source image at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
-        <img src={fullPreviewUrl} alt={`${tool.name} full preview`} />
+      {fullPreviewOpen && fullPreviewUrl && <ImageFullPreview title={`${tool.name} — full preview`} caption={slug === 'favicon-generator' && previewChoice === 'result' ? `Largest generated icon (${largestFavicon?.name || 'source'}) with watermark.` : showingResult || (slug === 'image-cropper' && resultUrl) || (slug === 'image-to-base64' && base64Mode === 'decode') ? 'Processed result with watermark at its true proportions.' : 'Source image with watermark at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
+        <FullPreviewFrame width={slug === 'image-cropper' ? (imageMeta?.width || frameWidth) * (resultUrl ? crop.width : 1) : frameWidth} height={slug === 'image-cropper' ? (imageMeta?.height || frameHeight) * (resultUrl ? crop.height : 1) : frameHeight} className={slug === 'image-resizer' && !showingResult ? 'img-full-frame-fill' : ''}>
+          <img src={fullPreviewUrl} alt={`${tool.name} full preview`} style={slug === 'social-media-resizer' && !showingResult ? { objectFit: socialFit === 'fill' ? 'cover' : 'contain', objectPosition: `${socialX}% ${socialY}%`, background: socialFit === 'fit' ? socialBackground : undefined } : undefined} />
+          {!showingResult && !(slug === 'image-cropper' && resultUrl) && !(slug === 'image-to-base64' && base64Mode === 'decode') && !(slug === 'favicon-generator' && previewChoice === 'result') && hasWatermark(studioWatermark) && <WatermarkOverlay value={fullWatermark} onChange={changeWatermark} interactive={false} color="#ffffff" />}
+        </FullPreviewFrame>
       </ImageFullPreview>}
     </>
   }

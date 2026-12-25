@@ -132,6 +132,13 @@
 .img-full-zoom span{min-width:44px;text-align:center;font-size:12px;font-weight:750}
 .img-full-art{max-width:92vw;max-height:76vh;display:grid;place-items:center;transform-origin:center;transition:transform .16s ease}
 .img-full-art img{max-width:92vw;max-height:76vh;object-fit:contain;filter:drop-shadow(0 10px 20px rgba(16,24,40,.22))}
+.img-full-frame{position:relative;width:min(92vw,calc(76vh * var(--img-ar,1.333)));max-width:92vw;max-height:76vh;overflow:hidden;background:#fff;box-shadow:0 10px 28px rgba(16,24,40,.22);container-type:inline-size}
+.img-full-frame>img{display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;filter:none}
+.img-full-frame-fill>img{object-fit:fill}
+.img-full-frame .wm-overlay-static{position:absolute;z-index:5;pointer-events:none;transform-origin:center}
+.img-full-frame .wm-overlay-text{font-size:10.5cqw;color:#fff;text-shadow:0 1px 8px rgba(20,35,54,.45);white-space:nowrap;font-weight:800;letter-spacing:.08em}
+.img-full-frame .wm-overlay-image{width:34cqw;max-height:60cqh;object-fit:contain}
+.img-full-frame-pdf .wm-overlay-text{color:#667085;text-shadow:none}
 .img-full-preview>p{position:absolute;bottom:10px;margin:0;font-size:12px}
 
 /* Mobile: bottom nav; default App view is a fixed 100dvh shell */

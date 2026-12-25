@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, Download, ImagePlus, LoaderCircle, Minus, Plus, RotateCcw, ShieldCheck, SlidersHorizontal, Sparkles, Stamp, Upload, X } from 'lucide-react'
-import { ChipGroup, FullPreviewButton, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
+import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
 import { WatermarkControls, WatermarkOverlay, defaultWatermark, drawWatermarkCanvas, hasWatermark, type WatermarkValue } from '@/components/watermark'
 import { cancelUpscale, createUpscalerWorker, deviceHints, runUpscale, warmUpscaler } from '@/components/upscaler-worker-client'
 
@@ -380,8 +380,11 @@ export function ImageUpscalerWorkspace() {
         {!resultUrl && !processing && <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void startUpscaling()} disabled={!file || !factorCanRun}><Sparkles size={16} aria-hidden="true" /> Enhance {factor}×</button></div>}
       </>}
     </ImageStudioShell>
-    {fullPreviewOpen && (resultUrl || sourceUrl) && <ImageFullPreview title="AI Image Upscaler — full preview" caption={resultUrl && resultInfo ? `Enhanced ${resultInfo.width.toLocaleString()} × ${resultInfo.height.toLocaleString()} px at its true proportions.` : 'Source image at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
-      <img src={resultUrl || sourceUrl} alt="AI upscaler full preview" />
+    {fullPreviewOpen && (resultUrl || sourceUrl) && <ImageFullPreview title="AI Image Upscaler — full preview" caption={resultUrl && resultInfo ? `Enhanced ${resultInfo.width.toLocaleString()} × ${resultInfo.height.toLocaleString()} px with watermark at its true proportions.` : 'Source image with watermark at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
+      <FullPreviewFrame width={resultUrl && resultInfo ? resultInfo.width : info?.width || 4} height={resultUrl && resultInfo ? resultInfo.height : info?.height || 3}>
+        <img src={resultUrl || sourceUrl} alt="AI upscaler full preview" />
+        {!resultUrl && hasWatermark(watermark) && <WatermarkOverlay value={watermark} onChange={setWatermark} interactive={false} color="#ffffff" />}
+      </FullPreviewFrame>
     </ImageFullPreview>}
   </>
 }
