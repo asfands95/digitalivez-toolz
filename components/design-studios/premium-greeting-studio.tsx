@@ -879,8 +879,9 @@ function drawTriSheet(
   return c
 }
 export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion; fonts: StudioFonts }) {
-  // Christmas/Ramzan use the Letterhead-standard app studio; Eid keeps legacy layout until its turn.
-  const isAppStudio = occasion === 'christmas' || occasion === 'ramzan'
+  // All greeting occasions (Christmas/Ramzan/Eid) use the Letterhead-standard
+  // no-scroll app studio approved by the owner 2026-12-25.
+  const isAppStudio = true
   const theme = OCCASION_THEME[occasion]
   const storageKey = 'digitalivez-premium-studio-' + occasion + '-v1'
   const [project, setProject] = useState<Project>(() => createProject(occasion))
@@ -1684,7 +1685,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <span className="text-white/45">{theme.eyebrow}</span>
             </div>
             <h2 className="font-serif text-2xl font-medium tracking-tight text-[#fff5df] sm:text-3xl">{isAppStudio ? theme.name + " Card Maker" : theme.name + " Card & Print Studio"}</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">{occasion === "christmas" ? "Create a personalised Christmas card, customise every detail and export a polished design for sharing or print." : occasion === "ramzan" ? "Create a personalised Ramzan card in English, Urdu or Roman Urdu, customise every detail and export a polished design for sharing or print." : "Design a keepsake, create a two-sided card or build a six-panel business brochure. One project, every side, print-ready."}</p>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">{occasion === "christmas" ? "Create a personalised Christmas card, customise every detail and export a polished design for sharing or print." : occasion === "ramzan" ? "Create a personalised Ramzan card in English, Urdu or Roman Urdu, customise every detail and export a polished design for sharing or print." : "Create a personalised Eid card in English, Urdu or Roman Urdu, customise every detail and export a polished design for sharing or print."}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {isAppStudio ? <>
