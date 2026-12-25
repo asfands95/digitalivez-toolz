@@ -1,0 +1,467 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, ClipboardList, Copy, Download, Eye, ImagePlus, Palette, Plus, Printer, Receipt, RotateCcw, Share2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react'
+import { currencies } from '@/lib/tools'
+
+type Line = { id: string; description: string; quantity: string; price: string }
+type Tab = 'details' | 'items' | 'payment' | 'design' | 'export'
+type Status = 'Paid' | 'Partially paid' | 'Pending'
+type Template = { name: string; accent: string; soft: string; ink: string }
+
+const templates: Template[] = [
+  { name: 'Classic Navy', accent: '#243b59', soft: '#eef2f7', ink: '#172b3c' },
+  { name: 'Emerald', accent: '#087e64', soft: '#e9f4ee', ink: '#17352c' },
+  { name: 'Luxury Gold', accent: '#9a741f', soft: '#fbf3df', ink: '#3a2f16' },
+  { name: 'Minimal Slate', accent: '#475569', soft: '#f1f5f9', ink: '#1e293b' },
+  { name: 'Deep Plum', accent: '#6d28d9', soft: '#f1eafd', ink: '#2e1a47' },
+  { name: 'Warm Terracotta', accent: '#b45309', soft: '#fdf0e4', ink: '#40260f' },
+]
+const methods = ['Cash', 'Card', 'Bank transfer', 'Cheque', 'Mobile money', 'Other'] as const
+const statuses: Status[] = ['Paid', 'Partially paid', 'Pending']
+const locales: Record<string, string> = { USD: 'en-US', GBP: 'en-GB', EUR: 'de-DE', CAD: 'en-CA', AUD: 'en-AU', PKR: 'en-PK', INR: 'en-IN', AED: 'en-AE', SAR: 'en-SA', NZD: 'en-NZ', BDT: 'en-BD' }
+const STORAGE_KEY = 'digitalivez-receipt-draft-v1'
+
+const round2 = (value: number) => Math.round((Number.isFinite(value) ? value : 0) * 100) / 100
+const amount = (value: string) => {
+  const parsed = Number(String(value).replace(/,/g, ''))
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0
+}
+const percent = (value: string) => Math.min(100, amount(value))
+const localDate = () => {
+  const date = new Date()
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+const displayDate = (value: string) => {
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+const newLine = (): Line => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, description: 'New item', quantity: '1', price: '0' })
+
+type Draft = {
+  business: string; businessEmail: string; businessAddress: string; client: string; clientEmail: string; clientAddress: string
+  number: string; issued: string; paidOn: string; currency: string; lines: Line[]; tax: string; discount: string
+  method: string; reference: string; status: Status; amountPaid: string; notes: string; receivedBy: string
+  template: string; accent: string; watermark: string; watermarkOpacity: number; logo: string
+}
+const defaultDraft = (): Draft => ({
+  business: 'Your Business', businessEmail: '', businessAddress: '', client: 'Customer name', clientEmail: '', clientAddress: '',
+  number: '1001', issued: localDate(), paidOn: localDate(), currency: 'USD',
+  lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '125' }],
+  tax: '0', discount: '0', method: 'Cash', reference: '', status: 'Paid', amountPaid: '',
+  notes: 'Thank you for your business.', receivedBy: '', template: 'Classic Navy', accent: '#243b59',
+  watermark: '', watermarkOpacity: 10, logo: '',
+})
+
+function totalsFor(draft: Draft) {
+  const lineTotals = draft.lines.map(line => round2(amount(line.quantity) * amount(line.price)))
+  const subtotal = round2(lineTotals.reduce((sum, value) => sum + value, 0))
+  const discountAmount = round2(subtotal * percent(draft.discount) / 100)
+  const taxable = round2(Math.max(0, subtotal - discountAmount))
+  const taxAmount = round2(taxable * percent(draft.tax) / 100)
+  const total = round2(taxable + taxAmount)
+  const paid = draft.status === 'Paid' ? total : draft.status === 'Pending' ? 0 : round2(Math.min(total, amount(draft.amountPaid)))
+  return { lineTotals, subtotal, discountAmount, taxable, taxAmount, total, paid, balance: round2(Math.max(0, total - paid)) }
+}
+
+export function ReceiptGenerator() {
+  const [draft, setDraft] = useState<Draft>(defaultDraft)
+  const [tab, setTab] = useState<Tab>('details')
+  const [message, setMessage] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [restored, setRestored] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const previewRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY)
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<Draft>
+        const base = defaultDraft()
+        const lines = Array.isArray(parsed.lines) && parsed.lines.length
+          ? parsed.lines.slice(0, 60).map((line, index) => ({
+              id: typeof line?.id === 'string' ? line.id : `line-${index + 1}`,
+              description: String(line?.description ?? ''), quantity: String(line?.quantity ?? '1'), price: String(line?.price ?? '0'),
+            }))
+          : base.lines
+        setDraft({
+          ...base, ...parsed, lines,
+          currency: currencies.some(item => item.code === parsed.currency) ? String(parsed.currency) : base.currency,
+          status: statuses.includes(parsed.status as Status) ? parsed.status as Status : base.status,
+          method: methods.includes(parsed.method as typeof methods[number]) ? String(parsed.method) : base.method,
+          watermarkOpacity: Math.min(60, Math.max(0, Number(parsed.watermarkOpacity) || 0)),
+          logo: typeof parsed.logo === 'string' && parsed.logo.startsWith('data:image/') ? parsed.logo : '',
+        })
+        setMessage('Draft restored from this browser.')
+      }
+    } catch { /* a damaged draft must never block the tool */ }
+    setRestored(true)
+  }, [])
+
+  useEffect(() => {
+    if (!restored) return
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
+      } catch {
+        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, logo: '' })) } catch { /* storage unavailable */ }
+      }
+    }, 350)
+    return () => window.clearTimeout(timer)
+  }, [draft, restored])
+
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(current => ({ ...current, [key]: value }))
+  const totals = useMemo(() => totalsFor(draft), [draft])
+  const template = templates.find(item => item.name === draft.template) || templates[0]
+  const fmt = (value: number) => new Intl.NumberFormat(locales[draft.currency] || 'en-US', { style: 'currency', currency: draft.currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0)
+  const emailWarning = [draft.businessEmail, draft.clientEmail].some(value => value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))
+  const percentWarning = amount(draft.discount) > 100 || amount(draft.tax) > 100
+  const paidWarning = draft.status === 'Partially paid' && amount(draft.amountPaid) > totals.total && totals.total > 0
+
+  const updateLine = (id: string, patch: Partial<Line>) => setDraft(current => ({ ...current, lines: current.lines.map(line => line.id === id ? { ...line, ...patch } : line) }))
+  const chooseTemplate = (item: Template) => setDraft(current => ({ ...current, template: item.name, accent: item.accent }))
+  const reset = () => {
+    setDraft(defaultDraft()); setTab('details'); setMessage('Receipt reset. A fresh draft is ready.')
+    try { window.localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
+  }
+  const loadLogo = (file: File) => {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setMessage('Choose a PNG, JPG or WebP logo.'); return }
+    if (file.size > 5 * 1024 * 1024) { setMessage('That logo is over 5 MB. Choose a smaller image.'); return }
+    const reader = new FileReader()
+    reader.onload = () => { if (typeof reader.result === 'string') { set('logo', reader.result); setMessage('Logo added. It stays in this browser.') } }
+    reader.onerror = () => setMessage('The logo could not be read. Try another image.')
+    reader.readAsDataURL(file)
+  }
+
+  const summary = () => [
+    `Receipt #${draft.number || '—'} — ${draft.business || 'Your Business'}`,
+    `Received from: ${draft.client || 'Customer name'}`,
+    `Date: ${displayDate(draft.paidOn || draft.issued)} · ${draft.method}${draft.reference ? ` · Ref ${draft.reference}` : ''} · ${draft.status}`,
+    ...draft.lines.map((line, index) => `${line.description || 'Item'} × ${amount(line.quantity)} — ${fmt(totals.lineTotals[index])}`),
+    `Total: ${fmt(totals.total)} · Paid: ${fmt(totals.paid)}${totals.balance > 0 ? ` · Balance: ${fmt(totals.balance)}` : ''}`,
+  ].join('\n')
+
+  const copySummary = async () => {
+    try { await navigator.clipboard.writeText(summary()); setCopied(true); window.setTimeout(() => setCopied(false), 1600) }
+    catch { setMessage('Copy was blocked by this browser. Use Download PNG or Print instead.') }
+  }
+
+  const makePng = async (): Promise<Blob> => {
+    const width = 1240
+    const rows = Math.max(1, draft.lines.length)
+    const height = Math.max(1500, 980 + rows * 64)
+    const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height
+    const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('Canvas unavailable')
+    const accent = draft.accent || template.accent
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, width, height)
+    ctx.fillStyle = accent; ctx.fillRect(0, 0, width, 18)
+    const wrap = (text: string, x: number, y: number, maxWidth: number, lineHeight: number, maxLines = 4) => {
+      const words = String(text || '').split(/\s+/).filter(Boolean); const lines: string[] = []; let current = ''
+      for (const word of words) {
+        const next = current ? `${current} ${word}` : word
+        if (ctx.measureText(next).width > maxWidth && current) { lines.push(current); current = word } else current = next
+        if (lines.length >= maxLines) break
+      }
+      if (current && lines.length < maxLines) lines.push(current)
+      lines.forEach((line, index) => ctx.fillText(line, x, y + index * lineHeight))
+      return y + Math.max(1, lines.length) * lineHeight
+    }
+    let y = 110
+    if (draft.logo) {
+      try {
+        const image = await new Promise<HTMLImageElement>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = draft.logo })
+        const scale = Math.min(260 / image.width, 110 / image.height, 1)
+        ctx.drawImage(image, 80, 64, image.width * scale, image.height * scale); y = 220
+      } catch { /* logo is optional in the export */ }
+    }
+    ctx.fillStyle = accent; ctx.font = '700 30px Arial'; ctx.fillText('RECEIPT', 80, y)
+    ctx.fillStyle = template.ink; ctx.font = '700 54px Arial'; y = wrap(draft.business || 'Your Business', 80, y + 62, 760, 62, 2)
+    ctx.font = '400 28px Arial'; ctx.fillStyle = '#5b6b7a'
+    if (draft.businessEmail) y = wrap(draft.businessEmail, 80, y + 6, 760, 36, 1)
+    if (draft.businessAddress) y = wrap(draft.businessAddress, 80, y + 6, 760, 36, 3)
+    ctx.textAlign = 'right'; ctx.fillStyle = accent; ctx.font = '700 34px Arial'; ctx.fillText(`#${draft.number || '—'}`, width - 80, 118)
+    ctx.font = '400 27px Arial'; ctx.fillStyle = '#5b6b7a'
+    ctx.fillText(displayDate(draft.paidOn || draft.issued), width - 80, 162)
+    ctx.fillText(draft.status, width - 80, 202); ctx.textAlign = 'left'
+    y += 54; ctx.fillStyle = template.soft; ctx.fillRect(80, y - 38, width - 160, 118)
+    ctx.fillStyle = '#5b6b7a'; ctx.font = '700 22px Arial'; ctx.fillText('RECEIVED FROM', 108, y)
+    ctx.fillStyle = template.ink; ctx.font = '700 34px Arial'; wrap(draft.client || 'Customer name', 108, y + 46, 620, 40, 1)
+    ctx.font = '400 26px Arial'; ctx.fillStyle = '#5b6b7a'
+    ctx.fillText(`${draft.method}${draft.reference ? ` · Ref ${draft.reference}` : ''}`, 760, y + 46)
+    y += 150
+    ctx.fillStyle = accent; ctx.font = '700 24px Arial'
+    ctx.fillText('DESCRIPTION', 80, y); ctx.fillText('QTY', 760, y); ctx.fillText('PRICE', 880, y)
+    ctx.textAlign = 'right'; ctx.fillText('TOTAL', width - 80, y); ctx.textAlign = 'left'
+    ctx.strokeStyle = '#dbe3ec'; ctx.beginPath(); ctx.moveTo(80, y + 18); ctx.lineTo(width - 80, y + 18); ctx.stroke()
+    y += 66; ctx.font = '400 28px Arial'; ctx.fillStyle = template.ink
+    draft.lines.forEach((line, index) => {
+      const nextY = wrap(line.description || 'Item', 80, y, 640, 34, 2)
+      ctx.fillText(String(amount(line.quantity)), 760, y); ctx.fillText(fmt(amount(line.price)), 880, y)
+      ctx.textAlign = 'right'; ctx.font = '700 28px Arial'; ctx.fillText(fmt(totals.lineTotals[index]), width - 80, y); ctx.textAlign = 'left'; ctx.font = '400 28px Arial'
+      y = Math.max(nextY, y + 34) + 30
+    })
+    y += 16; ctx.strokeStyle = '#dbe3ec'; ctx.beginPath(); ctx.moveTo(680, y); ctx.lineTo(width - 80, y); ctx.stroke(); y += 52
+    const totalRow = (label: string, value: string, bold = false) => {
+      ctx.font = `${bold ? '700 34px' : '400 28px'} Arial`; ctx.fillStyle = bold ? accent : template.ink
+      ctx.fillText(label, 680, y); ctx.textAlign = 'right'; ctx.fillText(value, width - 80, y); ctx.textAlign = 'left'; y += bold ? 58 : 46
+    }
+    totalRow('Subtotal', fmt(totals.subtotal))
+    if (percent(draft.discount) > 0) totalRow(`Discount (${percent(draft.discount)}%)`, `−${fmt(totals.discountAmount)}`)
+    totalRow(`Tax (${percent(draft.tax)}%)`, fmt(totals.taxAmount))
+    totalRow('Amount paid', fmt(totals.paid), true)
+    if (totals.balance > 0) totalRow('Balance remaining', fmt(totals.balance))
+    if (draft.notes.trim()) { y += 26; ctx.fillStyle = '#5b6b7a'; ctx.font = '400 27px Arial'; y = wrap(draft.notes, 80, y, width - 160, 36, 5) }
+    if (draft.receivedBy.trim()) { ctx.fillStyle = template.ink; ctx.font = '400 27px Arial'; ctx.fillText(`Received by: ${draft.receivedBy}`, 80, y + 30) }
+    ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
+    if (draft.watermark.trim()) {
+      ctx.save(); ctx.translate(width / 2, height / 2); ctx.rotate(-0.5)
+      ctx.globalAlpha = Math.min(0.6, draft.watermarkOpacity / 100); ctx.fillStyle = accent
+      ctx.font = '800 130px Arial'; ctx.textAlign = 'center'; ctx.fillText(draft.watermark.trim().slice(0, 18), 0, 0); ctx.restore()
+    }
+    return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
+  }
+
+  const downloadPng = async () => {
+    try {
+      const blob = await makePng(); const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a'); anchor.href = url; anchor.download = `receipt-${(draft.number || 'digitalivez').replace(/[^\w-]+/g, '-')}.png`; anchor.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500); setMessage('PNG downloaded.')
+    } catch { setMessage('The PNG could not be created in this browser. Print or save as PDF instead.') }
+  }
+  const share = async () => {
+    try {
+      const blob = await makePng()
+      const file = new File([blob], `receipt-${draft.number || 'digitalivez'}.png`, { type: 'image/png' })
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ title: `Receipt #${draft.number}`, text: summary(), files: [file] }); return }
+      if (navigator.share) { await navigator.share({ title: `Receipt #${draft.number}`, text: summary() }); return }
+      await copySummary(); setMessage('Sharing is not available here, so the receipt summary was copied.')
+    } catch (error) {
+      if ((error as Error)?.name !== 'AbortError') setMessage('Sharing was blocked. Download the PNG and send that file instead.')
+    }
+  }
+  const openPrintPreview = async () => {
+    const popup = window.open('', '_blank')
+    if (!popup) { setMessage('Allow pop-ups to open the clean print preview, or use Print / PDF.'); return }
+    popup.opener = null; popup.document.title = `Receipt #${draft.number || ''} preview`
+    const styleLinks = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'))
+    const waits = styleLinks.map(source => new Promise<void>(resolve => {
+      const link = popup.document.createElement('link'); link.rel = 'stylesheet'; link.href = source.href
+      link.addEventListener('load', () => resolve(), { once: true }); link.addEventListener('error', () => resolve(), { once: true })
+      popup.document.head.append(link)
+    }))
+    document.querySelectorAll('style').forEach(source => { const style = popup.document.createElement('style'); style.textContent = source.textContent; popup.document.head.append(style) })
+    const pageStyle = popup.document.createElement('style')
+    pageStyle.textContent = 'body{margin:0;padding:28px 16px;background:#e9edf3;font-family:Arial,sans-serif}.receipt-print-shell{max-width:820px;margin:auto}.receipt-print-toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:16px}.receipt-print-toolbar h1{font-size:20px;margin:0;color:#172b3c}.receipt-print-toolbar button{padding:10px 16px;border:0;border-radius:8px;background:#c4a46c;color:#142338;font-weight:700;cursor:pointer}.receipt-paper{max-height:none!important;height:auto!important;overflow:visible!important}.receipt-paper-items{overflow:visible!important}@media print{body{background:#fff;padding:0}.receipt-print-toolbar{display:none}}'
+    popup.document.head.append(pageStyle)
+    const shell = popup.document.createElement('main'); shell.className = 'receipt-print-shell'
+    const toolbar = popup.document.createElement('header'); toolbar.className = 'receipt-print-toolbar'
+    const heading = popup.document.createElement('h1'); heading.textContent = `Receipt #${draft.number || ''} preview`
+    const button = popup.document.createElement('button'); button.type = 'button'; button.textContent = 'Print or save as PDF'
+    button.addEventListener('click', () => popup.print()); toolbar.append(heading, button)
+    const clone = previewRef.current?.cloneNode(true) as HTMLElement | undefined
+    if (!clone) { popup.close(); return }
+    shell.append(toolbar, clone); popup.document.body.replaceChildren(shell)
+    await Promise.all(waits); await popup.document.fonts.ready
+  }
+
+  const field = (label: string, key: keyof Draft, props: Record<string, string> = {}) => (
+    <label className="receipt-field" key={key}><span>{label}</span>
+      <input dir="auto" value={String(draft[key])} onChange={event => set(key, event.target.value as never)} {...props} />
+    </label>
+  )
+  const tabs: { id: Tab; label: string; icon: typeof Receipt }[] = [
+    { id: 'details', label: 'Details', icon: Receipt }, { id: 'items', label: 'Items', icon: ClipboardList },
+    { id: 'payment', label: 'Payment', icon: Wallet }, { id: 'design', label: 'Design', icon: Palette },
+    { id: 'export', label: 'Export', icon: Download },
+  ]
+
+  return <section className="receipt-studio" aria-label="Receipt generator studio">
+    <div className="receipt-studio-header">
+      <div><h2>Receipt Generator</h2><p>Free · autosaves in this browser · no account</p></div>
+      <div className="receipt-header-actions">
+        <button type="button" className="receipt-reset" onClick={reset}><RotateCcw size={15} /> Reset</button>
+        <button type="button" className="receipt-header-print" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
+      </div>
+    </div>
+    <div className="receipt-workspace">
+      <nav className="receipt-rail" aria-label="Receipt tools">
+        {tabs.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={tab === item.id ? 'is-active' : ''} aria-pressed={tab === item.id} onClick={() => setTab(item.id)}><Icon size={17} /><span>{item.label}</span></button> })}
+      </nav>
+
+      <aside className="receipt-stage" aria-label="Live receipt preview">
+        <span className="receipt-stage-label">LIVE PREVIEW</span>
+        <div className="document-output receipt-output">
+          <article className="document-preview receipt-paper" ref={previewRef} dir="auto" style={{ '--receipt-accent': draft.accent || template.accent, '--receipt-soft': template.soft, '--receipt-ink': template.ink } as React.CSSProperties}>
+            {draft.watermark.trim() && <div className="receipt-watermark" style={{ opacity: draft.watermarkOpacity / 100 }} aria-hidden="true">{draft.watermark.trim()}</div>}
+            <div className="receipt-paper-top">
+              <div className="receipt-paper-brand">
+                {draft.logo && <img className="receipt-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
+                <span className="receipt-paper-kicker">RECEIPT</span>
+                <h3>{draft.business || 'Your Business'}</h3>
+                {draft.businessEmail && <p>{draft.businessEmail}</p>}
+                {draft.businessAddress && <p className="receipt-prewrap">{draft.businessAddress}</p>}
+              </div>
+              <div className="receipt-paper-number">
+                <strong>#{draft.number || '—'}</strong>
+                <span>{displayDate(draft.paidOn || draft.issued || localDate())}</span>
+                <span className={`receipt-status receipt-status-${draft.status.replace(/\s/g, '-').toLowerCase()}`}>{draft.status}</span>
+              </div>
+            </div>
+            <div className="receipt-paper-meta">
+              <div><small>RECEIVED FROM</small><strong>{draft.client || 'Customer name'}</strong>
+                {draft.clientEmail && <span>{draft.clientEmail}</span>}
+                {draft.clientAddress && <span className="receipt-prewrap">{draft.clientAddress}</span>}</div>
+              <div><small>PAYMENT</small><strong>{draft.method}</strong>
+                {draft.reference && <span>Ref: {draft.reference}</span>}
+                <span>Issued {displayDate(draft.issued || localDate())}</span></div>
+            </div>
+            <div className="receipt-paper-items">
+              <div className="receipt-paper-line receipt-paper-line-head"><span>Description</span><span>Qty</span><span>Price</span><span>Total</span></div>
+              {draft.lines.map((line, index) => <div className="receipt-paper-line" key={line.id}>
+                <span>{line.description || 'Item'}</span><span>{amount(line.quantity)}</span><span>{fmt(amount(line.price))}</span><strong>{fmt(totals.lineTotals[index])}</strong>
+              </div>)}
+            </div>
+            <div className="receipt-paper-totals">
+              <span>Subtotal</span><strong>{fmt(totals.subtotal)}</strong>
+              {percent(draft.discount) > 0 && <><span>Discount ({percent(draft.discount)}%)</span><strong>−{fmt(totals.discountAmount)}</strong></>}
+              <span>Tax ({percent(draft.tax)}%)</span><strong>{fmt(totals.taxAmount)}</strong>
+              <span className="receipt-total-label">Amount paid</span><strong className="receipt-total-value">{fmt(totals.paid)}</strong>
+              {totals.balance > 0 && <><span>Balance remaining</span><strong>{fmt(totals.balance)}</strong></>}
+            </div>
+            {draft.notes.trim() && <p className="receipt-paper-notes">{draft.notes}</p>}
+            <div className="receipt-paper-foot">
+              <span>{draft.receivedBy.trim() ? `Received by: ${draft.receivedBy}` : ''}</span>
+              <span>Prepared with Digitalivez Tools</span>
+            </div>
+          </article>
+        </div>
+        <p className="receipt-stage-status" role="status"><ShieldCheck size={15} /> {message || 'Your receipt details stay in this browser.'}</p>
+      </aside>
+
+      <div className="receipt-controls">
+        {tab === 'details' && <div className="receipt-panel">
+          <h3>Business &amp; customer</h3>
+          <div className="receipt-input-grid">
+            {field('Business name', 'business', { placeholder: 'Your Business', maxLength: '90' })}
+            {field('Business email', 'businessEmail', { type: 'email', placeholder: 'hello@business.com' })}
+            <label className="receipt-field receipt-field-wide"><span>Business address</span><textarea dir="auto" rows={2} maxLength={220} value={draft.businessAddress} onChange={event => set('businessAddress', event.target.value)} /></label>
+            {field('Received from', 'client', { placeholder: 'Customer name', maxLength: '90' })}
+            {field('Customer email', 'clientEmail', { type: 'email', placeholder: 'customer@example.com' })}
+            <label className="receipt-field receipt-field-wide"><span>Customer address</span><textarea dir="auto" rows={2} maxLength={220} value={draft.clientAddress} onChange={event => set('clientAddress', event.target.value)} /></label>
+            {field('Receipt number', 'number', { maxLength: '32' })}
+            {field('Issue date', 'issued', { type: 'date' })}
+            {field('Payment date', 'paidOn', { type: 'date' })}
+            {field('Received by (optional)', 'receivedBy', { maxLength: '60', placeholder: 'Name or signature' })}
+          </div>
+          {emailWarning && <p className="receipt-warning" role="alert">One email address does not look complete. Check it before sending the receipt.</p>}
+          <h4>Currency</h4>
+          <div className="receipt-chip-grid receipt-currency-grid">
+            {currencies.map(item => <button type="button" key={item.code} className={draft.currency === item.code ? 'is-active' : ''} aria-pressed={draft.currency === item.code} onClick={() => set('currency', item.code)}><strong>{item.code}</strong><span>{item.symbol.trim()}</span></button>)}
+          </div>
+          <p className="receipt-help">Currency changes formatting only — amounts are never converted.</p>
+        </div>}
+
+        {tab === 'items' && <div className="receipt-panel">
+          <h3>Items &amp; totals</h3>
+          <div className="receipt-lines">
+            {draft.lines.map((line, index) => <div className="receipt-line-editor" key={line.id}>
+              <label className="receipt-field receipt-line-desc"><span>Description</span>
+                <input dir="auto" maxLength={160} value={line.description} onChange={event => updateLine(line.id, { description: event.target.value })} /></label>
+              <label className="receipt-field"><span>Qty</span>
+                <input type="number" min="0" step="any" inputMode="decimal" value={line.quantity} onChange={event => updateLine(line.id, { quantity: event.target.value })} /></label>
+              <label className="receipt-field"><span>Unit price</span>
+                <input type="number" min="0" step="any" inputMode="decimal" value={line.price} onChange={event => updateLine(line.id, { price: event.target.value })} /></label>
+              <div className="receipt-line-total"><span>{fmt(totals.lineTotals[index])}</span>
+                <button type="button" aria-label={`Remove item ${index + 1}`} disabled={draft.lines.length === 1} onClick={() => setDraft(current => ({ ...current, lines: current.lines.filter(item => item.id !== line.id) }))}><Trash2 size={15} /></button></div>
+            </div>)}
+          </div>
+          <button type="button" className="receipt-add-line" onClick={() => setDraft(current => ({ ...current, lines: [...current.lines, newLine()] }))}><Plus size={16} /> Add item</button>
+          <div className="receipt-input-grid">
+            {field('Discount (%)', 'discount', { type: 'number', min: '0', max: '100', step: 'any', inputMode: 'decimal' })}
+            {field('Tax (%)', 'tax', { type: 'number', min: '0', max: '100', step: 'any', inputMode: 'decimal' })}
+          </div>
+          {percentWarning && <p className="receipt-warning" role="alert">Discount and tax are capped at 100% in the totals.</p>}
+          <div className="receipt-summary-box">
+            <span>Subtotal</span><strong>{fmt(totals.subtotal)}</strong>
+            <span>Discount</span><strong>−{fmt(totals.discountAmount)}</strong>
+            <span>Tax</span><strong>{fmt(totals.taxAmount)}</strong>
+            <span>Total</span><strong>{fmt(totals.total)}</strong>
+          </div>
+          <label className="receipt-field receipt-field-wide"><span>Notes / terms</span>
+            <textarea dir="auto" rows={3} maxLength={500} value={draft.notes} onChange={event => set('notes', event.target.value)} /></label>
+        </div>}
+
+        {tab === 'payment' && <div className="receipt-panel">
+          <h3>Payment</h3>
+          <h4>Method</h4>
+          <div className="receipt-chip-grid">
+            {methods.map(item => <button type="button" key={item} className={draft.method === item ? 'is-active' : ''} aria-pressed={draft.method === item} onClick={() => set('method', item)}>{item}</button>)}
+          </div>
+          <div className="receipt-input-grid">
+            {field('Reference (optional)', 'reference', { maxLength: '48', placeholder: 'Transaction / cheque no.' })}
+            {field('Payment date', 'paidOn', { type: 'date' })}
+          </div>
+          <h4>Status</h4>
+          <div className="receipt-chip-grid receipt-status-grid">
+            {statuses.map(item => <button type="button" key={item} className={draft.status === item ? 'is-active' : ''} aria-pressed={draft.status === item} onClick={() => set('status', item)}>{item}</button>)}
+          </div>
+          {draft.status === 'Partially paid' && <div className="receipt-input-grid">
+            {field(`Amount paid (${draft.currency})`, 'amountPaid', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', placeholder: '0.00' })}
+          </div>}
+          {paidWarning && <p className="receipt-warning" role="alert">Amount paid is more than the total, so it is capped at {fmt(totals.total)}.</p>}
+          <div className="receipt-summary-box">
+            <span>Total</span><strong>{fmt(totals.total)}</strong>
+            <span>Paid</span><strong>{fmt(totals.paid)}</strong>
+            <span>Balance</span><strong>{fmt(totals.balance)}</strong>
+          </div>
+          <p className="receipt-help">A receipt records payment received. Use Pending only when you are preparing the document before payment clears.</p>
+        </div>}
+
+        {tab === 'design' && <div className="receipt-panel">
+          <h3>Template &amp; branding</h3>
+          <div className="receipt-template-grid">
+            {templates.map(item => <button type="button" key={item.name} className={draft.template === item.name ? 'is-active' : ''} aria-pressed={draft.template === item.name} onClick={() => chooseTemplate(item)}>
+              <span className="receipt-template-thumb" style={{ background: item.soft }}><i style={{ background: item.accent }} /><i /><i /><i style={{ background: item.accent, width: '45%' }} /></span>
+              <span>{item.name}</span>
+            </button>)}
+          </div>
+          <p className="receipt-help">Switching template keeps every receipt detail.</p>
+          <h4>Accent colour</h4>
+          <div className="receipt-swatch-row">
+            {templates.map(item => <button type="button" key={item.accent} aria-label={`Accent ${item.name}`} className={draft.accent === item.accent ? 'is-active' : ''} style={{ background: item.accent }} onClick={() => set('accent', item.accent)} />)}
+            <label className="receipt-color-input">Custom<input type="color" value={draft.accent} onChange={event => set('accent', event.target.value)} /></label>
+          </div>
+          <h4>Logo</h4>
+          <input ref={fileRef} className="receipt-file-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload a business logo" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) loadLogo(file); event.currentTarget.value = '' }} />
+          <div className="receipt-logo-row">
+            {draft.logo && <img src={draft.logo} alt="" />}
+            <button type="button" className="receipt-secondary" onClick={() => fileRef.current?.click()}><ImagePlus size={16} /> {draft.logo ? 'Replace logo' : 'Add logo'}</button>
+            {draft.logo && <button type="button" className="receipt-icon-button" aria-label="Remove logo" onClick={() => set('logo', '')}><X size={15} /></button>}
+          </div>
+          <p className="receipt-help">PNG, JPG or WebP up to 5 MB. The logo never leaves this browser.</p>
+          <div className="receipt-input-grid">
+            {field('Watermark text (optional)', 'watermark', { maxLength: '18', placeholder: 'e.g. PAID' })}
+            <label className="receipt-field"><span>Watermark opacity · {draft.watermarkOpacity}%</span>
+              <input type="range" min="0" max="40" value={draft.watermarkOpacity} disabled={!draft.watermark.trim()} onChange={event => set('watermarkOpacity', Number(event.target.value))} /></label>
+          </div>
+        </div>}
+
+        {tab === 'export' && <div className="receipt-panel">
+          <h3>Export &amp; share</h3>
+          <div className="receipt-summary-box">
+            <span>Receipt</span><strong>#{draft.number || '—'}</strong>
+            <span>Status</span><strong>{draft.status}</strong>
+            <span>Amount paid</span><strong>{fmt(totals.paid)}</strong>
+          </div>
+          <button type="button" className="receipt-primary" onClick={() => window.print()}><Printer size={17} /> Print or save as PDF</button>
+          <button type="button" className="receipt-secondary receipt-wide" onClick={() => void openPrintPreview()}><Eye size={16} /> Clean preview tab</button>
+          <button type="button" className="receipt-secondary receipt-wide" onClick={() => void downloadPng()}><Download size={16} /> Download PNG</button>
+          <button type="button" className="receipt-secondary receipt-wide" onClick={() => void share()}><Share2 size={16} /> Share receipt</button>
+          <button type="button" className="receipt-secondary receipt-wide" onClick={() => void copySummary()}>{copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy summary'}</button>
+          <p className="receipt-help">In the print dialog choose “Save as PDF” for a PDF file. Check names, dates and amounts against your records before sending — tax and recordkeeping rules vary by location.</p>
+        </div>}
+      </div>
+    </div>
+  </section>
+}
