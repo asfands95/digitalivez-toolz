@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import './image-tools-studio.css'
 import { NavigationProgress } from '@/components/navigation-progress'
 import { CookieConsent } from '@/components/cookie-consent'
 import { SiteSchema } from '@/components/site-schema'
