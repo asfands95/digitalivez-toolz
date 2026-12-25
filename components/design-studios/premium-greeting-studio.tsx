@@ -8,7 +8,7 @@ import {
   AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowLeftRight, BadgeCheck,
   Bold, Check, ChevronDown, CircleHelp, Cloud, Copy, Download, Eye, FileImage,
   FileJson, FileText, FlipHorizontal, FolderOpen, Globe, ImagePlus, Italic, Expand, Minus,
-  Layers3, LayoutTemplate, Link2, LoaderCircle, Mail, Move, PanelBottom,
+  Layers3, LayoutTemplate, Link2, LoaderCircle, Mail, Move, MoveDiagonal, PanelBottom,
   PanelTop, Palette, Phone, Plus, Printer, QrCode, Redo2, RotateCcw, RotateCw,
   Save, Search, Settings2, Share2, ShieldCheck, SlidersHorizontal, Sparkles,
   Star, Trash2, Type, Undo2, Upload, WandSparkles, X
@@ -1196,7 +1196,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           ctx.translate(cellX + (selected.x + selected.w / 2) * cellW, (selected.y + selected.h / 2) * rectH)
           ctx.rotate(selected.rotation * Math.PI / 180)
           ctx.strokeRect(-selected.w * cellW / 2, -selected.h * rectH / 2, selected.w * cellW, selected.h * rectH)
-          ctx.setLineDash([]); ctx.fillStyle = '#d9bd7b'; ctx.beginPath(); ctx.arc(selected.w * cellW / 2, selected.h * rectH / 2, 8, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+          ctx.setLineDash([]); ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(selected.w * cellW / 2, selected.h * rectH / 2, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore()
         }
       }
     } else {
@@ -1217,8 +1217,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           ctx.strokeStyle = '#d9bd7b'; ctx.lineWidth = Math.max(2, designCanvas.width * 0.0025); ctx.setLineDash([designCanvas.width * 0.008, designCanvas.width * 0.005])
           ctx.translate(x + w / 2, y + h / 2); ctx.rotate(selected.rotation * Math.PI / 180)
           ctx.strokeRect(-w / 2, -h / 2, w, h); ctx.setLineDash([])
-          ctx.fillStyle = '#d9bd7b'; ctx.strokeStyle = '#172820'; ctx.lineWidth = Math.max(1, designCanvas.width * 0.0015)
-          ctx.beginPath(); ctx.arc(w / 2, h / 2, Math.max(7, designCanvas.width * 0.012), 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+          ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, designCanvas.width * 0.003)
+          ctx.beginPath(); ctx.arc(w / 2, h / 2, Math.max(9, designCanvas.width * 0.014), 0, Math.PI * 2); ctx.fill(); ctx.stroke()
           ctx.restore()
         }
       }
@@ -1285,7 +1285,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const expanded = (1 - tuck) / 2
     return [tuck, expanded, expanded]
   }
-  const pointerToFace = (e: PointerEvent<HTMLCanvasElement>) => {
+  const pointerToFace = (e: PointerEvent<Element>) => {
     const canvas = canvasRef.current
     if (!canvas) return null
     const rect = canvas.getBoundingClientRect()
@@ -1313,7 +1313,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const padX = 0.02, padY = 0.02
     return localX >= layer.x - padX && localX <= layer.x + layer.w + padX && localY >= layer.y - padY && localY <= layer.y + layer.h + padY
   }
-  const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
+  const onPointerDown = (e: PointerEvent<Element>, forceResize = false) => {
     if (preview) return
     const point = pointerToFace(e)
     const canvas = canvasRef.current
@@ -1324,7 +1324,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const rect = canvas.getBoundingClientRect()
     const selected = faceDesign.layers.find(layer => layer.id === selectedLayer)
     const handleRadius = Math.max(0.022, 14 / Math.max(1, rect.width))
-    const onResizeHandle = !!selected && Math.abs(px - (selected.x + selected.w)) <= handleRadius && Math.abs(py - (selected.y + selected.h)) <= handleRadius
+    const onResizeHandle = !!selected && (forceResize || (Math.abs(px - (selected.x + selected.w)) <= handleRadius && Math.abs(py - (selected.y + selected.h)) <= handleRadius))
     const found = onResizeHandle ? selected : [...faceDesign.layers].reverse().find(layer => layerContains(layer, px, py))
     if (!found) { setSelectedLayer(null); if (project.mode === 'trifold') setStatus(faceName(face) + ' panel selected. Edit it with the controls.') ; return }
     e.preventDefault()
@@ -1332,7 +1332,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     dragRef.current = { face, id: found.id, mode: onResizeHandle ? 'resize' : 'move', x: found.x, y: found.y, w: found.w, h: found.h, startX: px, startY: py, project }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
-  const onPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
+  const onPointerMove = (e: PointerEvent<Element>) => {
     const drag = dragRef.current
     if (!drag) return
     const point = pointerToFace(e)
@@ -1710,7 +1710,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             <div className="pointer-events-none absolute bottom-[9%] right-[14%] h-36 w-36 rounded-full bg-[#8fb6ac]/10 blur-3xl" />
             <div ref={canvasWrapRef} className="greeting-canvas-wrap relative z-10" style={{ ["--card-aspect" as string]: project.mode === 'trifold' ? triFoldAspect : currentSize.w / currentSize.h }}>
               <canvas ref={canvasRef} role="img" aria-label={project.mode === 'trifold' ? 'Tri-fold Left Center Right panel preview. Tap a panel to select it.' : theme.name + ' card design preview'}
-                onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+                onPointerDown={e => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
                 className="greeting-card-canvas block touch-none"
                 style={{ border: '1px solid ' + previewEdgeColor, boxShadow: '0 28px 70px -20px rgba(0,0,0,.48)' }} />
               {!preview && selectedLayer && canvasBox.w > 0 && (() => {
@@ -1720,15 +1720,26 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 const panelIndex = project.mode === 'trifold' ? currentSheet.indexOf(project.activeFace) : 0
                 const panelStart = fractions.slice(0, panelIndex).reduce((a, b) => a + b, 0)
                 const panelFraction = fractions[panelIndex]
-                const cornerX = canvasBox.x + (panelStart + (layer.x + layer.w) * panelFraction) * canvasBox.w
-                const cornerY = canvasBox.y + layer.y * canvasBox.h
+                const centerX = canvasBox.x + (panelStart + (layer.x + layer.w / 2) * panelFraction) * canvasBox.w
+                const centerY = canvasBox.y + (layer.y + layer.h / 2) * canvasBox.h
+                const halfW = layer.w * panelFraction * canvasBox.w / 2
+                const halfH = layer.h * canvasBox.h / 2
+                const angle = layer.rotation * Math.PI / 180
+                const corner = (dx: number, dy: number) => ({ x: centerX + dx * Math.cos(angle) - dy * Math.sin(angle), y: centerY + dx * Math.sin(angle) + dy * Math.cos(angle) })
+                const topRight = corner(halfW, -halfH)
+                const bottomRight = corner(halfW, halfH)
                 const btn = 'greeting-layer-quick-btn'
-                return <div className="greeting-layer-quick-actions" style={{ left: Math.max(2, Math.min(canvasBox.x + canvasBox.w - 32, cornerX - 14)), top: Math.max(2, cornerY - 14) }}>
+                return <>
+                <div className="greeting-layer-quick-actions" style={{ left: Math.max(2, Math.min(canvasBox.x + canvasBox.w - 24, topRight.x - 11)), top: Math.max(2, topRight.y - 11) }}>
                   <button type="button" className={btn + ' is-delete'} aria-label={'Delete selected ' + layer.kind} title="Delete"
-                    onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); deleteLayer(layer.id); setStatus(layer.name + ' deleted.') }}><X size={13} /></button>
+                    onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); deleteLayer(layer.id); setStatus(layer.name + ' deleted.') }}><X size={10} /></button>
                   <button type="button" className={btn} aria-label={'Duplicate selected ' + layer.kind} title="Duplicate"
-                    onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); duplicateLayer(layer) }}><Copy size={12} /></button>
+                    onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); duplicateLayer(layer) }}><Copy size={9} /></button>
                 </div>
+                {occasion === 'christmas' && <button type="button" className="greeting-layer-resize-handle" aria-label={'Resize selected ' + layer.kind} title="Drag to resize"
+                  style={{ left: Math.max(2, Math.min(canvasBox.x + canvasBox.w - 28, bottomRight.x - 13)), top: Math.max(2, Math.min(canvasBox.y + canvasBox.h - 28, bottomRight.y - 13)) }}
+                  onPointerDown={e => { e.stopPropagation(); onPointerDown(e, true) }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}><MoveDiagonal size={13} /></button>}
+                </>
               })()}
             </div>
 
