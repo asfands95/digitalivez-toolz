@@ -793,8 +793,8 @@
 .stamp-studio .stamp-tool-launchers button{min-height:38px;padding-inline:11px}
 .stamp-studio .stamp-tool-launchers button[aria-expanded="true"]{border-color:#e1bf78;background:#fff7e6;color:#785316}
 .stamp-studio .stamp-rail-hint{display:none}
-.stamp-studio .stamp-sheet-toggle{align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 9px;border:1px solid #e0e6ee;border-radius:8px;background:#f7f9fc;color:#536176;font:inherit;font-size:10px;font-weight:650;white-space:nowrap}
-.stamp-studio .stamp-sheet-toggle svg{width:14px;height:14px}
+.stamp-studio .studio-sheet-toggle{align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 9px;border:1px solid #e0e6ee;border-radius:8px;background:#f7f9fc;color:#536176;font:inherit;font-size:10px;font-weight:650;white-space:nowrap;cursor:pointer}
+.stamp-studio .studio-sheet-toggle svg{width:14px;height:14px}
 @media(max-width:1120px) and (min-width:901px){
   .stamp-studio .stamp-floating-panel.is-open{width:min(330px,40%);min-width:250px}
   .stamp-studio .stamp-focused-shell[data-active-panel]:not([data-active-panel=""]) .stamp-canvas-wrap{padding-right:345px!important}
