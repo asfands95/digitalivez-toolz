@@ -1349,3 +1349,65 @@
   .christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{padding-right:8px!important;padding-bottom:46%!important}
   .christmas-greeting-studio .greeting-canvas-stage{padding:6px!important}
 }
+
+/* Christmas QA2 2026-12-25: exact Letterhead rail, larger desktop preview,
+   discreet layer quick buttons. Mobile layout/scroll unchanged. */
+/* Rail: same background, button, hover and active treatment as Letterhead
+   (.letterhead-tool-launchers final rules above). */
+.christmas-greeting-studio>.greeting-navigation-row{
+  background:linear-gradient(180deg,#fff,#f8fafc)!important;
+  border-right:1px solid #e3e8ef!important;
+}
+.christmas-greeting-studio .greeting-tool-launchers>button,
+.christmas-greeting-studio .greeting-tool-launchers>label{
+  border:1px solid transparent!important;border-radius:10px;background:transparent!important;
+  color:#59687d!important;box-shadow:none!important;
+}
+.christmas-greeting-studio .greeting-tool-launchers>button:hover,
+.christmas-greeting-studio .greeting-tool-launchers>label:hover{
+  border-color:#dce4ee!important;background:#f5f8fc!important;color:#243b59!important;
+}
+.christmas-greeting-studio .greeting-tool-launchers>button[aria-expanded="true"],
+.christmas-greeting-studio .greeting-tool-launchers>button[aria-pressed="true"]{
+  border-color:#e4d3ad!important;background:#fff8e9!important;color:#785316!important;box-shadow:none!important;
+}
+.christmas-greeting-studio .greeting-tool-launchers>button svg,
+.christmas-greeting-studio .greeting-tool-launchers>label svg{width:17px;height:17px;flex:0 0 auto}
+/* Discreet on-canvas delete/duplicate. */
+.greeting-layer-quick-actions{gap:4px}
+.greeting-layer-quick-btn{
+  width:28px;height:28px;border-width:1.5px;
+  box-shadow:0 3px 10px rgba(15,23,42,.28);
+}
+@media(min-width:861px){
+  /* Letterhead rail width + button metrics. */
+  .christmas-greeting-studio{
+    grid-template-columns:76px minmax(0,1fr);
+    height:clamp(700px,calc(100dvh - 118px),980px);min-height:700px;
+  }
+  .christmas-greeting-studio>.greeting-navigation-row{padding:12px 8px!important}
+  .christmas-greeting-studio .greeting-tool-launchers{gap:6px;padding:0}
+  .christmas-greeting-studio .greeting-tool-launchers>button,
+  .christmas-greeting-studio .greeting-tool-launchers>label{
+    width:100%;min-height:58px!important;padding:7px 3px!important;gap:5px;
+    font-size:9px!important;font-weight:650;line-height:1.2;
+  }
+  /* Preview fills the stage: size from stage height x card aspect, capped by
+     stage width. Overrides the old calc(100dvh - 360px) cap that shrank it. */
+  .christmas-greeting-studio .greeting-preview-column{padding:10px 12px!important}
+  .christmas-greeting-studio .greeting-canvas-stage{container-type:size;padding:6px!important}
+  .christmas-greeting-studio .greeting-canvas-wrap{
+    width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  }
+  .christmas-greeting-studio .greeting-card-canvas{
+    width:min(calc(100cqw - 12px),calc((100cqh - 12px) * var(--card-aspect,0.8)))!important;
+    height:auto!important;max-width:100%!important;max-height:100%!important;
+  }
+  .christmas-greeting-studio .greeting-preview-column.has-floating-panel .greeting-canvas-stage{
+    padding-right:min(410px,42%)!important;
+  }
+}
+@media(max-width:860px){
+  /* Keep perfect mobile layout; only match Letterhead rail colours. */
+  .christmas-greeting-studio>.greeting-navigation-row{background:#fff!important;border-top:1px solid #e3e8ef!important}
+}

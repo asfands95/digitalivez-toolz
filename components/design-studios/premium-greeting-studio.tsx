@@ -762,15 +762,21 @@ function drawDesign(
 }
 function imageFromUrl(src: string, cache: Map<string, HTMLImageElement>, key: string, onLoad?: () => void) {
   if (!src) return
+  // Notify only after decode: a 'complete' image can still paint blank on the
+  // first drawImage, which made stickers appear only after the next click.
+  const notify = (img: HTMLImageElement) => {
+    if (img.decode) img.decode().then(() => onLoad?.()).catch(() => onLoad?.())
+    else onLoad?.()
+  }
   const current = cache.get(key)
   if (current && current.dataset.source === src) {
-    if (current.complete && current.naturalWidth) onLoad?.()
-    else current.addEventListener('load', () => onLoad?.(), { once: true })
+    if (current.complete && current.naturalWidth) notify(current)
+    else current.addEventListener('load', () => notify(current), { once: true })
     return
   }
   const img = new Image()
   img.dataset.source = src
-  img.onload = () => onLoad?.()
+  img.onload = () => notify(img)
   img.onerror = () => { if (cache.get(key) === img) cache.delete(key) }
   cache.set(key, img)
   img.src = src
@@ -898,6 +904,12 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const canvasWrapRef = useRef<HTMLDivElement>(null)
   const [canvasBox, setCanvasBox] = useState({ x: 0, y: 0, w: 0, h: 0 })
   const imagesRef = useRef(new Map<string, HTMLImageElement>())
+  // Always redraw with the latest project: image-load callbacks registered
+  // before a sticker was added must not paint the stale pre-add project.
+  const drawPreviewRef = useRef<() => void>(() => {})
+  const redrawPreview = useCallback(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => drawPreviewRef.current()))
+  }, [])
   const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] })
   const dragRef = useRef<{ face: FaceKey; id: string; mode: 'move' | 'resize'; x: number; y: number; w: number; h: number; startX: number; startY: number; project: Project } | null>(null)
   useEffect(() => {
@@ -1022,8 +1034,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       x: 0.5 - w / 2, y: 0.62 - h / 2, w, h, rotation: 0, opacity: 1, color: design.accent, frame: 'none'
     }
     patchDesign({ layers: [...design.layers, layer] }, true)
-    if (sticker.src) imageFromUrl(sticker.src, imagesRef.current, layer.id, () => drawPreview())
-    setSelectedLayer(layer.id)
+    if (sticker.src) imageFromUrl(sticker.src, imagesRef.current, layer.id, redrawPreview)
+    setSelectedLayer(layer.id); redrawPreview()
     setStatus(sticker.name + ' added to ' + faceName(project.activeFace, project.mode) + '. Drag it on the card, or tap the cross on it to delete.')
   }
   const addTextLayer = () => {
@@ -1046,7 +1058,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         if (h > 0.52) { h = 0.52; w = (h * ar) / aspect }
         const layer: Layer = { id: uid(), kind: 'photo', name: file.name, src, x: 0.5 - w / 2, y: 0.6 - h / 2, w, h, rotation: 0, opacity: 1, color: design.accent, frame: 'rounded' }
         patchDesign({ layers: [...design.layers, layer] }, true)
-        imageFromUrl(src, imagesRef.current, layer.id, () => drawPreview())
+        imageFromUrl(src, imagesRef.current, layer.id, redrawPreview)
         setSelectedLayer(layer.id); setStatus('Photo added. It stays in this browser draft.')
       }
       probe.onerror = () => setStatus('The selected image could not be read.')
@@ -1065,7 +1077,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }
   const duplicateLayer = (layer: Layer) => {
     const copy = { ...layer, id: uid(), name: layer.name + ' copy', x: Math.min(0.88, layer.x + 0.05), y: Math.min(0.88, layer.y + 0.05) }
-    patchDesign({ layers: [...design.layers, copy] }, true); setSelectedLayer(copy.id)
+    patchDesign({ layers: [...design.layers, copy] }, true)
+    if (copy.src) imageFromUrl(copy.src, imagesRef.current, copy.id, redrawPreview)
+    setSelectedLayer(copy.id); redrawPreview()
   }
 
   const moveLayer = (id: string, direction: 1 | -1) => {
@@ -1111,14 +1125,19 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     return () => window.clearTimeout(id)
   }, [project, storageKey])
   useEffect(() => {
+    for (const sticker of stickerList) {
+      if (sticker.src) imageFromUrl(sticker.src, imagesRef.current, '__preload-' + sticker.id, redrawPreview)
+    }
+  }, [stickerList, redrawPreview])
+  useEffect(() => {
     const logo = project.brand.logo
-    if (logo) imageFromUrl(logo, imagesRef.current, '__brand-logo', () => drawPreview())
+    if (logo) imageFromUrl(logo, imagesRef.current, '__brand-logo', redrawPreview)
   }, [project.brand.logo])
   useEffect(() => {
     const allFaces = Object.values(project.faces) as Design[]
     for (const face of allFaces) {
       for (const layer of face.layers) {
-        if (layer.src) imageFromUrl(layer.src, imagesRef.current, layer.id, () => drawPreview())
+        if (layer.src) imageFromUrl(layer.src, imagesRef.current, layer.id, redrawPreview)
       }
     }
   }, [project.faces])
@@ -1141,7 +1160,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           reader.onload = () => {
             const src = String(reader.result || '')
             setQrData(src)
-            imageFromUrl(src, imagesRef.current, '__brand-qr', () => drawPreview())
+            imageFromUrl(src, imagesRef.current, '__brand-qr', redrawPreview)
           }
           reader.readAsDataURL(blob)
         }
@@ -1213,6 +1232,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       }
     }
   }
+  drawPreviewRef.current = drawPreview
   useEffect(() => {
     if (!animate) { drawPreview(); return }
     let raf = 0, start = 0
@@ -1688,7 +1708,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             <div className="pointer-events-none absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(225,203,151,.35) .65px,transparent .65px)', backgroundSize: '22px 22px' }} />
             <div className="pointer-events-none absolute left-[12%] top-[15%] h-28 w-28 rounded-full bg-[#d9bd7b]/10 blur-3xl" />
             <div className="pointer-events-none absolute bottom-[9%] right-[14%] h-36 w-36 rounded-full bg-[#8fb6ac]/10 blur-3xl" />
-            <div ref={canvasWrapRef} className="greeting-canvas-wrap relative z-10">
+            <div ref={canvasWrapRef} className="greeting-canvas-wrap relative z-10" style={{ ["--card-aspect" as string]: project.mode === 'trifold' ? triFoldAspect : currentSize.w / currentSize.h }}>
               <canvas ref={canvasRef} role="img" aria-label={project.mode === 'trifold' ? 'Tri-fold Left Center Right panel preview. Tap a panel to select it.' : theme.name + ' card design preview'}
                 onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
                 className="greeting-card-canvas block touch-none"
@@ -1703,11 +1723,11 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 const cornerX = canvasBox.x + (panelStart + (layer.x + layer.w) * panelFraction) * canvasBox.w
                 const cornerY = canvasBox.y + layer.y * canvasBox.h
                 const btn = 'greeting-layer-quick-btn'
-                return <div className="greeting-layer-quick-actions" style={{ left: Math.max(2, Math.min(canvasBox.x + canvasBox.w - 40, cornerX - 18)), top: Math.max(2, cornerY - 18) }}>
+                return <div className="greeting-layer-quick-actions" style={{ left: Math.max(2, Math.min(canvasBox.x + canvasBox.w - 32, cornerX - 14)), top: Math.max(2, cornerY - 14) }}>
                   <button type="button" className={btn + ' is-delete'} aria-label={'Delete selected ' + layer.kind} title="Delete"
-                    onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); deleteLayer(layer.id); setStatus(layer.name + ' deleted.') }}><X size={17} /></button>
+                    onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); deleteLayer(layer.id); setStatus(layer.name + ' deleted.') }}><X size={13} /></button>
                   <button type="button" className={btn} aria-label={'Duplicate selected ' + layer.kind} title="Duplicate"
-                    onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); duplicateLayer(layer) }}><Copy size={15} /></button>
+                    onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); duplicateLayer(layer) }}><Copy size={12} /></button>
                 </div>
               })()}
             </div>
