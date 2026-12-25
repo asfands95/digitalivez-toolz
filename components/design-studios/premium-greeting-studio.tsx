@@ -608,12 +608,12 @@ function drawDesign(
     if ((layer.kind === 'photo' || (layer.kind === 'sticker' && layer.src)) && layer.src) {
       const img = images.get(layer.id)
       if (img && img.complete && img.naturalWidth) {
-        if (layer.frame === 'circle') { ctx.beginPath(); ctx.arc(lw / 2, lh / 2, Math.min(lw, lh) / 2, 0, Math.PI * 2); ctx.clip() }
-        else if (layer.frame === 'rounded') { roundRect(ctx, 0, 0, lw, lh, Math.min(lw, lh) * 0.1); ctx.clip() }
+        if (layer.frame === 'circle') { ctx.beginPath(); ctx.arc(0, 0, Math.min(lw, lh) / 2, 0, Math.PI * 2); ctx.clip() }
+        else if (layer.frame === 'rounded') { roundRect(ctx, -lw / 2, -lh / 2, lw, lh, Math.min(lw, lh) * 0.1); ctx.clip() }
         const scale = Math.max(lw / img.naturalWidth, lh / img.naturalHeight)
         const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale
-        ctx.drawImage(img, (lw - dw) / 2, (lh - dh) / 2, dw, dh)
-        if (layer.kind === 'photo' && layer.frame !== 'none') { ctx.strokeStyle = d.accent; ctx.lineWidth = unit * 0.006; ctx.strokeRect(0, 0, lw, lh) }
+        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh)
+        if (layer.kind === 'photo' && layer.frame !== 'none') { ctx.strokeStyle = d.accent; ctx.lineWidth = unit * 0.006; ctx.strokeRect(-lw / 2, -lh / 2, lw, lh) }
       }
     } else if (layer.kind === 'sticker') {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = (Math.min(lw, lh) * 0.76) + 'px "Apple Color Emoji","Segoe UI Emoji",sans-serif'
@@ -899,7 +899,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const closeOnOutsideClick = (event: PointerEvent) => {
       const target = event.target
       if (!(target instanceof Element)) return
-      if (target.closest('.greeting-floating-panel, .greeting-tool-launchers')) return
+      if (target.closest('.greeting-floating-panel, .greeting-tool-launchers, .greeting-preview-column, .greeting-navigation-row')) return
       setPanelExpanded(false)
       setActivePanel(null)
     }
@@ -914,7 +914,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     }
   }, [activePanel])
   const design = project.faces[project.activeFace]
-  const availableTemplates = TEMPLATE_PRESETS.filter(item => !item.occasions || item.occasions.includes(occasion))
+  const availableTemplates = TEMPLATE_PRESETS.filter(item => !item.occasions || item.occasions.includes(occasion)).sort((a, b) => occasion === 'christmas' ? Number(b.id === 'blank') - Number(a.id === 'blank') : 0)
   const currentSize = CARD_SIZES[project.size]
   const selectedPaper = PRINT_SIZES[project.print.paper]
   const triFoldAspect = isLandscapePaper(project.print.paper) ? selectedPaper.w / selectedPaper.h : selectedPaper.h / selectedPaper.w
@@ -930,8 +930,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const isAdha = occasion === 'eid' && design.headline.toLowerCase().includes('adha')
   const stickerCategories = ['All', ...Array.from(new Set([...EMOJI_STICKERS.map(s => s.cat), ...stickerList.map(s => s.cat)]))]
   const filteredStickers = [
-    ...EMOJI_STICKERS.filter(s => stickerCategory === 'All' || s.cat === stickerCategory).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ id: s.name, name: s.name, cat: s.cat, emoji: s.emoji, src: undefined as string | undefined })),
-    ...stickerList.filter(s => stickerCategory === 'All' || stickerCategory === s.cat).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ id: s.id, name: s.name, cat: s.cat, emoji: '', src: s.src })),
+    ...stickerList.filter(s => stickerCategory === 'All' || stickerCategory === s.cat).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ id: s.id, name: s.name, cat: s.cat, emoji: '', src: s.src, ar: (s as any).ar as number | undefined })),
+    ...EMOJI_STICKERS.filter(s => stickerCategory === 'All' || s.cat === stickerCategory).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ id: s.name, name: s.name, cat: s.cat, emoji: s.emoji, src: undefined as string | undefined, ar: undefined as number | undefined })),
   ]
 
   const snapshot = useCallback(() => JSON.stringify(project), [project])
@@ -944,7 +944,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     setProject(old => typeof next === 'function' ? (next as (p: Project) => Project)(old) : next)
   }, [snapshot])
   const patchDesign = (patch: Partial<Design>, record = false, face = project.activeFace) => {
-    if (record) historyRef.current.past.push(snapshot())
+    if (record) { historyRef.current.past.push(snapshot()); historyRef.current.future = [] }
     setProject(old => ({ ...old, faces: { ...old.faces, [face]: { ...old.faces[face], ...patch } } }))
   }
   const patchBrand = (patch: Partial<Brand>) => setProject(old => ({ ...old, brand: { ...old.brand, ...patch } }))
@@ -976,10 +976,13 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       return { ...old, faces }
     })
   }
-  const addSticker = (sticker: { name: string; emoji: string; src?: string }) => {
+  const addSticker = (sticker: { name: string; emoji: string; src?: string; ar?: number }) => {
+    const ar = sticker.ar && sticker.ar > 0 ? sticker.ar : 1
+    const w = ar >= 1 ? 0.24 : 0.24 * ar
+    const h = ar >= 1 ? 0.24 / ar : 0.24
     const layer: Layer = {
       id: uid(), kind: 'sticker', name: sticker.name, emoji: sticker.emoji, src: sticker.src,
-      x: 0.5, y: 0.68, w: 0.18, h: 0.18, rotation: 0, opacity: 1, color: design.accent, frame: 'none'
+      x: 0.5 - w / 2, y: 0.62 - h / 2, w, h, rotation: 0, opacity: 1, color: design.accent, frame: 'none'
     }
     patchDesign({ layers: [...design.layers, layer] }, true)
     if (sticker.src) imageFromUrl(sticker.src, imagesRef.current, layer.id, () => drawPreview())
@@ -987,7 +990,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     setStatus(sticker.name + ' added. Drag it on the canvas or adjust its position below.')
   }
   const addTextLayer = () => {
-    const layer: Layer = { id: uid(), kind: 'text', name: 'Text element', text: 'Your custom text', x: 0.5, y: 0.72, w: 0.72, h: 0.06, rotation: 0, opacity: 1, color: design.headlineColor }
+    const layer: Layer = { id: uid(), kind: 'text', name: 'Text element', text: 'Your custom text', x: 0.14, y: 0.69, w: 0.72, h: 0.06, rotation: 0, opacity: 1, color: design.headlineColor }
     patchDesign({ layers: [...design.layers, layer] }, true); setSelectedLayer(layer.id)
   }
   const addPhoto = (file?: File) => {
@@ -997,10 +1000,18 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const reader = new FileReader()
     reader.onload = () => {
       const src = String(reader.result || '')
-      const layer: Layer = { id: uid(), kind: 'photo', name: file.name, src, x: 0.5, y: 0.68, w: 0.42, h: 0.3, rotation: 0, opacity: 1, color: design.accent, frame: 'rounded' }
-      patchDesign({ layers: [...design.layers, layer] }, true)
-      imageFromUrl(src, imagesRef.current, layer.id, () => drawPreview())
-      setSelectedLayer(layer.id); setStatus('Photo added. It stays in this browser draft.')
+      const probe = new Image()
+      probe.onload = () => {
+        const ar = probe.naturalWidth / Math.max(1, probe.naturalHeight)
+        const w = ar >= 1 ? 0.46 : 0.46 * ar
+        const h = ar >= 1 ? 0.46 / ar : 0.46
+        const layer: Layer = { id: uid(), kind: 'photo', name: file.name, src, x: 0.5 - w / 2, y: 0.6 - h / 2, w, h, rotation: 0, opacity: 1, color: design.accent, frame: 'rounded' }
+        patchDesign({ layers: [...design.layers, layer] }, true)
+        imageFromUrl(src, imagesRef.current, layer.id, () => drawPreview())
+        setSelectedLayer(layer.id); setStatus('Photo added. It stays in this browser draft.')
+      }
+      probe.onerror = () => setStatus('The selected image could not be read.')
+      probe.src = src
     }
     reader.onerror = () => setStatus('The selected image could not be read.')
     reader.readAsDataURL(file)
@@ -1018,6 +1029,15 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     patchDesign({ layers: [...design.layers, copy] }, true); setSelectedLayer(copy.id)
   }
 
+  const moveLayer = (id: string, direction: 1 | -1) => {
+    const index = design.layers.findIndex(layer => layer.id === id)
+    const target = index + direction
+    if (index < 0 || target < 0 || target >= design.layers.length) return
+    const layers = [...design.layers]
+    const [item] = layers.splice(index, 1)
+    layers.splice(target, 0, item)
+    patchDesign({ layers }, true)
+  }
   useEffect(() => {
     try {
       const raw = localStorage.getItem(storageKey)
@@ -1108,6 +1128,16 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       const cellW = rectW / 3, activeIndex = currentSheet.indexOf(project.activeFace)
       ctx.strokeStyle = '#e8c77f'; ctx.lineWidth = 3; ctx.strokeRect(activeIndex * cellW + 2, 2, cellW - 4, rectH - 4)
       ctx.restore()
+      if (!preview && selectedLayer) {
+        const selected = design.layers.find(layer => layer.id === selectedLayer)
+        if (selected) {
+          ctx.save(); ctx.strokeStyle = '#d9bd7b'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 5])
+          ctx.translate(activeIndex * cellW + (selected.x + selected.w / 2) * cellW, (selected.y + selected.h / 2) * rectH)
+          ctx.rotate(selected.rotation * Math.PI / 180)
+          ctx.strokeRect(-selected.w * cellW / 2, -selected.h * rectH / 2, selected.w * cellW, selected.h * rectH)
+          ctx.setLineDash([]); ctx.fillStyle = '#d9bd7b'; ctx.beginPath(); ctx.arc(selected.w * cellW / 2, selected.h * rectH / 2, 8, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+        }
+      }
     } else {
       const canvasW = currentSize.w, canvasH = currentSize.h
       const scale = Math.min(1, 1600 / Math.max(canvasW, canvasH))
@@ -1124,9 +1154,10 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           const w = selected.w * designCanvas.width, h = selected.h * designCanvas.height
           ctx.save()
           ctx.strokeStyle = '#d9bd7b'; ctx.lineWidth = Math.max(2, designCanvas.width * 0.0025); ctx.setLineDash([designCanvas.width * 0.008, designCanvas.width * 0.005])
-          ctx.strokeRect(x, y, w, h); ctx.setLineDash([])
+          ctx.translate(x + w / 2, y + h / 2); ctx.rotate(selected.rotation * Math.PI / 180)
+          ctx.strokeRect(-w / 2, -h / 2, w, h); ctx.setLineDash([])
           ctx.fillStyle = '#d9bd7b'; ctx.strokeStyle = '#172820'; ctx.lineWidth = Math.max(1, designCanvas.width * 0.0015)
-          ctx.beginPath(); ctx.arc(x + w, y + h, Math.max(7, designCanvas.width * 0.012), 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+          ctx.beginPath(); ctx.arc(w / 2, h / 2, Math.max(7, designCanvas.width * 0.012), 0, Math.PI * 2); ctx.fill(); ctx.stroke()
           ctx.restore()
         }
       }
@@ -1167,50 +1198,89 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault(); if (e.shiftKey) redo(); else undo()
+        e.preventDefault(); if (e.shiftKey) redo(); else undo(); return
       }
+      const target = e.target as HTMLElement | null
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+      if (!selectedLayer) return
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteLayer(selectedLayer); return }
+      const step = e.shiftKey ? 0.02 : 0.005
+      const layer = design.layers.find(item => item.id === selectedLayer)
+      if (!layer) return
+      if (e.key === 'ArrowLeft') { e.preventDefault(); updateLayer({ x: Math.max(0, layer.x - step) }) }
+      if (e.key === 'ArrowRight') { e.preventDefault(); updateLayer({ x: Math.min(1 - layer.w, layer.x + step) }) }
+      if (e.key === 'ArrowUp') { e.preventDefault(); updateLayer({ y: Math.max(0, layer.y - step) }) }
+      if (e.key === 'ArrowDown') { e.preventDefault(); updateLayer({ y: Math.min(1 - layer.h, layer.y + step) }) }
     }
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
-  }, [project])
+  }, [project, selectedLayer, design])
   useEffect(() => { if (!animate) drawPreview() }, [project, stickerList, qrData, animate, preview, selectedLayer])
 
-  const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (preview || project.mode === 'trifold') return
+  const pointerToFace = (e: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas) return null
     const rect = canvas.getBoundingClientRect()
-    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
-    const selected = design.layers.find(layer => layer.id === selectedLayer)
-    const handleRadius = Math.max(0.018, 12 / Math.max(1, rect.width))
-    const onResizeHandle = !!selected && px >= selected.x + selected.w - handleRadius && px <= selected.x + selected.w + handleRadius && py >= selected.y + selected.h - handleRadius && py <= selected.y + selected.h + handleRadius
-    const found = onResizeHandle ? selected : [...design.layers].reverse().find(layer => px >= layer.x && px <= layer.x + layer.w && py >= layer.y && py <= layer.y + layer.h)
-    if (!found) { setSelectedLayer(null); return }
+    const rawX = (e.clientX - rect.left) / rect.width
+    const rawY = (e.clientY - rect.top) / rect.height
+    if (project.mode !== 'trifold') return { face: project.activeFace, px: Math.max(0, Math.min(1, rawX)), py: Math.max(0, Math.min(1, rawY)) }
+    const panelIndex = Math.max(0, Math.min(2, Math.floor(rawX * 3)))
+    return { face: currentSheet[panelIndex], px: Math.max(0, Math.min(1, rawX * 3 - panelIndex)), py: Math.max(0, Math.min(1, rawY)) }
+  }
+  const layerContains = (layer: Layer, px: number, py: number) => {
+    const cx = layer.x + layer.w / 2, cy = layer.y + layer.h / 2
+    const angle = -layer.rotation * Math.PI / 180
+    const dx = px - cx, dy = py - cy
+    const localX = cx + dx * Math.cos(angle) - dy * Math.sin(angle)
+    const localY = cy + dx * Math.sin(angle) + dy * Math.cos(angle)
+    return localX >= layer.x && localX <= layer.x + layer.w && localY >= layer.y && localY <= layer.y + layer.h
+  }
+  const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (preview) return
+    const point = pointerToFace(e)
+    const canvas = canvasRef.current
+    if (!point || !canvas) return
+    const { face, px, py } = point
+    const faceDesign = project.faces[face]
+    if (face !== project.activeFace) setProject(old => ({ ...old, activeFace: face }))
+    const rect = canvas.getBoundingClientRect()
+    const selected = faceDesign.layers.find(layer => layer.id === selectedLayer)
+    const handleRadius = Math.max(0.022, 14 / Math.max(1, rect.width))
+    const onResizeHandle = !!selected && Math.abs(px - (selected.x + selected.w)) <= handleRadius && Math.abs(py - (selected.y + selected.h)) <= handleRadius
+    const found = onResizeHandle ? selected : [...faceDesign.layers].reverse().find(layer => layerContains(layer, px, py))
+    if (!found) { setSelectedLayer(null); if (project.mode === 'trifold') setStatus(faceName(face) + ' panel selected. Edit it with the controls.') ; return }
     e.preventDefault()
     setSelectedLayer(found.id)
-    dragRef.current = { face: project.activeFace, id: found.id, mode: onResizeHandle ? 'resize' : 'move', x: found.x, y: found.y, w: found.w, h: found.h, startX: px, startY: py, project }
+    dragRef.current = { face, id: found.id, mode: onResizeHandle ? 'resize' : 'move', x: found.x, y: found.y, w: found.w, h: found.h, startX: px, startY: py, project }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current
-    const canvas = canvasRef.current
-    if (!drag || !canvas) return
-    const rect = canvas.getBoundingClientRect()
-    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+    if (!drag) return
+    const point = pointerToFace(e)
+    if (!point) return
+    // In tri-fold, keep dragging inside the originating panel even if the pointer crosses a fold.
+    let px = point.px, py = point.py
+    if (project.mode === 'trifold' && point.face !== drag.face) {
+      const canvas = canvasRef.current; if (!canvas) return
+      const rect = canvas.getBoundingClientRect()
+      const panelIndex = currentSheet.indexOf(drag.face)
+      px = Math.max(0, Math.min(1, ((e.clientX - rect.left) / rect.width) * 3 - panelIndex))
+    }
     const dx = px - drag.startX, dy = py - drag.startY
     setProject(old => ({ ...old, faces: { ...old.faces, [drag.face]: { ...old.faces[drag.face], layers: old.faces[drag.face].layers.map(layer => {
       if (layer.id !== drag.id) return layer
       if (drag.mode === 'resize') {
-        const w = Math.max(0.035, Math.min(1 - drag.x, drag.w + dx))
-        const h = Math.max(0.035, Math.min(1 - drag.y, drag.h + dy))
+        const ratio = drag.h / Math.max(0.001, drag.w)
+        let w = Math.max(0.035, Math.min(1 - drag.x, drag.w + dx))
+        let h = w * ratio
+        if (drag.y + h > 1) { h = Math.max(0.035, 1 - drag.y); w = h / ratio }
         return { ...layer, w, h }
       }
       return { ...layer, x: Math.max(0, Math.min(1 - drag.w, drag.x + dx)), y: Math.max(0, Math.min(1 - drag.h, drag.y + dy)) }
     }) } } }))
   }
-  const onPointerUp = () => { if (dragRef.current) { historyRef.current.past.push(JSON.stringify(dragRef.current.project)); dragRef.current = null } }
+  const onPointerUp = () => { if (dragRef.current) { historyRef.current.past.push(JSON.stringify(dragRef.current.project)); historyRef.current.future = []; dragRef.current = null } }
 
   const pngForFace = async (face: FaceKey, type: 'image/png' | 'image/jpeg' = 'image/png') => {
     const dpi = Number(project.print.quality)
@@ -1358,13 +1428,13 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       const canvas = makeCanvas(s.w, s.h), ctx = canvas.getContext('2d')
       if (!ctx || !('captureStream' in canvas) || typeof MediaRecorder === 'undefined') throw new Error('Video export is not supported in this browser. Try the animated GIF instead.')
       const stream = canvas.captureStream(30)
-      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm'
-      const recorder = new MediaRecorder(stream, { mimeType: mime })
+      const mime = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type)) || ''
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
       const chunks: BlobPart[] = []
       const done = new Promise<Blob>((resolve, reject) => {
         recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
         recorder.onerror = () => reject(new Error('Video recording failed.'))
-        recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }))
+        recorder.onstop = () => resolve(new Blob(chunks, { type: mime.startsWith('video/mp4') ? 'video/mp4' : 'video/webm' }))
       })
       recorder.start()
       const start = performance.now()
@@ -1381,9 +1451,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       })
       recorder.stop()
       const blob = await done
-      downloadBlob(blob, 'digitalivez-' + occasion + '-motion.webm')
+      downloadBlob(blob, 'digitalivez-' + occasion + '-motion.' + (mime.startsWith('video/mp4') ? 'mp4' : 'webm'))
       stream.getTracks().forEach(track => track.stop())
-      setStatus('Motion greeting exported as WebM video.')
+      setStatus('Motion greeting exported as ' + (mime.startsWith('video/mp4') ? 'MP4' : 'WebM') + ' video.')
     } catch (err) { setStatus(err instanceof Error ? err.message : 'Video export failed.') }
     finally { setBusy(false) }
   }
@@ -1443,7 +1513,10 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const canvas = canvasRef.current
     if (!canvas) { setStatus('The preview is not ready yet. Try again in a moment.'); return }
     try {
-      setFullPreviewImage(canvas.toDataURL('image/png'))
+      const clean = project.mode === 'trifold'
+        ? drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, 1440, Math.round(1440 / triFoldAspect), false)
+        : makeFaceCanvas(project, project.activeFace, occasion, fonts, imagesRef.current, currentSize.w, currentSize.h)
+      setFullPreviewImage(clean.toDataURL('image/png'))
       setFullPreviewBackground(lightCard ? 'contrast' : 'white')
       setFullPreviewZoom(100)
       setFullPreview(true)
@@ -1547,6 +1620,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               </> : <>
                 <button type="button" aria-pressed={!sheetInside} onClick={() => setActiveFace('front')}>Outside</button>
                 <button type="button" aria-pressed={sheetInside} onClick={() => setActiveFace('insideCenter')}>Inside</button>
+                {currentSheet.map(face => <button key={face} type="button" aria-pressed={project.activeFace === face} onClick={() => setActiveFace(face)}>{faceName(face)}</button>)}
               </>}
             </div>
           </div>}
@@ -1669,7 +1743,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 <div className="relative"><Search className="absolute left-3 top-3 text-[#9aa39c]" size={14} /><input className={inputClass + ' pl-9'} value={stickerSearch} onChange={e => setStickerSearch(e.target.value)} placeholder="Find a motif, sticker or symbol…" /></div>
                 <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">{stickerCategories.map(cat => <button key={cat} type="button" onClick={() => setStickerCategory(cat)} className={'min-h-8 shrink-0 rounded-full px-3 text-[10px] font-semibold ' + (stickerCategory === cat ? 'bg-[#284b40] text-white' : 'bg-white text-[#68766d]')}>{cat}</button>)}</div>
                 <div className="mt-2 grid grid-cols-4 gap-2">
-                  {filteredStickers.slice(0, 36).map((item: any, i) => <button key={(item.id || item.name) + i} type="button" title={'Add ' + item.name} onClick={() => addSticker({ name: item.name, emoji: item.emoji || '', src: item.src })} className="flex aspect-square min-h-14 items-center justify-center rounded-xl border border-[#e1e3da] bg-white text-2xl shadow-sm transition hover:-translate-y-0.5 hover:border-[#bba36f] hover:shadow-md">{item.src ? <img src={item.src} alt="" className="h-10 w-10 object-contain" /> : item.emoji}</button>)}
+                  {filteredStickers.map((item: any, i) => <button key={(item.id || item.name) + i} type="button" title={'Add ' + item.name} onClick={() => addSticker({ name: item.name, emoji: item.emoji || '', src: item.src, ar: item.ar })} className="flex aspect-square min-h-14 items-center justify-center rounded-xl border border-[#e1e3da] bg-white text-2xl shadow-sm transition hover:-translate-y-0.5 hover:border-[#bba36f] hover:shadow-md">{item.src ? <img src={item.src} alt="" className="h-12 w-12 object-contain" /> : item.emoji}</button>)}
                 </div>
                 {filteredStickers.length === 0 && <p className="py-5 text-center text-xs text-[#879189]">No matching elements found.</p>}
               </div>
@@ -1684,6 +1758,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Layer stack</p><span className="text-[10px] text-[#879189]">{design.layers.length} elements</span></div>
                 <div className="space-y-1.5">{design.layers.map((layer, i) => <div key={layer.id} className={'flex items-center gap-2 rounded-xl border p-2 ' + (selectedLayer === layer.id ? 'border-[#b49a66] bg-[#f0ebdf]' : 'border-[#e3e4dc] bg-white')}>
                   <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSelectedLayer(layer.id)}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#edf0e9] text-sm">{layer.kind === 'photo' ? '▧' : layer.kind === 'text' ? 'T' : layer.emoji || '✦'}</span><span className="truncate text-[11px] font-semibold text-[#4c5a51]">{layer.name || ('Layer ' + (i + 1))}</span></button>
+                  <button type="button" title="Move layer backward" aria-label="Move layer backward" disabled={i === 0} onClick={() => moveLayer(layer.id, -1)} className="rounded-lg p-2 text-[#829087] hover:bg-white disabled:opacity-30">↓</button>
+                  <button type="button" title="Move layer forward" aria-label="Move layer forward" disabled={i === design.layers.length - 1} onClick={() => moveLayer(layer.id, 1)} className="rounded-lg p-2 text-[#829087] hover:bg-white disabled:opacity-30">↑</button>
                   <button type="button" title="Duplicate layer" onClick={() => duplicateLayer(layer)} className="rounded-lg p-2 text-[#829087] hover:bg-white"><Copy size={13} /></button>
                   <button type="button" title="Delete layer" onClick={() => deleteLayer(layer.id)} className="rounded-lg p-2 text-[#a66f68] hover:bg-white"><Trash2 size={13} /></button>
                 </div>)}
@@ -1697,7 +1773,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                   {layer.kind === 'text' && <div><label className={labelClass}>Text content</label><input className={inputClass} value={layer.text || ''} onChange={e => updateLayer({ text: e.target.value })} /></div>}
                   <label className="block text-[10px] text-[#718078]">Horizontal position · {Math.round(layer.x * 100)}%<input type="range" min="4" max="96" value={Math.round(layer.x * 100)} onChange={e => updateLayer({ x: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]" /></label>
                   <label className="block text-[10px] text-[#718078]">Vertical position · {Math.round(layer.y * 100)}%<input type="range" min="4" max="96" value={Math.round(layer.y * 100)} onChange={e => updateLayer({ y: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]" /></label>
-                  <label className="block text-[10px] text-[#718078]">Scale · {Math.round(layer.w * 100)}%<input type="range" min="5" max="90" value={Math.round(layer.w * 100)} onChange={e => updateLayer({ w: Number(e.target.value) / 100, h: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]" /></label>
+                  <label className="block text-[10px] text-[#718078]">Scale · {Math.round(layer.w * 100)}%<input type="range" min="5" max="90" value={Math.round(layer.w * 100)} onChange={e => { const w = Number(e.target.value) / 100; updateLayer({ w, h: Math.min(0.96, w * layer.h / Math.max(0.001, layer.w)), x: Math.min(layer.x, 1 - w) }) }} className="mt-1 w-full accent-[#315c4d]" /></label>
                   <label className="block text-[10px] text-[#718078]">Rotation · {layer.rotation}°<input type="range" min="-180" max="180" value={layer.rotation} onChange={e => updateLayer({ rotation: Number(e.target.value) })} className="mt-1 w-full accent-[#315c4d]" /></label>
                   <label className="block text-[10px] text-[#718078]">Opacity · {Math.round(layer.opacity * 100)}%<input type="range" min="10" max="100" value={Math.round(layer.opacity * 100)} onChange={e => updateLayer({ opacity: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]" /></label>
                   {layer.kind === 'photo' && <div><label className={labelClass}>Photo mask</label><select className={inputClass} value={layer.frame} onChange={e => updateLayer({ frame: e.target.value as Layer['frame'] })}><option value="none">No frame</option><option value="rounded">Rounded corners</option><option value="circle">Circle crop</option></select></div>}
@@ -1815,7 +1891,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         </div>
         <p>Press Escape to return to the editor</p>
       </div>}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0c1e19] px-4 py-3 text-[9px] text-white/40 sm:px-6">
+      <div className="greeting-studio-footer flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#0c1e19] px-4 py-3 text-[9px] text-white/40 sm:px-6">
         <span>Digitalivez Creative Studio · Designed for personal greetings and business print</span>
         <span className="flex items-center gap-1.5"><ShieldCheck size={12} /> Local editing · 300 DPI print export · Editable project file</span>
       </div>
