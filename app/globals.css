@@ -592,3 +592,47 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 .doc-full-paper{zoom:1!important}
 .doc-full-paper .receipt-paper,.doc-full-paper .quotation-paper,.doc-full-paper .invoice-paper{border:0!important;box-shadow:none!important}
 }
+
+/* Document tools mobile app shell 2026-12-25 (receipt/quotation/invoice).
+   Desktop unchanged. Mobile: compact studio fits better + "App view" opens a
+   fixed 100dvh app: compact header, collapsible preview top, panel sheet
+   (internal scroll only), Back/Next, bottom nav always visible above
+   safe-area. No page scroll inside app mode (body locked in component). */
+.doc-app-toggle,.doc-preview-toggle{display:none}
+.doc-stage-actions{display:inline-flex;gap:6px;align-items:center}
+.doc-step-nav{display:none}
+@media(max-width:900px){
+  .doc-mobile-studio{height:min(760px,calc(100dvh - 84px))!important;min-height:min(540px,calc(100dvh - 84px))!important}
+  .doc-app-toggle{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:7px 11px;border:1px solid #e9b959;border-radius:8px;background:#e9b959;color:#172435;font-size:12px;font-weight:800;cursor:pointer}
+  .doc-preview-toggle{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:750;cursor:pointer}
+  .receipt-studio-header,.quotation-studio-header,.invoice-studio-header{min-height:48px;padding:6px 10px;gap:8px}
+  .receipt-studio-header h2,.quotation-studio-header h2,.invoice-studio-header h2{font-size:15px;white-space:nowrap}
+  .receipt-reset,.quotation-reset,.invoice-reset{display:none!important}
+  .receipt-header-print,.quotation-header-print,.invoice-header-print{padding:7px 9px!important;font-size:11px!important;white-space:nowrap}
+  .receipt-workspace,.quotation-workspace,.invoice-workspace{grid-template-rows:minmax(0,1fr) minmax(0,1.15fr) auto}
+  .doc-mobile-studio.is-preview-collapsed .receipt-workspace,
+  .doc-mobile-studio.is-preview-collapsed .quotation-workspace,
+  .doc-mobile-studio.is-preview-collapsed .invoice-workspace{grid-template-rows:auto minmax(0,1fr) auto}
+  .doc-mobile-studio.is-preview-collapsed .receipt-output,
+  .doc-mobile-studio.is-preview-collapsed .quotation-output,
+  .doc-mobile-studio.is-preview-collapsed .invoice-output,
+  .doc-mobile-studio.is-preview-collapsed .receipt-stage-status,
+  .doc-mobile-studio.is-preview-collapsed .quotation-stage-status,
+  .doc-mobile-studio.is-preview-collapsed .invoice-stage-status{display:none!important}
+  .receipt-controls,.quotation-controls,.invoice-controls{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding:0 12px 12px}
+  .receipt-panel>h3,.quotation-panel>h3,.invoice-panel>h3{position:sticky;top:0;z-index:3;margin:0 -12px 10px;padding:12px;background:#fff;border-bottom:1px solid #edf1f5;font-size:15px}
+  .receipt-field input,.receipt-field textarea,.quotation-field input,.quotation-field textarea,.invoice-field input,.invoice-field textarea{min-height:48px;font-size:16px!important;padding:11px 12px}
+  .receipt-rail,.quotation-rail,.invoice-rail{padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:#fff;box-shadow:0 -6px 18px rgba(20,35,54,.08)}
+  .receipt-rail button,.quotation-rail button,.invoice-rail button{flex:1 1 0;width:auto;min-width:0;min-height:54px;font-size:10px}
+  .doc-step-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px -12px -12px;padding:10px 12px;border-top:1px solid #edf1f5;background:#f8fafc;position:sticky;bottom:-12px}
+  .doc-step-nav button{display:inline-flex;align-items:center;gap:4px;min-height:42px;padding:8px 14px;border:1px solid #dce4ee;border-radius:9px;background:#fff;color:#243b59;font-size:13px;font-weight:750;cursor:pointer}
+  .doc-step-nav button:last-child{border-color:#142338;background:#142338;color:#fff}
+  .doc-step-nav button:disabled{opacity:.4}
+  .doc-step-nav span{font-size:11px;font-weight:700;color:#647482;white-space:nowrap}
+  /* Fixed app shell */
+  .doc-mobile-studio.is-mobile-app{position:fixed!important;inset:0;z-index:120;width:100dvw;height:100dvh!important;min-height:100dvh!important;margin:0!important;border:0!important;border-radius:0!important}
+  .doc-mobile-studio.is-mobile-app .receipt-stage-status,
+  .doc-mobile-studio.is-mobile-app .quotation-stage-status,
+  .doc-mobile-studio.is-mobile-app .invoice-stage-status{font-size:10px;padding:3px 8px}
+}
+@media print{.doc-app-toggle,.doc-preview-toggle,.doc-step-nav{display:none!important}.doc-mobile-studio.is-mobile-app{position:static!important;height:auto!important;min-height:0!important}}

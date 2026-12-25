@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ClipboardList, Copy, Download, Eye, FileText, ImagePlus, Minus, Palette, Plus, Printer, RotateCcw, Share2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Minimize2, ClipboardList, Copy, Download, Eye, FileText, ImagePlus, Minus, Palette, Plus, Printer, RotateCcw, Share2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react'
 import { currencies } from '@/lib/tools'
 
 type Line = { id: string; description: string; quantity: string; price: string }
@@ -98,6 +98,8 @@ export function InvoiceGenerator() {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewBackground, setPreviewBackground] = useState<'checkerboard' | 'white' | 'contrast'>('contrast')
   const [previewZoom, setPreviewZoom] = useState(100)
+  const [appOpen, setAppOpen] = useState(false)
+  const [previewCollapsed, setPreviewCollapsed] = useState(false)
   const openFullPreview = () => { setPreviewBackground('contrast'); setPreviewZoom(100); setPreviewOpen(true) }
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -310,6 +312,12 @@ export function InvoiceGenerator() {
       <input dir="auto" value={String(draft[key])} onChange={event => set(key, event.target.value as never)} {...props} />
     </label>
   )
+  useEffect(() => {
+    if (!appOpen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [appOpen])
   const tabs: { id: Tab; label: string; icon: typeof FileText }[] = [
     { id: 'details', label: 'Details', icon: FileText }, { id: 'items', label: 'Items', icon: ClipboardList },
     { id: 'payment', label: 'Payment', icon: Wallet }, { id: 'design', label: 'Design', icon: Palette },
@@ -377,11 +385,11 @@ export function InvoiceGenerator() {
     </article>
   )
 
-  return <section className="invoice-studio" aria-label="Invoice generator studio">
+  return <section className={`invoice-studio doc-mobile-studio${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}`} aria-label="Invoice generator studio">
     <div className="invoice-studio-header">
       <div><h2>Invoice Generator</h2><p>Free · autosaves in this browser · no account</p></div>
       <div className="invoice-header-actions">
-        <button type="button" className="invoice-reset" onClick={reset}><RotateCcw size={15} /> Reset</button>
+        <button type="button" className="doc-app-toggle" onClick={() => setAppOpen(v => !v)} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={15} /> : <Maximize2 size={15} />} {appOpen ? 'Exit app' : 'App view'}</button><button type="button" className="invoice-reset" onClick={reset}><RotateCcw size={15} /> Reset</button>
         <button type="button" className="invoice-header-print" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
       </div>
     </div>
@@ -391,14 +399,14 @@ export function InvoiceGenerator() {
       </nav>
 
       <aside className="invoice-stage" aria-label="Live invoice preview">
-        <div className="invoice-stage-toolbar"><span className="invoice-stage-label">LIVE PREVIEW</span><button type="button" className="invoice-full-preview" onClick={openFullPreview}><Eye size={15} /> Full Preview</button></div>
+        <div className="invoice-stage-toolbar"><span className="invoice-stage-label">LIVE PREVIEW</span><span className="doc-stage-actions"><button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-expanded={!previewCollapsed}>{previewCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />} {previewCollapsed ? 'Show' : 'Hide'}</button><button type="button" className="invoice-full-preview" onClick={openFullPreview}><Eye size={15} /> Full Preview</button></span></div>
         <div className="document-output invoice-output" tabIndex={0} aria-label="Scrollable invoice preview">
           {paper}
         </div>
         <p className="invoice-stage-status" role="status"><ShieldCheck size={15} /> {message || 'Your invoice details stay in this browser.'}</p>
       </aside>
 
-      <div className="invoice-controls">
+      <div className="invoice-controls" onFocus={() => { if (appOpen && window.matchMedia('(max-width: 900px)').matches) setPreviewCollapsed(true) }}>
         {tab === 'details' && <div className="invoice-panel">
           <h3>Business &amp; customer</h3>
           <div className="invoice-input-grid">
@@ -539,6 +547,11 @@ export function InvoiceGenerator() {
           <button type="button" className="invoice-secondary invoice-wide" onClick={() => void copySummary()}>{copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Copied' : 'Copy summary'}</button>
           <p className="invoice-help">In the print dialog choose “Save as PDF” for a PDF file. Check dates, amounts and payment details before sending — tax and invoicing rules vary by location.</p>
         </div>}
+        <div className="doc-step-nav">
+          <button type="button" disabled={tabs.findIndex(t => t.id === tab) === 0} onClick={() => setTab(tabs[Math.max(0, tabs.findIndex(t => t.id === tab) - 1)].id)}><ChevronLeft size={16} /> Back</button>
+          <span>{tabs.findIndex(t => t.id === tab) + 1} / {tabs.length} · {tabs.find(t => t.id === tab)?.label}</span>
+          <button type="button" disabled={tabs.findIndex(t => t.id === tab) === tabs.length - 1} onClick={() => setTab(tabs[Math.min(tabs.length - 1, tabs.findIndex(t => t.id === tab) + 1)].id)}>Next <ChevronRight size={16} /></button>
+        </div>
       </div>
     </div>
     {previewOpen && <div className={'stamp-full-preview preview-' + previewBackground + ' letterhead-full-preview doc-full-preview'} role="dialog" aria-modal="true" aria-label="Full-screen invoice preview">
