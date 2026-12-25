@@ -790,3 +790,27 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 .receipt-paper .wm-overlay-image,.quotation-paper .wm-overlay-image,.invoice-paper .wm-overlay-image{width:30cqw;max-height:45cqw}
 /* Editing chrome never prints; the watermark itself does. */
 @media print{.watermark-positioner-outline,.watermark-positioner-resize,.watermark-positioner-rotate,.watermark-positioner-copy,.watermark-positioner-delete,.wm-center-guide{display:none!important}}
+
+/* On-screen watermark selection fix (2026-12-25). Root cause: the paper
+   rule .document-preview>*:not(.document-watermark){z-index:1} has higher
+   specificity than .wm-positioner{z-index:6}, so the watermark was forced
+   to z-index:1 and every later paper block (header, meta, items, totals)
+   painted over it and intercepted its clicks — selection, drag, resize
+   and rotate appeared missing in business documents while Image Tools
+   (no such paper rule) worked. The interactive watermark now sits above
+   all paper content, exactly like the Image Tools frame. */
+.receipt-paper>.watermark-positioner,.quotation-paper>.watermark-positioner,.invoice-paper>.watermark-positioner,
+.document-preview>.watermark-positioner{z-index:30!important;pointer-events:auto!important}
+.receipt-paper>.wm-center-guide,.quotation-paper>.wm-center-guide,.invoice-paper>.wm-center-guide{z-index:29!important}
+.watermark-positioner.is-selected{border:1.5px dashed #087e64!important}
+.watermark-positioner.is-selected .watermark-positioner-outline{inset:-1px;border:1.5px dashed #087e64!important;background:rgba(8,126,100,.04)}
+.watermark-positioner.is-selected .watermark-positioner-resize{width:14px;height:14px;z-index:4;pointer-events:auto!important}
+.watermark-positioner.is-selected .watermark-positioner-resize-n{top:-7px}.watermark-positioner.is-selected .watermark-positioner-resize-s{bottom:-7px}
+.watermark-positioner.is-selected .watermark-positioner-resize-e{right:-7px}.watermark-positioner.is-selected .watermark-positioner-resize-w{left:-7px}
+.watermark-positioner.is-selected .watermark-positioner-resize-ne{top:-7px;right:-7px}.watermark-positioner.is-selected .watermark-positioner-resize-se{right:-7px;bottom:-7px}
+.watermark-positioner.is-selected .watermark-positioner-resize-sw{bottom:-7px;left:-7px}.watermark-positioner.is-selected .watermark-positioner-resize-nw{top:-7px;left:-7px}
+.watermark-positioner.is-selected .watermark-positioner-rotate,.watermark-positioner-copy,.watermark-positioner-delete{width:28px;height:28px;z-index:5;pointer-events:auto!important}
+.watermark-positioner.is-selected .watermark-positioner-rotate{top:-36px}
+.watermark-positioner-copy{top:-36px;left:-15px}.watermark-positioner-delete{top:-36px;right:-15px}
+.watermark-positioner>img,.watermark-positioner>span{pointer-events:none}
+@media print{.receipt-paper>.watermark-positioner,.quotation-paper>.watermark-positioner,.invoice-paper>.watermark-positioner{border:0!important}}

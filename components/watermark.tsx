@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Trash2, Type, X } from 'lucide-react'
 import { WatermarkPositioner } from './watermark-positioner'
 
@@ -148,6 +148,18 @@ export function WatermarkOverlay({ value, onChange, onDelete, interactive = true
   /** Show the copy handle (tools whose export draws every copy). */
   allowCopy?: boolean
 }) {
+  // Like Image Tools, the watermark is selected on screen as soon as it
+  // appears, so its outline and move/resize/rotate/copy/delete handles are
+  // immediately visible and usable. Clicking elsewhere deselects it.
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(0)
+  useEffect(() => {
+    if (!interactive || selectedIndex === null) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target as Element | null)?.closest?.('.watermark-positioner')) setSelectedIndex(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [interactive, selectedIndex])
   if (!hasWatermark(value)) return null
   const content = value.type === 'image'
     ? <img className={`wm-overlay-image wm-overlay-${size}`} src={value.image} alt="" draggable={false} style={{ opacity: value.opacity / 100, visibility: ghost ? 'hidden' : undefined }} />
@@ -181,6 +193,7 @@ export function WatermarkOverlay({ value, onChange, onDelete, interactive = true
     onDelete={onDelete || index > 0 || (value.copies || []).length ? () => deletePlacement(index) : undefined}
     onCopy={allowCopy ? () => copyPlacement(placement) : undefined}
     label="watermark" className="wm-positioner"
+    selected={selectedIndex === index} onSelect={() => setSelectedIndex(index)}
   >{content}</WatermarkPositioner>)}</>
 }
 
