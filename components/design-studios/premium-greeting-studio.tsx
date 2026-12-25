@@ -1494,7 +1494,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
 
           {tabButton('design', 'Design', Palette)}
           {tabButton('content', 'Content', Type)}
-          {tabButton('elements', 'Elements', Layers3)}
+          {tabButton('elements', 'Stickers', Layers3)}
           {tabButton('brand', 'Business', BadgeCheck)}
           {tabButton('print', occasion === 'christmas' ? 'Export' : 'Print', Printer)}
           {occasion === 'christmas' && tabButton('share', 'Share & Send', Share2)}
@@ -1533,7 +1533,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1.5">
               <button type="button" className="greeting-preview-action" onClick={() => { setPreview(!preview); setSelectedLayer(null) }}><Eye size={14} /> {preview ? 'Exit preview' : 'Clean preview'}</button>
-              <button type="button" className="greeting-preview-action greeting-preview-action-primary" onClick={openFullPreview}><Expand size={14} /> Full preview</button>
+              {selectedLayer && design.layers.some(layer => layer.id === selectedLayer && layer.kind === 'sticker') && <button type="button" className="greeting-preview-action greeting-remove-sticker" onClick={() => deleteLayer(selectedLayer)} aria-label="Remove selected sticker" title="Remove selected sticker"><X size={14}/> Remove sticker</button>}
+               <button type="button" className="greeting-preview-action greeting-preview-action-primary" onClick={openFullPreview}><Expand size={14} /> Full preview</button>
               <button type="button" className={'greeting-preview-action ' + (animate ? 'is-active' : '')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
             </div>
           </div>
@@ -1561,7 +1562,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             </div>
 
           </div>
-          {status && <div role="status" aria-live="polite" className="mt-3 rounded-xl border border-[#d5b870]/20 bg-[#d5b870]/10 px-3.5 py-2.5 text-xs text-[#f3e5c7]">{busy && <LoaderCircle className="mr-2 inline animate-spin" size={13} />}{status}</div>}
+          <div className="sr-only" role="status" aria-live="polite">{busy ? 'Working. ' : ''}{status}</div>
         </div>
 
         <aside className={"greeting-floating-panel greeting-controls-floating-panel " + (activePanel && activePanel !== 'templates' ? "is-open" : "is-closed") + (panelExpanded ? " is-expanded" : "") + " flex min-w-0 flex-col border-t border-[#e4e3dc] bg-[#f7f6f1] text-[#24342f]"}>
@@ -1577,6 +1578,13 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           </div>
           <div className="min-h-[500px] flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
             {tab === 'design' && <>
+               <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
+                 <p className={labelClass}>Project layout</p>
+                 <div className="mt-2 grid grid-cols-2 gap-2">
+                   <button type="button" aria-pressed={project.mode === 'card'} onClick={() => switchMode('card')} className={'min-h-20 rounded-xl border p-3 text-left ' + (project.mode === 'card' ? 'border-[#2563eb] bg-[#eff6ff]' : 'border-[#e2e3dc] bg-white')}><PanelTop size={18} className="mb-2 text-[#2563eb]" /><span className="block text-xs font-bold text-[#1e293b]">Two-sided card</span><span className="mt-1 block text-[10px] text-[#64748b]">Front + reverse</span></button>
+                   <button type="button" aria-pressed={project.mode === 'trifold'} onClick={() => switchMode('trifold')} className={'min-h-20 rounded-xl border p-3 text-left ' + (project.mode === 'trifold' ? 'border-[#2563eb] bg-[#eff6ff]' : 'border-[#e2e3dc] bg-white')}><LayoutTemplate size={18} className="mb-2 text-[#2563eb]" /><span className="block text-xs font-bold text-[#1e293b]">Tri-fold brochure</span><span className="mt-1 block text-[10px] text-[#64748b]">Six independent panels</span></button>
+                 </div>
+               </div>
               <div className="border-t border-[#e5e5de] pt-4">
                 <label className={labelClass}>Canvas format</label>
                 <select className={inputClass} value={project.size} onChange={e => setProject(old => ({ ...old, size: e.target.value as Project['size'] }))}>
@@ -1657,7 +1665,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
 
             {tab === 'elements' && <>
               <div>
-                <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Art elements</p><span className="text-[10px] text-[#909991]">Select to add</span></div>
+                <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Sticker library</p><span className="text-[10px] text-[#909991]">Tap to add to your card</span></div>
                 <div className="relative"><Search className="absolute left-3 top-3 text-[#9aa39c]" size={14} /><input className={inputClass + ' pl-9'} value={stickerSearch} onChange={e => setStickerSearch(e.target.value)} placeholder="Find a motif, sticker or symbol…" /></div>
                 <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">{stickerCategories.map(cat => <button key={cat} type="button" onClick={() => setStickerCategory(cat)} className={'min-h-8 shrink-0 rounded-full px-3 text-[10px] font-semibold ' + (stickerCategory === cat ? 'bg-[#284b40] text-white' : 'bg-white text-[#68766d]')}>{cat}</button>)}</div>
                 <div className="mt-2 grid grid-cols-4 gap-2">

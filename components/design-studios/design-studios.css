@@ -1155,3 +1155,17 @@
 
 /* Keep the mobile layout order: header, preview, bottom rail, then status/footer. */
 @media(max-width:900px){.christmas-greeting-studio>div:last-child{order:3}}
+
+/* Match Letterhead Maker's compact white topbar. */
+.christmas-greeting-studio>.greeting-studio-header{min-height:66px!important;padding:10px 16px!important;display:flex;align-items:center;background:#fff!important;color:#1e293b!important;border-bottom:1px solid #dce3ed!important;box-shadow:none!important}
+.christmas-greeting-studio .greeting-studio-header>.relative.flex.flex-col{width:100%;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}
+.christmas-greeting-studio .greeting-studio-header>.relative.flex.flex-col>div:first-child{min-width:0;flex:1}
+.christmas-greeting-studio .greeting-studio-header .mb-2,.christmas-greeting-studio .greeting-studio-header .mb-2 span{display:none!important}
+.christmas-greeting-studio .greeting-studio-header h2{margin:0;color:#1e293b!important;font:700 15px/1.25 Arial,Helvetica,sans-serif!important;letter-spacing:-.2px}
+.christmas-greeting-studio .greeting-studio-header p{margin:3px 0 0;color:#64748b!important;font:400 11px/1.35 Arial,Helvetica,sans-serif!important}
+.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button{min-height:34px!important;padding:0 11px!important;display:inline-flex;align-items:center;gap:6px;border:1px solid #dce3ed!important;border-radius:8px!important;background:#fff!important;color:#475569!important;font:600 11px Arial,Helvetica,sans-serif!important;box-shadow:none!important}
+.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button:last-child{border-color:#2563eb!important;background:#2563eb!important;color:#fff!important}
+.christmas-greeting-studio .greeting-preview-action.greeting-remove-sticker{border-color:#f0c9c5;background:#fff7f6;color:#a33b35}
+.christmas-greeting-studio .greeting-preview-action.greeting-remove-sticker:hover{border-color:#e7aaa4;background:#fff0ee}
+@media(max-width:600px){.christmas-greeting-studio>.greeting-studio-header{min-height:60px!important;padding:8px 10px!important;gap:8px}.christmas-greeting-studio .greeting-studio-header h2{font-size:13px!important}.christmas-greeting-studio .greeting-studio-header p{font-size:10px!important}.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2{gap:4px}.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button{min-height:32px!important;padding:0 7px!important;font-size:10px!important}.christmas-greeting-studio .greeting-studio-header .flex.flex-wrap.items-center.gap-2 button svg{width:13px;height:13px}}
