@@ -449,7 +449,7 @@ export function LetterheadMaker() {
       <div className="studio-top-actions">
         <label className="studio-name-input"><span className="sr-only">Project name</span><input value={projectName} onChange={event => setProjectName(event.target.value)} aria-label="Project name" /></label>
         <button type="button" className="studio-secondary" onClick={() => void saveNamedProject()}><Save size={15}/> Save</button>
-        <button type="button" className="studio-primary" onClick={() => void downloadPdf()}><Download size={15}/> Export PDF</button>
+        <button type="button" className="studio-primary" onClick={() => { setMobilePanelExpanded(false); setActivePanel('export') }} aria-label="Open export and saved work options"><Download size={15}/> Export</button>
       </div>
     </div>
 
