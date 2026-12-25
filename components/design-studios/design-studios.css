@@ -817,3 +817,69 @@
     font-size:10px;
   }
 }
+
+
+/* Letterhead rail now mirrors the Stamp Maker control rail. */
+.design-studio.letterhead-studio>.letterhead-focused-canvas{grid-template-columns:76px minmax(0,1fr)}
+.design-studio.letterhead-studio .letterhead-tool-launchers{
+ grid-column:1;grid-row:2;display:flex;flex-direction:column;align-items:stretch;
+ flex-wrap:nowrap;gap:6px;padding:12px 8px;min-width:0;overflow-x:hidden;overflow-y:auto;
+ border-top:0;border-right:1px solid #e3e8ef;border-bottom:0;
+ background:linear-gradient(180deg,#fff,#f8fafc);
+}
+.design-studio.letterhead-studio .letterhead-tool-launchers button{
+ flex:0 0 auto;width:100%;min-width:0;min-height:58px;height:auto;padding:7px 3px;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+ border:1px solid transparent;border-radius:10px;background:transparent;color:#59687d;
+ font-size:9px;font-weight:650;line-height:1.2;text-align:center;white-space:normal;
+}
+.design-studio.letterhead-studio .letterhead-tool-launchers button:hover{border-color:#dce4ee;background:#f5f8fc;color:#243b59}
+.design-studio.letterhead-studio .letterhead-tool-launchers button.is-active,
+.design-studio.letterhead-studio .letterhead-tool-launchers button[aria-expanded="true"]{
+ border-color:#e4d3ad;background:#fff8e9;color:#785316;box-shadow:none;
+}
+.design-studio.letterhead-studio .letterhead-tool-launchers button svg{width:17px;height:17px;flex:0 0 auto}
+.design-studio.letterhead-studio .letterhead-panel-actions{
+ display:flex;flex-direction:row;align-items:center;justify-content:flex-end;
+ flex:0 0 auto;gap:8px;min-width:max-content;margin-left:auto;
+}
+.design-studio.letterhead-studio .letterhead-panel-actions>button{
+ position:static;display:inline-flex;align-items:center;justify-content:center;
+ flex:0 0 auto;float:none;margin:0;transform:none;
+}
+@media(max-width:900px) and (min-width:601px){
+ .design-studio.letterhead-studio>.letterhead-focused-canvas{grid-template-columns:68px minmax(0,1fr)}
+ .design-studio.letterhead-studio .letterhead-tool-launchers{padding:8px 6px;gap:5px}
+ .design-studio.letterhead-studio .letterhead-tool-launchers button{min-height:54px;font-size:8px}
+}
+@media(max-width:600px){
+ .design-studio.letterhead-studio>.letterhead-focused-canvas{
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:40px minmax(0,1fr) 68px;
+ }
+ .design-studio.letterhead-studio .studio-canvas-toolbar{grid-column:1;grid-row:1}
+ .design-studio.letterhead-studio .letterhead-preview-workspace{grid-column:1;grid-row:2}
+ .design-studio.letterhead-studio .letterhead-tool-launchers{
+  position:relative;grid-column:1;grid-row:3;display:flex;flex-direction:row;align-items:stretch;
+  flex-wrap:nowrap;gap:8px;min-height:68px;padding:16px 9px 7px;
+  overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;
+  scrollbar-width:thin;scrollbar-color:#94a3b8 #e8edf3;-webkit-overflow-scrolling:touch;
+  border-top:1px solid #e3e8ef;border-right:0;border-bottom:0;background:#fff;
+ }
+ .design-studio.letterhead-studio .letterhead-tool-launchers::before{
+  content:'Swipe horizontally for more controls  →';position:absolute;top:2px;left:10px;z-index:2;
+  color:#64748b;font-size:9px;font-weight:600;line-height:11px;pointer-events:none;
+ }
+ .design-studio.letterhead-studio .letterhead-tool-launchers::-webkit-scrollbar{display:block;height:4px}
+ .design-studio.letterhead-studio .letterhead-tool-launchers::-webkit-scrollbar-track{background:#e8edf3;border-radius:99px}
+ .design-studio.letterhead-studio .letterhead-tool-launchers::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:99px}
+ .design-studio.letterhead-studio .letterhead-tool-launchers button{
+  flex:0 0 82px;width:82px;min-width:82px;min-height:44px;padding:4px 3px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  font-size:8px;line-height:1.2;
+ }
+ .design-studio.letterhead-studio .letterhead-tool-launchers button svg{width:15px;height:15px}
+ .design-studio.letterhead-studio .letterhead-panel-actions{gap:7px}
+ .design-studio.letterhead-studio .letterhead-panel-actions>button{flex:0 0 auto;min-width:34px;height:34px}
+ .design-studio.letterhead-studio .letterhead-sheet-toggle{white-space:nowrap}
+}
