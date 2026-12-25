@@ -866,6 +866,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const [project, setProject] = useState<Project>(() => createProject(occasion))
   const [tab, setTab] = useState<'design' | 'content' | 'elements' | 'brand' | 'print'>('design')
   const [activePanel, setActivePanel] = useState<'templates' | 'design' | 'content' | 'elements' | 'brand' | 'print' | null>(null)
+  const [panelExpanded, setPanelExpanded] = useState(false)
   const [preview, setPreview] = useState(false)
   const [fullPreview, setFullPreview] = useState(false)
   const [fullPreviewImage, setFullPreviewImage] = useState('')
@@ -899,10 +900,11 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       const target = event.target
       if (!(target instanceof Element)) return
       if (target.closest('.greeting-floating-panel, .greeting-tool-launchers')) return
+      setPanelExpanded(false)
       setActivePanel(null)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setActivePanel(null)
+      if (event.key === 'Escape') { setPanelExpanded(false); setActivePanel(null) }
     }
     document.addEventListener('pointerdown', closeOnOutsideClick)
     window.addEventListener('keydown', closeOnEscape)
@@ -1425,8 +1427,8 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }
 
   return (
-    <section className="premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75)]">
-      <div className="relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_80%_-35%,rgba(211,177,105,.2),transparent_42%),linear-gradient(120deg,#102c27,#071814_62%,#101c2a)] px-4 py-5 text-white sm:px-7 sm:py-6">
+    <section className={"premium-greeting-studio mx-auto w-full max-w-[1500px] overflow-hidden rounded-[28px] border border-[#243b36] bg-[#071814] shadow-[0_35px_100px_-48px_rgba(4,18,14,.75]" + (occasion === "christmas" ? " christmas-greeting-studio" : "")}>
+      <div className="greeting-studio-header relative overflow-hidden border-b border-white/10 bg-[radial-gradient(ellipse_at_80%_-35%,rgba(211,177,105,.2),transparent_42%),linear-gradient(120deg,#102c27,#071814_62%,#101c2a)] px-4 py-5 text-white sm:px-7 sm:py-6">
         <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full border border-[#e4c77f1c] shadow-[0_0_120px_40px_rgba(212,177,105,.08)]" />
         <div className="relative flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div className="min-w-0">
@@ -1434,42 +1436,52 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <Sparkles size={13} /> DIGITALIVEZ CREATIVE SUITE <span className="h-px w-7 bg-[#d7bb7b66]" />
               <span className="text-white/45">{theme.eyebrow}</span>
             </div>
-            <h2 className="font-serif text-2xl font-medium tracking-tight text-[#fff5df] sm:text-3xl">{theme.name} Card & Print Studio</h2>
+            <h2 className="font-serif text-2xl font-medium tracking-tight text-[#fff5df] sm:text-3xl">{occasion === "christmas" ? "Christmas Card Maker" : theme.name + " Card & Print Studio"}</h2>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">Design a keepsake, create a two-sided card or build a six-panel business brochure. One project, every side, print-ready.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
-            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
-            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={exportProject}><FileJson size={15} /> Save project</button>
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10"><Upload size={15} /> Load project<input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }} /></label>
-            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#d9bd7b] px-4 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => { setTab('print'); setActivePanel('print') }}><Printer size={15} /> Print studio</button>
+            {occasion === 'christmas' ? <>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
+              <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#d9bd7b] px-3 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={exportProject}><FileJson size={15} /> Save project</button>
+            </> : <>
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /> Undo</button>
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={15} /> Redo</button>
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={exportProject}><FileJson size={15} /> Save project</button>
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-xs font-semibold text-white/80 hover:bg-white/10"><Upload size={15} /> Load project<input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }} /></label>
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#d9bd7b] px-4 text-xs font-bold text-[#172820] shadow-lg shadow-black/20 hover:bg-[#ead29a]" onClick={() => { setTab('print'); setActivePanel('print') }}><Printer size={15} /> Print studio</button>
+            </>}
           </div>
         </div>
-        <div className="relative mt-5 flex flex-wrap items-center gap-2">
+        {occasion !== 'christmas' && <div className="relative mt-5 flex flex-wrap items-center gap-2">
           <span className="mr-1 text-[10px] font-bold uppercase tracking-[.16em] text-white/40">Project type</span>
           <button type="button" onClick={() => switchMode('card')} aria-pressed={project.mode === 'card'} className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ' + (project.mode === 'card' ? 'border-[#d7bd7d] bg-[#d7bd7d] text-[#152820]' : 'border-white/15 bg-white/[.05] text-white/75 hover:bg-white/10')}><PanelTop size={15} /> Two-sided card</button>
           <button type="button" onClick={() => switchMode('trifold')} aria-pressed={project.mode === 'trifold'} className={'inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition ' + (project.mode === 'trifold' ? 'border-[#d7bd7d] bg-[#d7bd7d] text-[#152820]' : 'border-white/15 bg-white/[.05] text-white/75 hover:bg-white/10')}><LayoutTemplate size={15} /> Tri-fold business brochure</button>
           <span className="ml-auto hidden items-center gap-1.5 text-[10px] text-white/40 sm:inline-flex"><ShieldCheck size={13} /> Autosaves on this device</span>
-        </div>
+        </div>}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e5de] bg-[#f7f6f1] px-3 py-3 sm:px-5">
+      <div className="greeting-navigation-row flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e5de] bg-[#f7f6f1] px-3 py-3 sm:px-5">
         <div className="greeting-tool-launchers flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
           <button type="button" onClick={() => setActivePanel(current => current === 'templates' ? null : 'templates')} aria-expanded={activePanel === 'templates'} aria-pressed={activePanel === 'templates'} className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (activePanel === 'templates' ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}><LayoutTemplate size={16}/> Templates</button>
           {tabButton('design', 'Design', Palette)}
           {tabButton('content', 'Content', Type)}
           {tabButton('elements', 'Elements', Layers3)}
           {tabButton('brand', 'Business', BadgeCheck)}
-          {tabButton('print', 'Print', Printer)}
+          {tabButton('print', occasion === 'christmas' ? 'Export & Print' : 'Print', Printer)}
+          {occasion === 'christmas' && <label className="greeting-open-project" title="Open a saved project"><FolderOpen size={16}/><span>Open project</span><input type="file" accept="application/json,.json" className="sr-only" onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; importProject(file) }}/></label>}
         </div>
         <span className="hidden shrink-0 text-[10px] font-semibold text-[#8b958d] sm:block">{project.mode === 'trifold' ? 'Six-panel brochure' : 'Two-sided greeting card'} · {faceName(project.activeFace)}</span>
       </div>
 
       <div className={"greeting-studio-workspace relative grid min-h-[760px] grid-cols-1" + (activePanel ? " has-floating-panel" : "")}>
-        <aside className={"greeting-floating-panel greeting-template-floating-panel " + (activePanel === 'templates' ? "is-open" : "is-closed") + " min-w-0 bg-[#f7f6f1] text-[#24342f]"} aria-label="Template library">
-          <div className="flex items-center justify-between gap-3 border-b border-[#e6e5de] p-4">
+        <aside className={"greeting-floating-panel greeting-template-floating-panel " + (activePanel === 'templates' ? "is-open" : "is-closed") + (panelExpanded ? " is-expanded" : "") + " min-w-0 bg-[#f7f6f1] text-[#24342f]"} aria-label="Template library">
+          <div className="greeting-floating-heading flex items-center justify-between gap-3 border-b border-[#e6e5de] p-4">
             <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#9a8456]">START WITH A STYLE</p><p className="mt-1 text-base font-semibold text-[#21352e]">Template library <span className="ml-1 text-[10px] font-medium text-[#909991]">{availableTemplates.length} designs</span></p></div>
-            <Sparkles size={18} className="shrink-0 text-[#a58b5a]" />
+            <div className="greeting-panel-actions">
+              <button type="button" aria-label={panelExpanded ? "Collapse panel" : "Expand panel"} aria-expanded={panelExpanded} onClick={() => setPanelExpanded(value => !value)}><Expand size={15}/></button>
+              <button type="button" aria-label="Close template panel" onClick={() => { setPanelExpanded(false); setActivePanel(null) }}><X size={15}/></button>
+            </div>
           </div>
           <div className="grid max-h-[300px] grid-cols-2 gap-2 overflow-y-auto p-3 sm:grid-cols-3 xl:max-h-[calc(100vh-250px)] xl:grid-cols-1">
             {availableTemplates.map(t => <button key={t.id} type="button" onClick={() => applyTemplate(t.id)} aria-pressed={design.template === t.id}
@@ -1550,12 +1562,16 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           {status && <div role="status" aria-live="polite" className="mt-3 rounded-xl border border-[#d5b870]/20 bg-[#d5b870]/10 px-3.5 py-2.5 text-xs text-[#f3e5c7]">{busy && <LoaderCircle className="mr-2 inline animate-spin" size={13} />}{status}</div>}
         </div>
 
-        <aside className={"greeting-floating-panel greeting-controls-floating-panel " + (activePanel && activePanel !== 'templates' ? "is-open" : "is-closed") + " flex min-w-0 flex-col border-t border-[#e4e3dc] bg-[#f7f6f1] text-[#24342f]"}>
-          <div className="border-b border-[#e6e5de] p-4 sm:p-5">
-            <div className="mb-3 flex items-center justify-between">
+        <aside className={"greeting-floating-panel greeting-controls-floating-panel " + (activePanel && activePanel !== 'templates' ? "is-open" : "is-closed") + (panelExpanded ? " is-expanded" : "") + " flex min-w-0 flex-col border-t border-[#e4e3dc] bg-[#f7f6f1] text-[#24342f]"}>
+          <div className="greeting-floating-heading border-b border-[#e6e5de] p-4 sm:p-5">
+            <div className="flex min-w-0 items-center justify-between gap-3">
               <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#9a8456]">CREATIVE WORKSPACE</p><p className="mt-1 text-base font-semibold tracking-tight text-[#21352e]">Edit your design</p></div>
-              <button type="button" onClick={clearProject} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-[#7c8880] hover:bg-white hover:text-[#9b4138]"><RotateCcw size={13} /> New</button>
+              <div className="greeting-panel-actions">
+                <button type="button" aria-label={panelExpanded ? "Collapse panel" : "Expand panel"} aria-expanded={panelExpanded} onClick={() => setPanelExpanded(value => !value)}><Expand size={15}/></button>
+                <button type="button" aria-label="Close editor panel" onClick={() => { setPanelExpanded(false); setActivePanel(null) }}><X size={15}/></button>
+              </div>
             </div>
+            <button type="button" onClick={clearProject} className="mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[10px] font-semibold text-[#7c8880] hover:bg-white hover:text-[#9b4138]"><RotateCcw size={13} /> New project</button>
           </div>
           <div className="min-h-[500px] flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
             {tab === 'design' && <>
