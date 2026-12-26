@@ -1,0 +1,85 @@
+/* Website & SEO Tools + UTM studio (owner standard 2026-12-27).
+   Reuses the calculator/freelancer studio shell (calculators-studio.css:
+   1108px width, 28/20px gap, blue/gold header, 76px rail -> bottom rail,
+   no-scroll desktop, mobile App view 100dvh windows initially CLOSED,
+   symbol-only Full Preview, header undo/redo, two-row phone header).
+   This file only adds the code-preview and form pieces those tools need.
+   No shapes/watermark by relevancy: they would harm code/link outputs. */
+
+/* The studio takes the full content width; SEO copy flows below it.
+   (UTM previously sat in a two-column tool-layout with a history column.) */
+.inner-main:has(.seo-studio) .tool-layout{display:block}
+.inner-main:has(.seo-studio) .tool-aside{margin-top:22px}
+.inner-main:has(.seo-studio) .tool-page-head{margin-bottom:0}
+.inner-main>.breadcrumbs~.seo-studio{margin-top:28px}
+@media(max-width:900px){
+  .inner-main>.breadcrumbs~.seo-studio{margin-top:20px}
+}
+
+.seo-result-card{width:min(640px,100%)}
+.seo-result-card.is-full{width:min(760px,94vw)}
+.seo-full-art{width:min(760px,94vw)}
+.seo-result-value{font-size:clamp(24px,4vw,34px)}
+
+/* Syntax-highlighted code preview (display only; copy uses raw output). */
+.seo-code{margin-top:14px;max-height:340px;overflow:auto;border:1px solid #263d54;border-radius:10px;background:#142338;padding:10px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.65;color:#d7e0ec}
+.calc-result-card.is-full .seo-code{max-height:52vh}
+.seo-code-line{display:flex;gap:10px;padding:0 12px;white-space:pre}
+.seo-code-line i{flex:none;width:26px;text-align:right;font-style:normal;color:#5f7488;user-select:none}
+.seo-code-line code{font:inherit;color:inherit;white-space:pre}
+.seo-tok-key{color:#e9b959}
+.seo-tok-tag{color:#8fd0ff}
+.seo-tok-attr{color:#a8e6b8}
+.seo-tok-comment{color:#8b9bab;font-style:italic}
+.seo-code-more{display:block;padding:6px 12px 2px 48px;color:#8b9bab;font-size:11px}
+
+/* Form pieces inside the controls panel. */
+.seo-field>span{font-size:12px}
+.seo-input,.seo-textarea{width:100%;min-height:44px;padding:9px 11px;border:1px solid #d8e0e9;border-radius:8px;background:#fff;color:#142338;font-size:13.5px}
+.seo-textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.6;resize:vertical}
+.seo-input:focus,.seo-textarea:focus{outline:3px solid #c4a46c;outline-offset:1px;border-color:#c4a46c}
+.seo-toggle{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px;padding:10px 12px;border:1px solid #d8e0e9;border-radius:9px;cursor:pointer;background:#fff}
+.seo-toggle:has(input:checked){border-color:#c4a46c;background:#fff8e9}
+.seo-toggle input{width:18px;height:18px;margin-top:1px;accent-color:#b08d4f;flex:none}
+.seo-toggle span{display:flex;flex-direction:column;line-height:1.4}
+.seo-toggle strong{font-size:13px;color:#142338}
+.seo-toggle small{font-size:11px;color:#73818c}
+.calc-presets button.is-selected{border-color:#c4a46c;background:#fff8e9;color:#785316}
+.seo-inline-actions{display:flex;flex-wrap:wrap;gap:8px;margin:-4px 0 14px}
+.seo-quick-add{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.seo-quick-add select{min-height:44px;padding:0 10px;border:1px solid #d8e0e9;border-radius:8px;background:#fff;color:#142338;font-size:13px}
+.seo-quick-add .calc-secondary-btn{justify-content:center}
+
+/* Validation checks. */
+.seo-checks{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+.seo-check{display:flex;gap:10px;margin:0;padding:10px 12px;border-radius:9px;font-size:12.5px;line-height:1.55}
+.seo-check strong{flex:none;font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding-top:2px}
+.seo-check.is-ok{background:#f0f7f3;border:1px solid #bfe3d4;color:#14532d}
+.seo-check.is-warn{background:#fdf8ec;border:1px solid #f0dfba;color:#6b5518}
+.seo-check.is-error{background:#fdf0ef;border:1px solid #f3c6c0;color:#7c2718}
+
+/* History, variants, QR. */
+.seo-history-list{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.seo-history-item{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:11px 12px;border:1px solid #e6ebf0;border-radius:10px;background:#f8fafc}
+.seo-history-item>div:first-child{min-width:0;display:flex;flex-direction:column;gap:2px}
+.seo-history-item strong{font-size:12.5px;color:#142338;overflow-wrap:anywhere}
+.seo-history-item small{font-size:11px;color:#73818c}
+.seo-history-item code{font-size:10.5px;color:#52636c;overflow-wrap:anywhere;word-break:break-word}
+.seo-history-actions{display:flex;flex:none;gap:6px}
+.seo-variant-list{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.seo-qr-box{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px;border:1px solid #e6ebf0;border-radius:12px;background:#fff;text-align:center}
+.seo-qr-box p{margin:0;font-size:11.5px;line-height:1.55;color:#73818c}
+.seo-qr-box canvas,.seo-qr-box svg{max-width:180px;height:auto}
+
+@media(max-width:900px){
+  .seo-code{max-height:260px;font-size:11px}
+  .seo-quick-add{grid-template-columns:1fr}
+  .calc-studio.is-mobile-app.is-preview-collapsed .seo-result-card{display:none}
+}
+
+/* Print: only the clean preview card (extends calculators print rules). */
+@media print{
+  .seo-code{max-height:none;overflow:visible;background:#fff;color:#142338;border-color:#d8e0e9}
+  .seo-code-line i{color:#8b979c}
+  .seo-tok-key,.seo-tok-tag,.seo-tok-attr,.seo-tok-comment{color:#142338}
+}
