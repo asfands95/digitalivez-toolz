@@ -47,7 +47,10 @@ const sameSnapshot = (a: QrSnapshot, b: QrSnapshot) =>
   a.logo === b.logo && JSON.stringify({ ...a, logo: '' }) === JSON.stringify({ ...b, logo: '' })
 
 const safeUrl = (value: string) => {
-  try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '' } catch { return '' }
+  // Beginners often type example.com without a scheme; treat a domain-like
+  // entry as an HTTPS address instead of rejecting it.
+  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : (/^[^\s/@]+\.[^\s/]{2,}(?:\/\S*)?$/.test(value) ? `https://${value}` : value)
+  try { const url = new URL(candidate); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '' } catch { return '' }
 }
 const cleanLine = (value: string) => value.replace(/[\r\n]/g, ' ').trim()
 const escapeVCard = (value: string) => cleanLine(value).replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;')
@@ -57,6 +60,9 @@ function makePayload(kind: ContentKind, fields: Fields) {
   const required = (key: string) => (fields[key] || '').trim()
   const phone = (value: string) => value.replace(/[\s().-]/g, '')
   const validPhone = (value: string) => /^\+?[1-9]\d{4,14}$/.test(phone(value))
+  // Phone/SMS/WhatsApp payloads only resolve internationally with a leading
+  // +country code; a local number (e.g. 0300…) would build a broken wa.me link.
+  const validIntlPhone = (value: string) => /^\+[1-9]\d{6,14}$/.test(phone(value))
   switch (kind) {
     case 'website': case 'social': {
       const url = safeUrl(required('url'))
@@ -68,12 +74,12 @@ function makePayload(kind: ContentKind, fields: Fields) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return { value: '', error: 'Enter a valid email address.' }
       const query = new URLSearchParams()
       if (required('subject')) query.set('subject', cleanLine(fields.subject))
-      if (required('body')) query.set('body', cleanLine(fields.body))
+      if (required('body')) query.set('body', fields.body.trim().replace(/\r?\n/g, '\r\n'))
       return { value: `mailto:${address}${query.size ? `?${query.toString()}` : ''}` }
     }
-    case 'phone': return validPhone(required('phone')) ? { value: `tel:${phone(required('phone'))}` } : { value: '', error: 'Enter a phone number with country code, for example +14155550123.' }
-    case 'sms': return validPhone(required('phone')) ? { value: `SMSTO:${phone(required('phone'))}:${cleanLine(fields.message || '')}` } : { value: '', error: 'Enter a valid phone number with country code.' }
-    case 'whatsapp': return validPhone(required('phone')) ? { value: `https://wa.me/${phone(required('phone')).replace(/^\+/, '')}${required('message') ? `?text=${encodeURIComponent(cleanLine(fields.message))}` : ''}` } : { value: '', error: 'Enter a valid phone number including its country code.' }
+    case 'phone': return validIntlPhone(required('phone')) ? { value: `tel:${phone(required('phone'))}` } : { value: '', error: 'Enter the number starting with + and its country code, for example +14155550123.' }
+    case 'sms': return validIntlPhone(required('phone')) ? { value: `SMSTO:${phone(required('phone'))}:${(fields.message || '').trim()}` } : { value: '', error: 'Enter the number starting with + and its country code, for example +14155550123.' }
+    case 'whatsapp': return validIntlPhone(required('phone')) ? { value: `https://wa.me/${phone(required('phone')).replace(/^\+/, '')}${required('message') ? `?text=${encodeURIComponent(fields.message.trim())}` : ''}` } : { value: '', error: 'Enter the number starting with + and its country code, for example +14155550123.' }
     case 'wifi': {
       const ssid = required('ssid')
       if (!ssid) return { value: '', error: 'Enter the Wi-Fi network name (SSID).' }
@@ -85,7 +91,10 @@ function makePayload(kind: ContentKind, fields: Fields) {
     case 'contact': {
       const name = required('name')
       if (!name) return { value: '', error: 'Enter a contact name.' }
-      const lines = ['BEGIN:VCARD', 'VERSION:3.0', `FN:${escapeVCard(name)}`]
+      const nameParts = name.split(/\s+/)
+      const familyName = nameParts.length > 1 ? nameParts[nameParts.length - 1] : ''
+      const givenName = nameParts.length > 1 ? nameParts.slice(0, -1).join(' ') : name
+      const lines = ['BEGIN:VCARD', 'VERSION:3.0', `N:${escapeVCard(familyName)};${escapeVCard(givenName)};;;`, `FN:${escapeVCard(name)}`]
       if (required('phone')) { if (!validPhone(required('phone'))) return { value: '', error: 'Enter a valid contact phone number with country code.' }; lines.push(`TEL;TYPE=CELL:${escapeVCard(phone(required('phone')))}`) }
       if (required('email')) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(required('email'))) return { value: '', error: 'Enter a valid contact email address.' }; lines.push(`EMAIL:${escapeVCard(required('email'))}`) }
       if (required('organization')) lines.push(`ORG:${escapeVCard(fields.organization)}`)
