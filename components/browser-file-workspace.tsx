@@ -131,6 +131,11 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [rotations, setRotations] = useState<Record<number, number>>({})
   const [dimensions, setDimensions] = useState<Record<string, { width: number; height: number; pages?: number }>>({})
   const [outputs, setOutputs] = useState<LocalOutput[]>([])
+  // Settings changed after a result was produced: the download on offer
+  // no longer matches the settings on screen, so the sticky footer must
+  // offer to re-run instead of silently downloading the stale file.
+  const [outputsStale, setOutputsStale] = useState(false)
+  const processedSettings = useRef<Record<string, unknown> | null>(null)
   const [busy, setBusy] = useState(false)
   // True only for an actual process() run (not file reading), so the
   // shell opens the Export progress panel when processing starts.
@@ -356,6 +361,17 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     <button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!undoPast.length && !settingsPending} onClick={undoSettings}><Undo2 size={16} /></button>
     <button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!undoFuture.length || settingsPending} onClick={redoSettings}><Redo2 size={16} /></button>
   </>
+  useEffect(() => {
+    if (!outputs.length || !processedSettings.current) return
+    const processed = processedSettings.current
+    const changed = (Object.keys(processed) as (keyof SettingsSnapshot)[]).some(key => key !== 'selectedShape' && !Object.is(processed[key], settingsSnapshot[key]))
+    if (changed && !outputsStale) {
+      setOutputsStale(true)
+      setPreviewChoice('source')
+      setStatus('Settings changed — tap the big button below to update the result before downloading.')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsSnapshot, outputs.length])
   const cropGesture = useRef<{ pointerId: number; mode: 'move' | 'resize'; handle?: string; startX: number; startY: number; initial: typeof crop; fresh?: boolean; moved?: boolean } | null>(null)
   const cropStage = useRef<HTMLDivElement>(null)
   const cropWindowHandlers = useRef<{ move: (event: PointerEvent) => void; end: (event: PointerEvent) => void } | null>(null)
@@ -403,7 +419,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setProgress(total > 0 ? Math.round(Math.max(0, Math.min(1, current / total)) * 100) : null)
   }, [])
 
-  const resetOutput = () => { setOutputs([]); setError(''); setFaviconTags('') }
+  const resetOutput = () => { setOutputs([]); setOutputsStale(false); processedSettings.current = null; setError(''); setFaviconTags('') }
   const changeShapes = (next: ShapeAnnotation[], selected: string | null) => {
     setShapes(next); setSelectedShape(selected)
     if (outputs.length) { setPreviewChoice('source'); setStatus('Shapes changed — run the tool again to update the download.') }
@@ -427,7 +443,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setPreviewChoice('source')
     if (slug === 'image-cropper') setCrop({ x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
     if (!next.length) { setStatus(''); setProgress(null); return }
-    if (next.some(file => file.size === 0)) { setError('That file is empty (0 bytes). Choose a file with content.'); return }
+    if (next.some(file => file.size === 0)) { setError('That file is empty (0 bytes). Choose a file with content.'); focusPanel('upload'); return }
     setBusy(true)
     setError('')
     setStatus('Reading file details')
@@ -470,11 +486,17 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         if (outputFormat !== 'original' && !supportedFormats.includes(outputFormat) && supportedFormats[0]) setOutputFormat(supportedFormats[0])
       }
       setDimensions(current => ({ ...current, ...nextDimensions }))
-      if (slug !== 'image-to-base64') focusPanel('settings')
+      // Step 2 auto-opens (mobile window too). Base64 has no settings
+      // panel, so open its Task window — otherwise the sticky Encode
+      // button stays hidden inside the closed mobile panel.
+      focusPanel(slug === 'image-to-base64' ? 'upload' : 'settings')
       setStatus('File ready. Check the settings, then tap the big button pinned below.')
       setProgress(null)
     } catch (cause) {
       setError(cause instanceof Error ? (/password|encrypted/i.test(cause.message) ? 'This PDF is password-protected. Remove the password first, then try again.' : cause.message) : 'The file could not be read. Try another file.')
+      // The error lives inside the panel; on mobile that window may be
+      // closed (preview upload), so open it or the user sees nothing.
+      focusPanel('upload')
       setStatus('')
       setProgress(null)
     } finally {
@@ -498,10 +520,10 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       if (file.size > 100 * 1024 * 1024) { validation = `${file.name}: files must be no larger than ${formatFileSize(100 * 1024 * 1024)}.`; continue }
       accepted.push(file)
     }
-    if (!accepted.length) { if (validation) setError(validation); return }
+    if (!accepted.length) { if (validation) { setError(validation); focusPanel('upload') } return }
     addFiles(isMulti ? accepted : accepted.slice(0, 1))
     setPreviewChoice('source')
-    if (validation) setError(validation)
+    if (validation) { setError(validation); focusPanel('upload') }
   }
   const stageUpload = { accept, multiple: isMulti, label: uploadLabel, empty: files.length === 0, onFiles: stageUploadFiles }
   function removeFile(index: number) { void updateFiles(files.filter((_, fileIndex) => fileIndex !== index)) }
@@ -532,6 +554,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     if (busy) return
     setError('')
     setOutputs([])
+    setOutputsStale(false)
     setBusy(true)
     setProgressRun(true)
     setProgress(null)
@@ -710,7 +733,9 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         const dot = output.name.lastIndexOf('.')
         return { ...output, name: dot > 0 ? `${output.name.slice(0, dot)}-${count}${output.name.slice(dot)}` : `${output.name}-${count}` }
       })
+      processedSettings.current = { ...settingsSnapshot }
       setOutputs(generated)
+      setOutputsStale(false)
       setPreviewChoice('result')
       if (IMAGE_STUDIO_SLUGS.has(slug) || PDF_STUDIO_SLUGS.has(slug)) setStudioPanel('export')
       setProgress(100)
@@ -719,6 +744,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       setError(cause instanceof Error ? cause.message : 'The file could not be processed. Check the file and try again.')
       setStatus('')
       setProgress(null)
+      if (IMAGE_STUDIO_SLUGS.has(slug) || PDF_STUDIO_SLUGS.has(slug)) focusPanel('export')
     } finally {
       setBusy(false)
       setProgressRun(false)
@@ -1090,12 +1116,12 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         panelFooter={(files.length > 0 || (slug === 'image-to-base64' && base64Input.trim())) ? <>
           {busy
             ? <button type="button" className="img-primary" disabled>Processing… watch progress above</button>
-            : outputs.length > 0
+            : outputs.length > 0 && !outputsStale
               ? <button type="button" className="img-primary" onClick={() => focusPanel('export')}><Download size={16} /> Step 3 · Download result</button>
-              : <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{processLabel}</button>}
-          <small>{busy ? 'Keep this tab open.' : outputs.length > 0 ? 'Result ready in Step 3.' : 'Settings are preselected. Change only what you need, then tap this button.'}</small>
+              : <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{outputsStale ? `${processLabel} again` : processLabel}</button>}
+          <small>{busy ? 'Keep this tab open.' : outputsStale ? 'Settings changed since the last result. Re-run so the download matches.' : outputs.length > 0 ? 'Result ready in Step 3.' : 'Settings are preselected. Change only what you need, then tap this button.'}</small>
         </> : undefined}
-        headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => focusPanel(outputs.length > 0 ? 'export' : files.length > 0 && slug !== 'image-to-base64' ? 'settings' : 'upload')}><Download size={15} /> {outputs.length > 0 ? 'Download' : files.length > 0 ? 'Options' : 'Upload'}</button></>}
+        headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => focusPanel(outputs.length > 0 && !outputsStale ? 'export' : files.length > 0 && slug !== 'image-to-base64' ? 'settings' : 'upload')}><Download size={15} /> {outputs.length > 0 && !outputsStale ? 'Download' : files.length > 0 ? 'Options' : 'Upload'}</button></>}
         stageLabel={showingResult ? 'Result preview' : 'Live preview'}
         stageActions={<>
           {thumbnails.length > 1 && !showingResult && <div className="img-chip-row" role="group" aria-label="Preview page">
@@ -1131,7 +1157,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
 
   if (IMAGE_STUDIO_SLUGS.has(slug)) {
     const settingsLabel = slug === 'image-compressor' ? 'Compress' : slug === 'image-resizer' ? 'Resize' : slug === 'image-converter' ? 'Convert' : slug === 'image-cropper' ? 'Crop' : slug === 'favicon-generator' ? 'Icons' : slug === 'social-media-resizer' ? 'Presets' : slug === 'background-remover' ? 'Remove' : 'Task'
-    const processLabel = slug === 'image-compressor' ? 'Compress image' : slug === 'image-cropper' ? 'Crop image' : slug === 'favicon-generator' ? 'Generate icons' : slug === 'background-remover' ? 'Remove background' : slug === 'image-to-base64' ? (base64Mode === 'encode' ? 'Encode image' : 'Decode image') : 'Preview result'
+    const processLabel = slug === 'image-compressor' ? 'Compress image' : slug === 'image-resizer' ? 'Resize image' : slug === 'image-converter' ? 'Convert image' : slug === 'social-media-resizer' ? 'Create social image' : slug === 'image-cropper' ? 'Crop image' : slug === 'favicon-generator' ? 'Generate icons' : slug === 'background-remover' ? 'Remove background' : slug === 'image-to-base64' ? (base64Mode === 'encode' ? 'Encode image' : 'Decode image') : 'Preview result'
     const panels = [
       { id: 'upload', label: slug === 'image-to-base64' ? 'Task' : '1 Upload', icon: <Upload size={18} /> },
       ...(slug === 'image-to-base64' ? [] : [{ id: 'settings', label: `2 ${settingsLabel}`, icon: <SlidersHorizontal size={18} /> }]),
@@ -1300,6 +1326,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const watermarkPanel = <>
       <h3>Watermark</h3>
       <WatermarkControls value={studioWatermark} onChange={changeWatermark} placeholder="e.g. © Your brand" note={slug === 'favicon-generator' ? 'Optional. The watermark is drawn on the square icon before resizing — at 16px it may be unreadable, so check the smallest sizes. Drag it on the preview to position it.' : slug === 'image-to-base64' ? 'Optional. Encoding re-encodes the image as PNG with the watermark included; decoding applies it to the downloaded image. Drag it on the preview to position it.' : 'Optional text or image watermark, included in the downloaded file without editing handles. Drag it on the preview to move, resize or rotate it; centre guides appear when it is centred.'} />
+      <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>
     </>
     const shapesPanel = <>
       <h3>Shapes</h3>
@@ -1325,6 +1352,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       </>}
       {outputs.length > 0 && <div className="img-output-list">{outputs.map(output => <StudioOutputCard key={output.name} output={output} />)}</div>}
       {slug === 'favicon-generator' && faviconTags && <div className="file-field favicon-tags"><span>HTML favicon tags</span><textarea rows={6} readOnly value={faviconTags} /><button type="button" className="img-secondary" onClick={async () => { try { await navigator.clipboard.writeText(faviconTags); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setError('Clipboard access was unavailable. Select and copy the tags instead.') } }}><Clipboard size={15} /> {copied ? 'Copied' : 'Copy tags'}</button></div>}
+      {outputsStale && !busy && <p className="img-note">Settings changed since this result was made, so the download below is out of date. Tap {processLabel} again to update it.</p>}
       {outputs.length === 0 && !busy && <p className="img-note">Run {processLabel.toLowerCase()} to preview the actual output here before downloading. Nothing is uploaded.</p>}
     </>
     return <>
@@ -1343,12 +1371,12 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         panelFooter={(files.length > 0 || (slug === 'image-to-base64' && base64Input.trim())) ? <>
           {busy
             ? <button type="button" className="img-primary" disabled>Processing… watch progress above</button>
-            : outputs.length > 0
+            : outputs.length > 0 && !outputsStale
               ? <button type="button" className="img-primary" onClick={() => focusPanel('export')}><Download size={16} /> Step 3 · Download result</button>
-              : <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{processLabel}</button>}
-          <small>{busy ? 'Keep this tab open.' : outputs.length > 0 ? 'Result ready in Step 3.' : 'Settings are preselected. Change only what you need, then tap this button.'}</small>
+              : <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{outputsStale ? `${processLabel} again` : processLabel}</button>}
+          <small>{busy ? 'Keep this tab open.' : outputsStale ? 'Settings changed since the last result. Re-run so the download matches.' : outputs.length > 0 ? 'Result ready in Step 3.' : 'Settings are preselected. Change only what you need, then tap this button.'}</small>
         </> : undefined}
-        headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => focusPanel(outputs.length > 0 ? 'export' : files.length > 0 && slug !== 'image-to-base64' ? 'settings' : 'upload')}><Download size={15} /> {outputs.length > 0 ? 'Download' : files.length > 0 ? 'Options' : 'Upload'}</button></>}
+        headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => focusPanel(outputs.length > 0 && !outputsStale ? 'export' : files.length > 0 && slug !== 'image-to-base64' ? 'settings' : 'upload')}><Download size={15} /> {outputs.length > 0 && !outputsStale ? 'Download' : files.length > 0 ? 'Options' : 'Upload'}</button></>}
         stageLabel={showingResult ? 'Result preview' : slug === 'image-cropper' ? 'Crop preview' : 'Live preview'}
         stageActions={<>
           {outputs.length > 0 && slug !== 'image-cropper' && <div className="img-chip-row" role="group" aria-label="Preview choice">

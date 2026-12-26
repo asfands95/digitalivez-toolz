@@ -70,6 +70,11 @@ export function ImageUpscalerWorkspace() {
   const [resultUrl, setResultUrl] = useState('')
   const [resultBytes, setResultBytes] = useState(0)
   const [resultInfo, setResultInfo] = useState<ImageInfo | null>(null)
+  // Factor/mode the current result was actually produced with. Changing
+  // either afterwards must re-offer Start Enhance, not download the old
+  // result under the new factor's filename.
+  const [resultFactor, setResultFactor] = useState<2 | 4 | null>(null)
+  const [resultMode, setResultMode] = useState<UpscaleMode | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [backend, setBackend] = useState<UpscaleBackend | null>(null)
   const [backendThreads, setBackendThreads] = useState(0)
@@ -114,6 +119,8 @@ export function ImageUpscalerWorkspace() {
     setResultUrl('')
     setResultBytes(0)
     setResultInfo(null)
+    setResultFactor(null)
+    setResultMode(null)
     setBackend(null)
     setBackendThreads(0)
     setElapsed(0)
@@ -124,10 +131,12 @@ export function ImageUpscalerWorkspace() {
     clearResult()
     if (!isSupportedImage(nextFile)) {
       setError('Choose a JPG, PNG, WebP, or AVIF image supported by this browser.')
+      focusPanel('upload')
       return
     }
     if (nextFile.size > MAX_FILE_SIZE) {
       setError('This file is larger than the 25 MB upload limit. Choose a smaller image.')
+      focusPanel('upload')
       return
     }
 
@@ -138,6 +147,7 @@ export function ImageUpscalerWorkspace() {
       const caps = pixelCaps('fast')
       if (dimensions.width * dimensions.height > caps.input) {
         setError(`This image has more than ${caps.input / 1_000_000} megapixels${caps.mobile ? ' for safe processing on this phone' : ''}. Reduce its dimensions${caps.mobile ? ', or use a desktop browser for larger images' : ''}.`)
+        focusPanel('upload')
         return
       }
       if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current)
@@ -160,6 +170,7 @@ export function ImageUpscalerWorkspace() {
       }
     } catch {
       setError('This image could not be decoded. It may be damaged or use a format this browser does not support.')
+      focusPanel('upload')
     }
   }
 
@@ -253,10 +264,12 @@ export function ImageUpscalerWorkspace() {
     if (!file || !info || processing) return
     if (info.width * info.height > pixelCaps(mode).input) {
       setError(`This image exceeds the ${pixelCaps(mode).input / 1_000_000}-megapixel input limit for ${mode === 'ai' ? 'AI Quality' : 'Fast Enhance'} on this device.${mode === 'ai' ? ' Fast Enhance accepts larger images.' : ''}`)
+      focusPanel('enhance')
       return
     }
     if (!supportedFactor(factor)) {
       setError(`The ${factor}× output would exceed the ${pixelCaps(mode).output / 1_000_000}-megapixel safety limit for this device. Choose 2× or a smaller source image.`)
+      focusPanel('enhance')
       return
     }
 
@@ -304,6 +317,8 @@ export function ImageUpscalerWorkspace() {
       const blob = await encodeResult(enhanced.image, format, quality, watermark, shapes)
       encodedKeyRef.current = `${format}|${quality}|${JSON.stringify(watermark)}|${JSON.stringify(shapes)}`
       applyEncodedResult(blob, enhanced.width, enhanced.height)
+      setResultFactor(factor)
+      setResultMode(mode)
       setBackend(enhanced.backend)
       setBackendThreads(enhanced.threads)
       setElapsed((performance.now() - started) / 1000)
@@ -317,6 +332,7 @@ export function ImageUpscalerWorkspace() {
       else {
         setError(message)
         setStatus('Image enhancement could not be completed.')
+        focusPanel('export')
       }
     } finally {
       jobIdRef.current = null
@@ -334,7 +350,7 @@ export function ImageUpscalerWorkspace() {
     const extension = OUTPUT_FORMATS.find(item => item.value === format)?.extension ?? 'png'
     const anchor = document.createElement('a')
     anchor.href = resultUrl
-    anchor.download = `${file.name.replace(/\.[^.]+$/, '') || 'image'}-upscaled-${factor}x.${extension}`
+    anchor.download = `${file.name.replace(/\.[^.]+$/, '') || 'image'}-upscaled-${resultFactor ?? factor}x.${extension}`
     anchor.click()
   }
 
@@ -355,6 +371,7 @@ export function ImageUpscalerWorkspace() {
   const progressRef = useProgressAutoScroll(processing)
   const resultPercent = modelProgress?.total ? Math.min(100, (modelProgress.loaded / modelProgress.total) * 100) : null
   const factorCanRun = supportedFactor(factor)
+  const resultStale = Boolean(resultUrl) && (resultFactor !== factor || resultMode !== mode)
 
   const panels = [
     { id: 'upload', label: '1 Upload', icon: <Upload size={18} /> },
@@ -373,7 +390,7 @@ export function ImageUpscalerWorkspace() {
     : resultUrl && resultInfo
       ? <><StudioFrame width={resultInfo.width} height={resultInfo.height} guides={centerGuides}>
           <div className="img-compare" style={{ '--split': `${compare}%`, transform: `scale(${zoom})` } as React.CSSProperties}>
-            <img src={resultUrl} alt={`AI-enhanced ${factor}× image`} draggable={false} />
+            <img src={resultUrl} alt={`AI-enhanced ${resultFactor ?? factor}× image`} draggable={false} />
             <div className="img-compare-before" aria-hidden="true"><img src={sourceUrl} alt="" draggable={false} /></div>
             <span className="img-compare-label is-before">Original</span><span className="img-compare-label is-after">Enhanced</span>
             <div className="img-compare-divider" aria-hidden="true" />
@@ -381,7 +398,7 @@ export function ImageUpscalerWorkspace() {
           </div>
           {watermarkOverlay}
           {shapesOverlay}
-        </StudioFrame><p className="img-stage-caption">{info.width.toLocaleString()} × {info.height.toLocaleString()} → {resultInfo.width.toLocaleString()} × {resultInfo.height.toLocaleString()} px · {factor}× · {formatBytes(resultBytes)} · drag the slider to compare</p></>
+        </StudioFrame><p className="img-stage-caption">{info.width.toLocaleString()} × {info.height.toLocaleString()} → {resultInfo.width.toLocaleString()} × {resultInfo.height.toLocaleString()} px · {resultFactor ?? factor}× · {formatBytes(resultBytes)} · drag the slider to compare</p></>
       : <><StudioFrame width={info.width} height={info.height} guides={centerGuides}>
           <img src={sourceUrl} alt={`Original image: ${file.name}`} draggable={false} />
           {watermarkOverlay}
@@ -408,12 +425,12 @@ export function ImageUpscalerWorkspace() {
       panelFooter={file ? <>
         {processing
           ? <button type="button" className="img-primary" disabled><LoaderCircle size={16} className="upscale-spinner" /> Enhancing… watch progress above</button>
-          : resultUrl
+          : resultUrl && !resultStale
             ? <button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Step 3 · Download enhanced image</button>
             : <button type="button" className="img-primary" onClick={() => void startUpscaling()} disabled={!factorCanRun}><Sparkles size={16} /> Start Enhance {factor}× · {mode === 'ai' ? 'AI Quality' : 'Fast Enhance'}</button>}
-        <small>{processing ? 'Keep this tab open. You can cancel in the progress box.' : resultUrl ? 'Done. Download is ready — no need to enhance again.' : 'Tapping a mode only selects it. Nothing starts until you tap Start Enhance.'}</small>
+        <small>{processing ? 'Keep this tab open. You can cancel in the progress box.' : resultStale ? `Mode or factor changed since the ${resultFactor}× result. Tap Start Enhance to make the new one.` : resultUrl ? 'Done. Download is ready — no need to enhance again.' : 'Tapping a mode only selects it. Nothing starts until you tap Start Enhance.'}</small>
       </> : undefined}
-      headerAction={resultUrl
+      headerAction={resultUrl && !resultStale
         ? <button type="button" className="img-gold-primary" onClick={() => focusPanel('export')}><Download size={15} /> Download</button>
         : <button type="button" className="img-gold-primary" onClick={() => focusPanel(file ? 'enhance' : 'upload')}><Sparkles size={15} /> {file ? 'Enhance options' : 'Upload image'}</button>}
       stageLabel={resultUrl ? 'Compare preview' : 'Live preview'}
@@ -480,7 +497,7 @@ export function ImageUpscalerWorkspace() {
         {resultUrl && resultInfo && info && file && <>
           <dl className="img-stats">
             <div><dt>Original</dt><dd>{info.width.toLocaleString()} × {info.height.toLocaleString()} px · {formatBytes(file.size)}</dd></div>
-            <div><dt>Enhanced</dt><dd>{resultInfo.width.toLocaleString()} × {resultInfo.height.toLocaleString()} px · {factor}× · {formatBytes(resultBytes)}</dd></div>
+            <div><dt>Enhanced</dt><dd>{resultInfo.width.toLocaleString()} × {resultInfo.height.toLocaleString()} px · {resultFactor ?? factor}× · {formatBytes(resultBytes)}</dd></div>
             <div><dt>Processing</dt><dd>{elapsed.toFixed(1)} sec · {backendLabel(backend, backendThreads)}</dd></div>
           </dl>
           <div className="img-field"><span>Compare zoom</span><div className="img-chip-row" role="group" aria-label="Compare zoom">
@@ -494,6 +511,7 @@ export function ImageUpscalerWorkspace() {
             <button type="button" className="img-secondary" onClick={clearImage}><Check size={16} aria-hidden="true" /> Process another image</button>
           </div>
         </>}
+        {resultStale && !processing && <p className="img-note">Mode or factor changed since this result was made. Tap <strong>Start Enhance</strong> pinned below to produce the new {factor}× image before downloading.</p>}
         {!resultUrl && !processing && <p className="img-note">Not enhanced yet. Tap <strong>Start Enhance</strong> pinned below, or go to Step 2 to change mode.</p>}
       </>}
     </ImageStudioShell>
