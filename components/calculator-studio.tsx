@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   Calculator, Check, ChevronLeft, ChevronRight, ClipboardList, Copy, Download,
-  Expand, Maximize2, Minimize2, Minus, Plus, Printer, Redo2, RotateCcw,
+  Expand, Eye, EyeOff, Maximize2, Minimize2, Minus, Plus, Printer, Redo2, RotateCcw,
   Share2, TrendingUp, Undo2, X,
 } from 'lucide-react'
 import type { Tool } from '@/lib/tools'
@@ -13,7 +13,7 @@ import { calculateZakat, NISAB_GRAMS, type NisabMetal } from '@/lib/zakat'
 import { useMobileAppShell } from '@/components/mobile-app-shell'
 
 /**
- * Calculators category studio (owner standard 2026-12-26).
+ * Calculators + Freelancer Tools category studio (owner standard 2026-12-26/27).
  * Same shell as the letterhead/QR studios: blue header with gold accent,
  * left rail on desktop / bottom rail in the mobile App view, fixed result
  * preview, internally scrolling controls panel, windows that start CLOSED
@@ -30,6 +30,11 @@ import { useMobileAppShell } from '@/components/mobile-app-shell'
  */
 
 export const CALCULATOR_STUDIO_ROUTES = [
+  '/freelancer-tools/freelance-hourly-rate-calculator',
+  '/freelancer-tools/billable-hours-calculator',
+  '/freelancer-tools/work-hours-calculator',
+  '/freelancer-tools/project-pricing-calculator',
+  '/freelancer-tools/hourly-to-salary-calculator',
   '/calculators/profit-margin-calculator',
   '/calculators/markup-calculator',
   '/calculators/break-even-calculator',
@@ -41,11 +46,13 @@ export const CALCULATOR_STUDIO_ROUTES = [
 
 type Slug = 'profit-margin-calculator' | 'markup-calculator' | 'break-even-calculator'
   | 'selling-price-calculator' | 'discount-calculator' | 'late-payment-fee-calculator' | 'zakat-calculator'
+  | 'freelance-hourly-rate-calculator' | 'billable-hours-calculator' | 'work-hours-calculator'
+  | 'project-pricing-calculator' | 'hourly-to-salary-calculator'
 type Tab = 'inputs' | 'breakdown' | 'whatif' | 'export'
 type FeeType = 'interest' | 'fixed'
 
 type FieldDef = {
-  key: string; label: string; kind: 'money' | 'percent' | 'number' | 'days' | 'grams'
+  key: string; label: string; kind: 'money' | 'percent' | 'number' | 'days' | 'grams' | 'hours' | 'weeks' | 'time'
   optional?: boolean; hint?: string; group?: string; step: number; sliderMax?: number
 }
 type Snapshot = { values: Record<string, string>; currency: string; feeType: FeeType; nisabMetal: NisabMetal }
@@ -104,6 +111,45 @@ const FIELDS: Record<Slug, FieldDef[]> = {
     { key: 'receivables', label: 'Money owed to you (receivables)', kind: 'money', optional: true, step: 1000, group: 'Business and other assets' },
     { key: 'liabilities', label: 'Debts and liabilities to deduct', kind: 'money', optional: true, step: 1000, group: 'Deductible liabilities', hint: 'Amounts you owe that are due, such as loans or unpaid bills you are deducting.' },
   ],
+  'freelance-hourly-rate-calculator': [
+    { key: 'income', label: 'Desired annual income', kind: 'money', step: 1000, group: 'Your annual target' },
+    { key: 'expenses', label: 'Annual business expenses', kind: 'money', step: 500, group: 'Your annual target', hint: 'Software, hardware, internet, workspace, insurance, marketing — everything the business costs in a year.' },
+    { key: 'hours', label: 'Annual billable hours', kind: 'hours', step: 50, sliderMax: 2500, group: 'Billable time', hint: 'Only hours you can actually charge clients for — not admin, marketing or holidays. 20 hrs/week × 48 weeks = 960.' },
+    { key: 'buffer', label: 'Tax / benefits / profit buffer (optional)', kind: 'percent', optional: true, step: 1, sliderMax: 60, group: 'Safety margin', hint: 'Added on top of the base rate to cover taxes, unpaid leave, retirement or profit.' },
+    { key: 'hoursPerDay', label: 'Billable hours per day (optional)', kind: 'hours', optional: true, step: 0.5, sliderMax: 12, group: 'Safety margin', hint: 'Used for your day rate. Leave blank for an 8-hour day.' },
+  ],
+  'billable-hours-calculator': [
+    { key: 'hours', label: 'Hours worked', kind: 'hours', step: 0.25, sliderMax: 16, group: 'Your day' },
+    { key: 'break', label: 'Unpaid breaks', kind: 'hours', step: 0.25, sliderMax: 4, group: 'Your day', hint: 'Lunch and other unpaid time, in hours (30 minutes = 0.5).' },
+    { key: 'rate', label: 'Hourly rate (optional)', kind: 'money', optional: true, step: 5, group: 'What it earns', hint: 'Add your rate to see what the billable time is worth.' },
+    { key: 'daysPerWeek', label: 'Days per week (optional)', kind: 'number', optional: true, step: 1, sliderMax: 7, group: 'What it earns', hint: 'Projects this day across your working week.' },
+    { key: 'rounding', label: 'Round up to nearest minutes (optional)', kind: 'number', optional: true, step: 5, sliderMax: 60, group: 'Billing increment', hint: 'Common billing increments: 6 minutes (0.1 hr), 15 or 30 minutes.' },
+  ],
+  'work-hours-calculator': [
+    { key: 'start', label: 'Shift starts', kind: 'time', step: 0, group: 'Your shift' },
+    { key: 'end', label: 'Shift ends', kind: 'time', step: 0, group: 'Your shift', hint: 'An end time earlier than the start is treated as an overnight shift.' },
+    { key: 'break', label: 'Unpaid breaks', kind: 'hours', step: 0.25, sliderMax: 4, group: 'Your shift', hint: 'In hours — 30 minutes = 0.5, 45 minutes = 0.75.' },
+    { key: 'rate', label: 'Hourly rate (optional)', kind: 'money', optional: true, step: 5, group: 'What it earns' },
+    { key: 'daysPerWeek', label: 'Shifts per week (optional)', kind: 'number', optional: true, step: 1, sliderMax: 7, group: 'What it earns' },
+    { key: 'rounding', label: 'Round up to nearest minutes (optional)', kind: 'number', optional: true, step: 5, sliderMax: 60, group: 'Billing increment', hint: 'Common increments: 6 minutes (0.1 hr), 15 or 30 minutes.' },
+  ],
+  'project-pricing-calculator': [
+    { key: 'hours', label: 'Estimated project hours', kind: 'hours', step: 1, sliderMax: 200, group: 'Time and rate' },
+    { key: 'rate', label: 'Hourly rate', kind: 'money', step: 5, group: 'Time and rate' },
+    { key: 'costs', label: 'Additional project costs', kind: 'money', step: 25, group: 'Costs', hint: 'Stock, fonts, plugins, subcontractors, travel — anything you pay for this project.' },
+    { key: 'contingency', label: 'Contingency (optional)', kind: 'percent', optional: true, step: 1, sliderMax: 50, group: 'Adjustments', hint: 'A buffer for revisions and surprises, added to labour + costs.' },
+    { key: 'discount', label: 'Discount (optional)', kind: 'percent', optional: true, step: 1, sliderMax: 90, group: 'Adjustments' },
+    { key: 'tax', label: 'Tax (optional)', kind: 'percent', optional: true, step: 0.5, sliderMax: 40, group: 'Adjustments', hint: 'Applied after contingency and discount. Check your local rules.' },
+    { key: 'deposit', label: 'Deposit due upfront (optional)', kind: 'percent', optional: true, step: 5, sliderMax: 100, group: 'Payment terms', hint: 'Shows the deposit to request before starting and the balance on delivery.' },
+  ],
+  'hourly-to-salary-calculator': [
+    { key: 'rate', label: 'Hourly rate', kind: 'money', step: 1, group: 'Your pay' },
+    { key: 'hours', label: 'Paid hours per week', kind: 'hours', step: 1, sliderMax: 60, group: 'Your pay' },
+    { key: 'weeks', label: 'Paid weeks per year', kind: 'weeks', step: 1, sliderMax: 52, group: 'Your pay', hint: '52 if every week is paid; fewer for unpaid leave.' },
+    { key: 'overtimeHours', label: 'Overtime hours per week (optional)', kind: 'hours', optional: true, step: 1, sliderMax: 30, group: 'Overtime and take-home' },
+    { key: 'overtimeMultiplier', label: 'Overtime multiplier (optional)', kind: 'number', optional: true, step: 0.25, sliderMax: 3, group: 'Overtime and take-home', hint: '1.5 = time-and-a-half, 2 = double time. Defaults to 1.5 when overtime is entered.' },
+    { key: 'deductions', label: 'Taxes & deductions (optional)', kind: 'percent', optional: true, step: 1, sliderMax: 60, group: 'Overtime and take-home', hint: 'A rough percentage to estimate take-home pay. Not tax advice.' },
+  ],
 }
 
 const DEFAULTS: Record<Slug, Snapshot> = {
@@ -118,6 +164,11 @@ const DEFAULTS: Record<Slug, Snapshot> = {
     values: { cash: '', bankBalance: '', goldGrams: '', goldPricePerGram: '', goldDirectValue: '', silverGrams: '', silverPricePerGram: '', businessInventory: '', receivables: '', liabilities: '' },
     currency: 'PKR', feeType: 'interest', nisabMetal: 'gold',
   },
+  'freelance-hourly-rate-calculator': { values: { income: '80000', expenses: '12000', hours: '1200', buffer: '', hoursPerDay: '' }, currency: 'USD', feeType: 'interest', nisabMetal: 'gold' },
+  'billable-hours-calculator': { values: { hours: '8', break: '1', rate: '', daysPerWeek: '', rounding: '' }, currency: 'USD', feeType: 'interest', nisabMetal: 'gold' },
+  'work-hours-calculator': { values: { start: '09:00', end: '17:00', break: '0.5', rate: '', daysPerWeek: '', rounding: '' }, currency: 'USD', feeType: 'interest', nisabMetal: 'gold' },
+  'project-pricing-calculator': { values: { hours: '20', rate: '75', costs: '150', contingency: '', discount: '', tax: '', deposit: '' }, currency: 'USD', feeType: 'interest', nisabMetal: 'gold' },
+  'hourly-to-salary-calculator': { values: { rate: '40', hours: '40', weeks: '52', overtimeHours: '', overtimeMultiplier: '', deductions: '' }, currency: 'USD', feeType: 'interest', nisabMetal: 'gold' },
 }
 
 const PRESETS: Record<Slug, { label: string; values: Record<string, string>; currency?: string; feeType?: FeeType; nisabMetal?: NisabMetal }[]> = {
@@ -158,6 +209,35 @@ const PRESETS: Record<Slug, { label: string; values: Record<string, string>; cur
     { label: 'Cash + gold', values: { cash: '250000', bankBalance: '750000', goldGrams: '50', goldPricePerGram: '10000', goldDirectValue: '', silverGrams: '', silverPricePerGram: '', businessInventory: '', receivables: '', liabilities: '100000' }, currency: 'PKR', nisabMetal: 'gold' },
     { label: 'Clear all', values: { cash: '', bankBalance: '', goldGrams: '', goldPricePerGram: '', goldDirectValue: '', silverGrams: '', silverPricePerGram: '', businessInventory: '', receivables: '', liabilities: '' }, currency: 'PKR', nisabMetal: 'gold' },
   ],
+  'freelance-hourly-rate-calculator': [
+    { label: 'Example: 80k + 12k / 1,200 hrs', values: { income: '80000', expenses: '12000', hours: '1200', buffer: '', hoursPerDay: '' } },
+    { label: 'Part-time freelancer', values: { income: '30000', expenses: '4000', hours: '600', buffer: '10', hoursPerDay: '5' } },
+    { label: 'Senior / specialist', values: { income: '150000', expenses: '40000', hours: '1400', buffer: '15', hoursPerDay: '6' } },
+    { label: 'PKR example', values: { income: '2400000', expenses: '360000', hours: '1200', buffer: '10', hoursPerDay: '' }, currency: 'PKR' },
+  ],
+  'billable-hours-calculator': [
+    { label: 'Example: 8 hrs − 1 hr break', values: { hours: '8', break: '1', rate: '', daysPerWeek: '', rounding: '' } },
+    { label: '9 hrs, 30-min lunch, $50/hr', values: { hours: '9', break: '0.5', rate: '50', daysPerWeek: '5', rounding: '' } },
+    { label: 'Half day', values: { hours: '4', break: '0.25', rate: '75', daysPerWeek: '', rounding: '15' } },
+  ],
+  'work-hours-calculator': [
+    { label: 'Day shift 9:00–17:30', values: { start: '09:00', end: '17:30', break: '0.5', rate: '', daysPerWeek: '', rounding: '' } },
+    { label: 'Night shift 22:00–06:00', values: { start: '22:00', end: '06:00', break: '0.5', rate: '25', daysPerWeek: '5', rounding: '' } },
+    { label: 'Early shift 06:00–14:00', values: { start: '06:00', end: '14:00', break: '0.5', rate: '', daysPerWeek: '5', rounding: '' } },
+    { label: 'Long day 08:00–20:00', values: { start: '08:00', end: '20:00', break: '1', rate: '40', daysPerWeek: '', rounding: '15' } },
+  ],
+  'project-pricing-calculator': [
+    { label: 'Example: 20 hrs × $75 + $150', values: { hours: '20', rate: '75', costs: '150', contingency: '', discount: '', tax: '', deposit: '' } },
+    { label: 'Website project + 50% deposit', values: { hours: '40', rate: '60', costs: '200', contingency: '10', discount: '', tax: '', deposit: '50' } },
+    { label: 'Logo design', values: { hours: '8', rate: '50', costs: '0', contingency: '', discount: '', tax: '', deposit: '50' } },
+    { label: 'Discount + tax', values: { hours: '30', rate: '80', costs: '300', contingency: '5', discount: '10', tax: '8', deposit: '30' } },
+  ],
+  'hourly-to-salary-calculator': [
+    { label: 'Example: $40 × 40 hrs × 52 wks', values: { rate: '40', hours: '40', weeks: '52', overtimeHours: '', overtimeMultiplier: '', deductions: '' } },
+    { label: 'Part-time', values: { rate: '25', hours: '20', weeks: '50', overtimeHours: '', overtimeMultiplier: '', deductions: '' } },
+    { label: 'With overtime', values: { rate: '35', hours: '40', weeks: '52', overtimeHours: '5', overtimeMultiplier: '1.5', deductions: '20' } },
+    { label: 'PKR example', values: { rate: '1500', hours: '40', weeks: '52', overtimeHours: '', overtimeMultiplier: '', deductions: '' }, currency: 'PKR' },
+  ],
 }
 
 const RELATED: Record<Slug, { name: string; route: string }[]> = {
@@ -196,6 +276,34 @@ const RELATED: Record<Slug, { name: string; route: string }[]> = {
     { name: 'Profit Margin Calculator', route: '/calculators/profit-margin-calculator' },
     { name: 'Late Payment Fee Calculator', route: '/calculators/late-payment-fee-calculator' },
     { name: 'Invoice Generator', route: '/business-documents/invoice-generator' },
+  ],
+  'freelance-hourly-rate-calculator': [
+    { name: 'Project Pricing Calculator', route: '/freelancer-tools/project-pricing-calculator' },
+    { name: 'Billable Hours Calculator', route: '/freelancer-tools/billable-hours-calculator' },
+    { name: 'Hourly to Salary Calculator', route: '/freelancer-tools/hourly-to-salary-calculator' },
+    { name: 'Invoice Generator', route: '/business-documents/invoice-generator' },
+  ],
+  'billable-hours-calculator': [
+    { name: 'Work Hours Calculator', route: '/freelancer-tools/work-hours-calculator' },
+    { name: 'Freelance Hourly Rate Calculator', route: '/freelancer-tools/freelance-hourly-rate-calculator' },
+    { name: 'Project Pricing Calculator', route: '/freelancer-tools/project-pricing-calculator' },
+    { name: 'Invoice Generator', route: '/business-documents/invoice-generator' },
+  ],
+  'work-hours-calculator': [
+    { name: 'Billable Hours Calculator', route: '/freelancer-tools/billable-hours-calculator' },
+    { name: 'Hourly to Salary Calculator', route: '/freelancer-tools/hourly-to-salary-calculator' },
+    { name: 'Freelance Hourly Rate Calculator', route: '/freelancer-tools/freelance-hourly-rate-calculator' },
+  ],
+  'project-pricing-calculator': [
+    { name: 'Freelance Hourly Rate Calculator', route: '/freelancer-tools/freelance-hourly-rate-calculator' },
+    { name: 'Quotation Generator', route: '/business-documents/quotation-generator' },
+    { name: 'Invoice Generator', route: '/business-documents/invoice-generator' },
+    { name: 'Late Payment Fee Calculator', route: '/calculators/late-payment-fee-calculator' },
+  ],
+  'hourly-to-salary-calculator': [
+    { name: 'Freelance Hourly Rate Calculator', route: '/freelancer-tools/freelance-hourly-rate-calculator' },
+    { name: 'Work Hours Calculator', route: '/freelancer-tools/work-hours-calculator' },
+    { name: 'Billable Hours Calculator', route: '/freelancer-tools/billable-hours-calculator' },
   ],
 }
 
@@ -239,6 +347,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
   // Desktop keeps the panel open.
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelExpanded, setPanelExpanded] = useState(false)
+  const [previewCollapsed, setPreviewCollapsed] = useState(false)
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
   const [previewBackground, setPreviewBackground] = useState<'checkerboard' | 'white' | 'contrast'>('contrast')
   const [previewZoom, setPreviewZoom] = useState(100)
@@ -445,6 +554,26 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
   const fmtNum = (value: number, digits = 2) => Number.isFinite(value)
     ? value.toLocaleString(undefined, { maximumFractionDigits: digits }) : '—'
   const fmtPct = (value: number) => `${fmtNum(value)}%`
+  // Durations read naturally as 7h 30m, with decimal hours for invoicing.
+  const fmtDuration = (hours: number) => {
+    const totalMinutes = Math.round(Math.max(0, hours) * 60)
+    const wholeHours = Math.floor(totalMinutes / 60)
+    const minutes = totalMinutes % 60
+    return minutes ? `${wholeHours}h ${String(minutes).padStart(2, '0')}m` : `${wholeHours}h`
+  }
+  const fmtHours = (hours: number) => `${fmtNum(Math.round(hours * 100) / 100)} hrs`
+  const parseTime = (value: string) => {
+    const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value.trim())
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null
+  }
+  const fmtClock = (minutes: number) => {
+    const normalized = ((minutes % 1440) + 1440) % 1440
+    const hour24 = Math.floor(normalized / 60)
+    const minute = normalized % 60
+    const suffix = hour24 >= 12 ? 'PM' : 'AM'
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12
+    return `${hour12}:${String(minute).padStart(2, '0')} ${suffix}`
+  }
   const n = (key: string) => {
     const value = cleanNumber(values[key] ?? '')
     return Number.isFinite(value) ? value : 0
@@ -459,6 +588,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         if (feeType === 'interest' && field.key === 'fixedFee') return false
       }
       const raw = values[field.key] ?? ''
+      if (field.kind === 'time') return !/^([01]\d|2[0-3]):[0-5]\d$/.test(raw.trim())
       if (raw.trim() === '') return !field.optional
       const value = Number(raw)
       return !Number.isFinite(value) || value < 0
@@ -791,6 +921,266 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
           whatIfColumns: ['Net assets', 'Zakat due'], whatIfRows: rows,
         })
       }
+      case 'freelance-hourly-rate-calculator': {
+        const income = n('income'); const expenses = n('expenses'); const hours = n('hours')
+        const buffer = has('buffer') ? n('buffer') : 0
+        const hoursPerDay = has('hoursPerDay') && n('hoursPerDay') > 0 ? n('hoursPerDay') : 8
+        if (hours <= 0) { alerts.push('Annual billable hours must be greater than zero — your rate is the annual total spread over those hours.'); return base({ headlineLabel: 'Your hourly rate', headline: 'Add billable hours' }) }
+        if (hours > 3500) alerts.push('That is more billable hours than most people can sustain in a year (about 67 hrs/week, every week). Check the figure — a lower, realistic number gives a safer rate.')
+        if (buffer > 100) { alerts.push('Buffer cannot be more than 100%.'); return base({ headlineLabel: 'Your hourly rate', headline: 'Buffer too high' }) }
+        const annualTotal = income + expenses
+        const baseRate = annualTotal / hours
+        const rate = baseRate * (1 + buffer / 100)
+        const rows = [600, 800, 1000, 1200, 1500, 1800].map(rowHours => {
+          const rowRate = (annualTotal / rowHours) * (1 + buffer / 100)
+          return {
+            label: `${fmtNum(rowHours, 0)} billable hrs/yr`,
+            cells: [fmt(rowRate), fmt(rowRate * hoursPerDay), `${fmtNum(rowHours / 48, 1)} hrs/wk`],
+            apply: { hours: String(rowHours) }, current: rowHours === hours,
+          }
+        })
+        return base({
+          valid: true, headlineLabel: 'Charge at least', headline: `${fmt(rate)}/hour`,
+          detail: `${fmt(income)} income + ${fmt(expenses)} expenses over ${fmtNum(hours, 0)} billable hours${buffer ? `, plus a ${fmtPct(buffer)} buffer` : ''}. That is ${fmt(rate * hoursPerDay)} for a ${fmtNum(hoursPerDay)}-hour billable day.`,
+          stats: [
+            { label: `Day rate (${fmtNum(hoursPerDay)} billable hrs)`, value: fmt(rate * hoursPerDay) },
+            { label: 'Revenue needed / month', value: fmt((rate * hours) / 12) },
+            { label: 'Revenue needed / week (48 wks)', value: fmt((rate * hours) / 48) },
+            { label: 'Base rate before buffer', value: `${fmt(baseRate)}/hour` },
+          ],
+          bars: [
+            { label: 'Your income', value: Math.max(0, income), display: fmt(income), tone: 'navy' },
+            { label: 'Business expenses', value: Math.max(0, expenses), display: fmt(expenses), tone: 'gold' },
+          ],
+          workings: [
+            { label: 'Desired annual income', value: fmt(income) },
+            { label: 'Plus: annual business expenses', value: `+${fmt(expenses)}` },
+            { label: 'Annual revenue needed', value: fmt(annualTotal) },
+            { label: `Base rate = total ÷ ${fmtNum(hours, 0)} billable hours`, value: `${fmt(baseRate)}/hour` },
+            ...(buffer ? [{ label: `Plus ${fmtPct(buffer)} tax/benefits/profit buffer`, value: `${fmt(rate)}/hour` }] : []),
+            { label: `Day rate (${fmtNum(hoursPerDay)} billable hrs)`, value: fmt(rate * hoursPerDay) },
+            { label: 'Check: rate × billable hours', value: fmt(rate * hours) },
+          ],
+          summary: `${tool.name}: ${fmt(income)} income + ${fmt(expenses)} expenses over ${fmtNum(hours, 0)} billable hours${buffer ? ` + ${fmtPct(buffer)} buffer` : ''} → charge at least ${fmt(rate)}/hour (${fmt(rate * hoursPerDay)} per ${fmtNum(hoursPerDay)}-hour day).`,
+          whatIfTitle: 'What if you bill fewer or more hours? (income and expenses stay the same)',
+          whatIfColumns: ['Hourly rate', 'Day rate', 'Pace'], whatIfRows: rows,
+        })
+      }
+      case 'billable-hours-calculator': {
+        const worked = n('hours'); const breakHours = n('break')
+        const rate = has('rate') ? n('rate') : null
+        const days = has('daysPerWeek') ? n('daysPerWeek') : null
+        const rounding = has('rounding') ? n('rounding') : 0
+        if (breakHours > worked) { alerts.push('Unpaid breaks are longer than the hours worked, so there is no billable time left. Check both figures.'); return base({ headlineLabel: 'Billable hours', headline: 'Breaks exceed work' }) }
+        if (days !== null && days > 7) { alerts.push('Days per week cannot be more than 7.'); return base({ headlineLabel: 'Billable hours', headline: 'Too many days' }) }
+        if (rounding > 60) { alerts.push('Rounding increment cannot be more than 60 minutes.'); return base({ headlineLabel: 'Billable hours', headline: 'Rounding too large' }) }
+        const billable = worked - breakHours
+        const rounded = rounding > 0 ? Math.ceil((billable * 60) / rounding) * (rounding / 60) : billable
+        const utilization = worked > 0 ? (billable / worked) * 100 : 0
+        const rows = [0, 0.25, 0.5, 0.75, 1, 1.5].map(rowBreak => {
+          const rowBillable = Math.max(0, worked - rowBreak)
+          return {
+            label: rowBreak === 0 ? 'No break' : `${fmtDuration(rowBreak)} break`,
+            cells: [fmtDuration(rowBillable), fmtHours(rowBillable), rate !== null ? fmt(rowBillable * rate) : `${fmtNum(worked > 0 ? (rowBillable / worked) * 100 : 0)}%`],
+            apply: { break: String(rowBreak) }, current: rowBreak === breakHours,
+          }
+        })
+        return base({
+          valid: true, headlineLabel: 'Billable hours', headline: fmtDuration(billable),
+          detail: `${fmtHours(billable)} billable from ${fmtHours(worked)} worked less ${fmtHours(breakHours)} unpaid breaks (${fmtPct(utilization)} of your day)${rate !== null ? ` · worth ${fmt(billable * rate)} at ${fmt(rate)}/hour` : ''}.`,
+          stats: [
+            { label: 'Decimal hours (for invoices)', value: fmtNum(Math.round(billable * 100) / 100) },
+            { label: 'Billable minutes', value: `${fmtNum(Math.round(billable * 60), 0)} min` },
+            { label: 'Share of day billable', value: fmtPct(utilization) },
+            ...(rounding > 0 ? [{ label: `Rounded up to ${fmtNum(rounding, 0)} min`, value: `${fmtDuration(rounded)} (${fmtNum(Math.round(rounded * 100) / 100)} hrs)` }] : []),
+            ...(rate !== null ? [{ label: 'Value of this time', value: fmt(rounded * rate) }] : []),
+            ...(days !== null && days > 0 ? [{ label: `Weekly billable (${fmtNum(days)} days)`, value: fmtDuration(billable * days) }] : []),
+            ...(days !== null && days > 0 && rate !== null ? [{ label: 'Weekly value', value: fmt(rounded * rate * days) }] : []),
+          ],
+          bars: [
+            { label: 'Billable', value: Math.max(0, billable), display: fmtDuration(billable), tone: 'gold' },
+            { label: 'Unpaid breaks', value: Math.max(0, breakHours), display: fmtDuration(breakHours), tone: 'navy' },
+          ],
+          workings: [
+            { label: 'Hours worked', value: `${fmtDuration(worked)} (${fmtHours(worked)})` },
+            { label: 'Less: unpaid breaks', value: `−${fmtDuration(breakHours)} (${fmtHours(breakHours)})` },
+            { label: 'Billable time', value: `${fmtDuration(billable)} (${fmtHours(billable)})` },
+            ...(rounding > 0 ? [{ label: `Rounded up to nearest ${fmtNum(rounding, 0)} minutes`, value: `${fmtDuration(rounded)} (${fmtHours(rounded)})` }] : []),
+            ...(rate !== null ? [{ label: `Value at ${fmt(rate)}/hour`, value: fmt(rounded * rate) }] : []),
+            ...(days !== null && days > 0 ? [{ label: `Weekly (${fmtNum(days)} days)`, value: fmtDuration(billable * days) }] : []),
+          ],
+          summary: `${tool.name}: ${fmtHours(worked)} worked − ${fmtHours(breakHours)} breaks = ${fmtDuration(billable)} billable (${fmtHours(billable)})${rate !== null ? `, worth ${fmt(rounded * rate)} at ${fmt(rate)}/hour` : ''}.`,
+          whatIfTitle: 'What if the unpaid break is shorter or longer? (hours worked stay the same)',
+          whatIfColumns: ['Billable', 'Decimal', rate !== null ? 'Value' : 'Of day'], whatIfRows: rows,
+        })
+      }
+      case 'work-hours-calculator': {
+        const start = parseTime(values.start ?? ''); const end = parseTime(values.end ?? '')
+        const breakHours = n('break')
+        const rate = has('rate') ? n('rate') : null
+        const days = has('daysPerWeek') ? n('daysPerWeek') : null
+        const rounding = has('rounding') ? n('rounding') : 0
+        if (start === null || end === null) return base({ headlineLabel: 'Work hours', headline: 'Enter shift times' })
+        const overnight = end < start
+        const grossMinutes = (overnight ? end + 1440 : end) - start
+        if (grossMinutes <= 0) { alerts.push('Start and end times are the same, so the shift is zero hours. For a full 24-hour shift, split it into two entries.'); return base({ headlineLabel: 'Work hours', headline: 'Zero-length shift' }) }
+        if (breakHours * 60 > grossMinutes) { alerts.push('Unpaid breaks are longer than the whole shift. Check the break length and shift times.'); return base({ headlineLabel: 'Work hours', headline: 'Breaks exceed shift' }) }
+        if (days !== null && days > 7) { alerts.push('Shifts per week cannot be more than 7.'); return base({ headlineLabel: 'Work hours', headline: 'Too many shifts' }) }
+        if (rounding > 60) { alerts.push('Rounding increment cannot be more than 60 minutes.'); return base({ headlineLabel: 'Work hours', headline: 'Rounding too large' }) }
+        const gross = grossMinutes / 60
+        const net = gross - breakHours
+        const rounded = rounding > 0 ? Math.ceil((net * 60) / rounding) * (rounding / 60) : net
+        const rows = [0, 0.25, 0.5, 0.75, 1, 1.5].map(rowBreak => {
+          const rowNet = Math.max(0, gross - rowBreak)
+          return {
+            label: rowBreak === 0 ? 'No break' : `${fmtDuration(rowBreak)} break`,
+            cells: [fmtDuration(rowNet), fmtHours(rowNet), rate !== null ? fmt(rowNet * rate) : `${fmtNum(Math.round(rowNet * 60), 0)} min`],
+            apply: { break: String(rowBreak) }, current: rowBreak === breakHours,
+          }
+        })
+        return base({
+          valid: true, headlineLabel: overnight ? 'Work hours (overnight shift)' : 'Work hours', headline: fmtDuration(net),
+          detail: `${fmtClock(start)} to ${fmtClock(end)}${overnight ? ' next day' : ''} is ${fmtDuration(gross)} gross, less ${fmtDuration(breakHours)} unpaid breaks = ${fmtHours(net)} paid${rate !== null ? ` · ${fmt(rounded * rate)} at ${fmt(rate)}/hour` : ''}.`,
+          stats: [
+            { label: 'Gross shift length', value: `${fmtDuration(gross)} (${fmtHours(gross)})` },
+            { label: 'Decimal hours (for timesheets)', value: fmtNum(Math.round(net * 100) / 100) },
+            { label: 'Paid minutes', value: `${fmtNum(Math.round(net * 60), 0)} min` },
+            ...(rounding > 0 ? [{ label: `Rounded up to ${fmtNum(rounding, 0)} min`, value: `${fmtDuration(rounded)} (${fmtNum(Math.round(rounded * 100) / 100)} hrs)` }] : []),
+            ...(rate !== null ? [{ label: 'Pay for this shift', value: fmt(rounded * rate) }] : []),
+            ...(days !== null && days > 0 ? [{ label: `Weekly hours (${fmtNum(days)} shifts)`, value: fmtDuration(net * days) }] : []),
+            ...(days !== null && days > 0 && rate !== null ? [{ label: 'Weekly pay', value: fmt(rounded * rate * days) }] : []),
+          ],
+          bars: [
+            { label: 'Paid work', value: Math.max(0, net), display: fmtDuration(net), tone: 'gold' },
+            { label: 'Unpaid breaks', value: Math.max(0, breakHours), display: fmtDuration(breakHours), tone: 'navy' },
+          ],
+          workings: [
+            { label: 'Shift', value: `${fmtClock(start)} → ${fmtClock(end)}${overnight ? ' (next day)' : ''}` },
+            { label: 'Gross duration', value: `${fmtDuration(gross)} (${fmtHours(gross)})` },
+            { label: 'Less: unpaid breaks', value: `−${fmtDuration(breakHours)} (${fmtHours(breakHours)})` },
+            { label: 'Paid work hours', value: `${fmtDuration(net)} (${fmtHours(net)})` },
+            ...(rounding > 0 ? [{ label: `Rounded up to nearest ${fmtNum(rounding, 0)} minutes`, value: `${fmtDuration(rounded)} (${fmtHours(rounded)})` }] : []),
+            ...(rate !== null ? [{ label: `Pay at ${fmt(rate)}/hour`, value: fmt(rounded * rate) }] : []),
+            ...(days !== null && days > 0 ? [{ label: `Weekly (${fmtNum(days)} shifts)`, value: fmtDuration(net * days) }] : []),
+          ],
+          summary: `${tool.name}: ${fmtClock(start)} to ${fmtClock(end)}${overnight ? ' overnight' : ''} less ${fmtDuration(breakHours)} breaks = ${fmtDuration(net)} (${fmtHours(net)})${rate !== null ? `, ${fmt(rounded * rate)} at ${fmt(rate)}/hour` : ''}.`,
+          whatIfTitle: 'What if the unpaid break changes? (shift times stay the same)',
+          whatIfColumns: ['Paid hours', 'Decimal', rate !== null ? 'Pay' : 'Minutes'], whatIfRows: rows,
+        })
+      }
+      case 'project-pricing-calculator': {
+        const hours = n('hours'); const rate = n('rate'); const costs = n('costs')
+        const contingency = has('contingency') ? n('contingency') : 0
+        const discount = has('discount') ? n('discount') : 0
+        const tax = has('tax') ? n('tax') : 0
+        const depositPct = has('deposit') ? n('deposit') : null
+        if (discount > 100) { alerts.push('Discount cannot be more than 100%.'); return base({ headlineLabel: 'Project price', headline: 'Discount too high' }) }
+        if (depositPct !== null && depositPct > 100) { alerts.push('Deposit cannot be more than 100% of the price.'); return base({ headlineLabel: 'Project price', headline: 'Deposit too high' }) }
+        const priceFor = (rowHours: number) => {
+          const rowLabour = rowHours * rate
+          const rowSubtotal = rowLabour + costs
+          const rowContingency = (rowSubtotal * contingency) / 100
+          const rowDiscount = ((rowSubtotal + rowContingency) * discount) / 100
+          const rowTaxBase = rowSubtotal + rowContingency - rowDiscount
+          return rowTaxBase + (rowTaxBase * tax) / 100
+        }
+        const labour = hours * rate
+        const subtotal = labour + costs
+        const contingencyAmount = (subtotal * contingency) / 100
+        const discountAmount = ((subtotal + contingencyAmount) * discount) / 100
+        const taxBase = subtotal + contingencyAmount - discountAmount
+        const taxAmount = (taxBase * tax) / 100
+        const total = taxBase + taxAmount
+        const deposit = depositPct !== null ? (total * depositPct) / 100 : null
+        const rows = [0.5, 0.75, 1, 1.25, 1.5, 2].map(factor => {
+          const rowHours = Math.round(hours * factor * 10) / 10
+          const rowTotal = priceFor(rowHours)
+          return {
+            label: factor === 1 ? `Current: ${fmtNum(rowHours)} hrs` : `${fmtNum(rowHours)} hrs (${factor < 1 ? '−' : '+'}${Math.abs(Math.round((factor - 1) * 100))}%)`,
+            cells: [fmt(rowTotal), rowHours > 0 ? `${fmt(rowTotal / rowHours)}/hr` : '—'],
+            apply: { hours: String(rowHours) }, current: factor === 1,
+          }
+        })
+        return base({
+          valid: true, headlineLabel: 'Project price', headline: fmt(total),
+          detail: `${fmtNum(hours)} hours at ${fmt(rate)}/hour (${fmt(labour)} labour) plus ${fmt(costs)} costs${contingency ? `, ${fmtPct(contingency)} contingency` : ''}${discount ? `, ${fmtPct(discount)} discount` : ''}${tax ? ` and ${fmtPct(tax)} tax` : ''}.${deposit !== null ? ` Ask for ${fmt(deposit)} upfront (${fmtPct(depositPct ?? 0)}), balance ${fmt(total - deposit)} on delivery.` : ''}`,
+          stats: [
+            { label: 'Labour', value: fmt(labour) },
+            { label: 'Effective hourly rate', value: hours > 0 ? `${fmt(total / hours)}/hour` : '—' },
+            ...(deposit !== null ? [{ label: `Deposit (${fmtPct(depositPct ?? 0)})`, value: fmt(deposit) }, { label: 'Balance on delivery', value: fmt(total - deposit) }] : []),
+            ...(tax ? [{ label: 'Tax included', value: fmt(taxAmount) }] : []),
+          ],
+          bars: [
+            { label: 'Labour', value: Math.max(0, labour), display: fmt(labour), tone: 'navy' },
+            { label: 'Project costs', value: Math.max(0, costs), display: fmt(costs), tone: 'gold' },
+            ...(contingency ? [{ label: 'Contingency', value: Math.max(0, contingencyAmount), display: fmt(contingencyAmount), tone: 'green' as const }] : []),
+          ],
+          workings: [
+            { label: `Labour: ${fmtNum(hours)} hrs × ${fmt(rate)}`, value: fmt(labour) },
+            { label: 'Plus: additional project costs', value: `+${fmt(costs)}` },
+            { label: 'Subtotal', value: fmt(subtotal) },
+            ...(contingency ? [{ label: `Plus ${fmtPct(contingency)} contingency`, value: `+${fmt(contingencyAmount)}` }] : []),
+            ...(discount ? [{ label: `Less ${fmtPct(discount)} discount`, value: `−${fmt(discountAmount)}` }] : []),
+            ...(tax ? [{ label: `Plus ${fmtPct(tax)} tax`, value: `+${fmt(taxAmount)}` }] : []),
+            { label: 'Project price', value: fmt(total) },
+            ...(deposit !== null ? [{ label: `Deposit due upfront (${fmtPct(depositPct ?? 0)})`, value: fmt(deposit) }, { label: 'Balance on delivery', value: fmt(total - deposit) }] : []),
+          ],
+          summary: `${tool.name}: ${fmtNum(hours)} hrs × ${fmt(rate)} + ${fmt(costs)} costs${contingency ? ` + ${fmtPct(contingency)} contingency` : ''}${discount ? ` − ${fmtPct(discount)} discount` : ''}${tax ? ` + ${fmtPct(tax)} tax` : ''} → project price ${fmt(total)}${deposit !== null ? ` (${fmt(deposit)} deposit, ${fmt(total - deposit)} balance)` : ''}.`,
+          whatIfTitle: 'What if the project takes fewer or more hours? (rate and costs stay the same)',
+          whatIfColumns: ['Project price', 'Effective rate'], whatIfRows: rows,
+        })
+      }
+      case 'hourly-to-salary-calculator': {
+        const rate = n('rate'); const hours = n('hours'); const weeks = n('weeks')
+        const overtimeHours = has('overtimeHours') ? n('overtimeHours') : 0
+        const multiplier = has('overtimeMultiplier') ? n('overtimeMultiplier') : 1.5
+        const deductions = has('deductions') ? n('deductions') : null
+        if (weeks > 52) { alerts.push('Paid weeks per year cannot be more than 52.'); return base({ headlineLabel: 'Estimated annual pay', headline: 'Too many weeks' }) }
+        if (hours + overtimeHours > 168) { alerts.push('Paid hours cannot exceed 168 in a week.'); return base({ headlineLabel: 'Estimated annual pay', headline: 'Too many hours' }) }
+        if (overtimeHours > 0 && multiplier < 1) alerts.push('Overtime multiplier is below 1, so overtime pays less than regular hours. Use 1.5 for time-and-a-half or 2 for double time.')
+        if (deductions !== null && deductions > 100) { alerts.push('Deductions cannot be more than 100%.'); return base({ headlineLabel: 'Estimated annual pay', headline: 'Deductions too high' }) }
+        const weeklyBase = rate * hours
+        const weeklyOvertime = rate * multiplier * overtimeHours
+        const weekly = weeklyBase + weeklyOvertime
+        const annual = weekly * weeks
+        const takeHome = deductions !== null ? annual * (1 - deductions / 100) : null
+        const rows = [15, 20, 25, 30, 40, 50, 75, 100].map(rowRate => {
+          const rowAnnual = (rowRate * hours + rowRate * multiplier * overtimeHours) * weeks
+          return {
+            label: `${fmt(rowRate)}/hour`,
+            cells: [fmt(rowAnnual), fmt(rowAnnual / 12), fmt(rowAnnual / Math.max(1, weeks))],
+            apply: { rate: String(rowRate) }, current: rowRate === rate,
+          }
+        })
+        return base({
+          valid: true, headlineLabel: 'Estimated annual pay (gross)', headline: fmt(annual),
+          detail: `${fmt(rate)}/hour × ${fmtNum(hours)} hrs/week × ${fmtNum(weeks)} weeks${overtimeHours ? `, plus ${fmtNum(overtimeHours)} overtime hrs/week at ${fmtNum(multiplier)}×` : ''} = ${fmt(annual / 12)} a month before taxes and deductions.`,
+          stats: [
+            { label: 'Monthly (gross)', value: fmt(annual / 12) },
+            { label: 'Weekly (gross)', value: fmt(weekly) },
+            { label: 'Every two weeks', value: fmt(weekly * 2) },
+            { label: 'Paid hours / year', value: `${fmtNum((hours + overtimeHours) * weeks, 0)} hrs` },
+            ...(overtimeHours ? [{ label: 'Overtime pay / year', value: fmt(weeklyOvertime * weeks) }] : []),
+            ...(takeHome !== null ? [{ label: `Take-home after ${fmtPct(deductions ?? 0)}`, value: `${fmt(takeHome)} /yr · ${fmt(takeHome / 12)} /mo` }] : []),
+          ],
+          bars: [
+            { label: 'Base pay', value: Math.max(0, weeklyBase * weeks), display: fmt(weeklyBase * weeks), tone: 'navy' },
+            ...(overtimeHours ? [{ label: 'Overtime pay', value: Math.max(0, weeklyOvertime * weeks), display: fmt(weeklyOvertime * weeks), tone: 'gold' as const }] : []),
+          ],
+          workings: [
+            { label: `Base: ${fmt(rate)} × ${fmtNum(hours)} hrs × ${fmtNum(weeks)} weeks`, value: fmt(weeklyBase * weeks) },
+            ...(overtimeHours ? [{ label: `Overtime: ${fmt(rate)} × ${fmtNum(multiplier)} × ${fmtNum(overtimeHours)} hrs × ${fmtNum(weeks)} weeks`, value: fmt(weeklyOvertime * weeks) }] : []),
+            { label: 'Annual gross pay', value: fmt(annual) },
+            { label: 'Monthly (annual ÷ 12)', value: fmt(annual / 12) },
+            { label: 'Weekly', value: fmt(weekly) },
+            ...(takeHome !== null ? [{ label: `Less ${fmtPct(deductions ?? 0)} taxes & deductions (estimate)`, value: `−${fmt(annual - takeHome)}` }, { label: 'Estimated take-home / year', value: fmt(takeHome) }] : []),
+          ],
+          summary: `${tool.name}: ${fmt(rate)}/hour × ${fmtNum(hours)} hrs/week × ${fmtNum(weeks)} weeks${overtimeHours ? ` + ${fmtNum(overtimeHours)} overtime hrs at ${fmtNum(multiplier)}×` : ''} → ${fmt(annual)} a year, ${fmt(annual / 12)} a month, ${fmt(weekly)} a week (gross).`,
+          whatIfTitle: 'What does each hourly rate pay? (hours and weeks stay the same)',
+          whatIfColumns: ['Annual', 'Monthly', 'Weekly'], whatIfRows: rows,
+        })
+      }
+
       default:
         return base({})
     }
@@ -926,6 +1316,25 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
     window.setTimeout(() => URL.revokeObjectURL(link.href), 4000)
   }
 
+  const downloadCsv = () => {
+    const cell = (text: string) => `"${text.replace(/"/g, '""')}"`
+    const rows = [
+      [tool.name, ''],
+      [result.headlineLabel, result.headline],
+      ['Detail', result.detail],
+      ...result.stats.map(stat => [stat.label, stat.value]),
+      ...result.workings.map(row => [row.label, row.value]),
+      ['Formula', tool.formula],
+      ['Calculated free at', 'tools.digitalivez.com'],
+    ]
+    const blob = new Blob([rows.map(row => row.map(cell).join(',')).join('\n')], { type: 'text/csv' })
+    const link = document.createElement('a')
+    link.download = `${slug}-result.csv`
+    link.href = URL.createObjectURL(blob)
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 4000)
+  }
+
   const tabs: { id: Tab; label: string; icon: typeof Calculator }[] = [
     { id: 'inputs', label: 'Inputs', icon: Calculator },
     { id: 'breakdown', label: 'Breakdown', icon: ClipboardList },
@@ -988,6 +1397,21 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
 
   const fieldInput = (field: FieldDef) => {
     const raw = values[field.key] ?? ''
+    if (field.kind === 'time') {
+      return (
+        <div className="calc-field" key={field.key}>
+          <label htmlFor={`calc-${slug}-${field.key}`}>{field.label}</label>
+          <div className="calc-input-wrap calc-time-wrap">
+            <input
+              id={`calc-${slug}-${field.key}`}
+              type="time" value={raw} aria-label={field.label}
+              onChange={event => setValue(field.key, event.target.value)}
+            />
+          </div>
+          {field.hint ? <small>{field.hint}</small> : null}
+        </div>
+      )
+    }
     const numericValue = cleanNumber(raw)
     const sliderMax = field.sliderMax ?? Math.max(200, (Number.isFinite(numericValue) ? numericValue : 0) * 2)
     return (
@@ -1007,13 +1431,15 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
             {field.kind === 'percent' ? <span className="calc-suffix">%</span> : null}
             {field.kind === 'days' ? <span className="calc-suffix">days</span> : null}
             {field.kind === 'grams' ? <span className="calc-suffix">grams</span> : null}
+            {field.kind === 'hours' ? <span className="calc-suffix">hrs</span> : null}
+            {field.kind === 'weeks' ? <span className="calc-suffix">weeks</span> : null}
           </div>
           <button type="button" className="calc-stepper" aria-label={`Increase ${field.label}`} onClick={() => stepValue(field, 1)}><Plus size={14} /></button>
         </div>
-        {(field.kind === 'percent' || field.kind === 'days') ? (
+        {(field.kind === 'percent' || field.kind === 'days' || field.sliderMax !== undefined) ? (
           <input
             className="calc-slider" type="range" min="0" max={sliderMax}
-            step={field.kind === 'percent' ? 0.5 : 1}
+            step={field.step > 0 && field.step < 1 ? field.step : field.kind === 'percent' ? 0.5 : 1}
             value={Number.isFinite(numericValue) ? Math.min(sliderMax, Math.max(0, numericValue)) : 0}
             aria-label={`${field.label} slider`}
             onChange={event => setValue(field.key, event.target.value)}
@@ -1195,6 +1621,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         <button type="button" onClick={() => void share()}><Share2 size={16} /> Share</button>
         <button type="button" onClick={downloadPng}><Download size={16} /> PNG card</button>
         <button type="button" onClick={downloadPdf}><Download size={16} /> PDF card</button>
+        <button type="button" onClick={downloadCsv}><Download size={16} /> CSV sheet</button>
         <button type="button" onClick={() => window.print()}><Printer size={16} /> Print</button>
       </div>
       <button type="button" className="calc-secondary-btn" onClick={openFullPreview}><Expand size={15} /> Full preview</button>
@@ -1216,7 +1643,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
 
   return (
     <section
-      className={`calc-studio studio-mobile-app${appOpen ? ' is-mobile-app' : ''}${panelOpen ? '' : ' is-panel-closed'}${panelOpen && panelExpanded ? ' is-panel-expanded' : ''}`}
+      className={`calc-studio studio-mobile-app${appOpen ? ' is-mobile-app' : ''}${panelOpen ? '' : ' is-panel-closed'}${panelOpen && panelExpanded ? ' is-panel-expanded' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}`}
       aria-label={`${tool.name} studio`}
     >
       <div className="calc-studio-header">
@@ -1255,7 +1682,20 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         </nav>
 
         <aside className="calc-preview-panel" aria-live="polite">
-          <span className="eyebrow">LIVE RESULT</span>
+          <div className="calc-preview-head">
+            <span className="eyebrow">LIVE RESULT</span>
+            <button
+              type="button" className="calc-preview-toggle"
+              aria-expanded={!previewCollapsed}
+              onClick={() => {
+                const next = !previewCollapsed
+                setPreviewCollapsed(next)
+                // Hiding the preview gives the controls the room; make
+                // sure a control window is open to use it.
+                if (next && !panelOpen) setPanelOpen(true)
+              }}
+            >{previewCollapsed ? <Eye size={14} /> : <EyeOff size={14} />} {previewCollapsed ? 'Show preview' : 'Hide preview'}</button>
+          </div>
           {resultCard()}
           <p className="calc-preview-hint">
             {appOpen && !panelOpen ? 'Tap Inputs below to enter your numbers.' : 'Change any input — the result updates instantly.'}

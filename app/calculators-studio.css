@@ -180,3 +180,24 @@
 .calc-metal-live strong{color:#142338}
 .calc-metal-live a{color:#b08d4f;font-weight:700}
 .calc-metal-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+
+/* Freelancer Tools category (2026-12-27): time inputs, preview Hide/Show,
+   larger tap targets. Same letterhead shell as calculators. */
+.calc-preview-head{display:flex;align-items:center;justify-content:space-between;gap:10px;width:min(520px,100%)}
+.calc-preview-toggle{display:none;align-items:center;gap:6px;min-height:40px;padding:8px 12px;border:1px solid #c9d4e2;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:700;cursor:pointer}
+.calc-preview-toggle:hover{border-color:#c4a46c;background:#fff8e9}
+.calc-time-wrap input{height:44px;padding:0 12px;font-size:16px}
+.calc-input-wrap input{height:44px}
+.calc-field select,.calc-field input[type="date"]{min-height:44px}
+.calc-stepper{width:42px;min-height:44px}
+.calc-presets button{min-height:40px;padding:8px 13px}
+.calc-apply-btn{min-height:36px;padding:7px 12px}
+@media(max-width:900px){
+  .calc-studio.is-mobile-app .calc-preview-toggle{display:inline-flex}
+  .calc-studio.is-mobile-app.is-preview-collapsed .calc-preview-panel{padding:8px 12px;justify-content:center;overflow:hidden}
+  .calc-studio.is-mobile-app.is-preview-collapsed .calc-result-card,
+  .calc-studio.is-mobile-app.is-preview-collapsed .calc-preview-hint{display:none}
+  .calc-studio.is-mobile-app.is-preview-collapsed .calc-workspace{grid-template-rows:auto minmax(0,1fr) auto}
+  .calc-studio.is-mobile-app.is-preview-collapsed.is-panel-closed .calc-workspace{grid-template-rows:auto minmax(0,1fr) auto}
+  .calc-studio.is-mobile-app.is-preview-collapsed.is-panel-expanded .calc-workspace{grid-template-rows:auto minmax(0,1fr) auto}
+}
