@@ -42,11 +42,18 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: 'light dark',
-  themeColor: '#0b1f4a',
+  // Light default; the theme init script / toggle swap this to #0b1220 in dark.
+  themeColor: '#ffffff',
   // The on-screen keyboard overlays the visual viewport instead of resizing
   // the layout, so opening it never collapses or scrolls the studio preview.
   interactiveWidget: 'resizes-visual',
 }
+
+// Runs before first paint (parser-blocking, first node in <body>) so a
+// stored/system dark preference never flashes light. Keep the storage key
+// and values in sync with components/theme-toggle.tsx. CSP allows
+// 'unsafe-inline' scripts (public/_headers, vercel.json).
+const themeInitScript = `(function(){try{var p=localStorage.getItem('digitalivez-theme');if(p!=='light'&&p!=='dark'&&p!=='system')p='system';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.classList.toggle('dark',d);r.dataset.theme=p;r.style.colorScheme=d?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',d?'#0b1220':'#ffffff')}catch(e){}})()`
 
 export default function RootLayout({
   children,
@@ -54,8 +61,11 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" data-scroll-behavior="smooth">
+    // suppressHydrationWarning: the inline script sets class/data-theme/
+    // color-scheme on <html> before React hydrates.
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="antialiased">
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <NavigationProgress>
           {children}
         </NavigationProgress>

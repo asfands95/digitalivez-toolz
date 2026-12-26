@@ -464,9 +464,14 @@ export function VideoTrimmer() {
       await conversion.execute()
       setProgress(100)
       if (saveDirectly && directFileHandle) {
+        const savedFile = await directFileHandle.getFile()
+        const url = URL.createObjectURL(savedFile)
+        resultUrlRef.current = url
+        setResultUrl(url)
         setDirectSaved(true)
         setResultName(outputName)
-        setResultSize((await directFileHandle.getFile()).size)
+        setResultSize(savedFile.size)
+        setPreviewChoice('result')
         setStatus('Your trimmed video has been saved to the selected location.')
       } else {
         const buffer = (target as import('mediabunny').BufferTarget).buffer
@@ -504,7 +509,7 @@ export function VideoTrimmer() {
   }
 
   const downloadResult = () => {
-    if (!resultUrl) return
+    if (!resultUrl || directSaved) return
     const anchor = document.createElement('a')
     anchor.href = resultUrl
     anchor.download = resultName
@@ -530,6 +535,7 @@ export function VideoTrimmer() {
   const progressRef = useProgressAutoScroll(exporting)
   const canExport = Boolean(selectionValid && !exporting && availableFormats.includes(format))
   const showingResult = previewChoice === 'result' && Boolean(resultUrl)
+  const editAgain = () => { setPreviewChoice('source'); focusPanel('trim') }
   const panels = [
     { id: 'upload', label: '1 Upload', icon: <Upload size={18} /> },
     { id: 'trim', label: '2 Trim', icon: <Scissors size={18} /> },
@@ -572,7 +578,7 @@ export function VideoTrimmer() {
           </div>
           <div className="video-timeline-scale"><span>0:00</span><span>Playhead {timestamp(playhead)}</span><span>{prettyDuration(metadata.duration)}</span></div>
         </div>}
-        <p className="img-stage-caption">{file.name}{metadata ? ` · ${metadata.width} × ${metadata.height} · ${prettyDuration(metadata.duration)} · ${prettyBytes(file.size)}` : ''}{showingResult ? ' · trimmed result' : ''}</p>
+        <p className="img-stage-caption">{showingResult ? `${resultName}${metadata ? ` · ${metadata.width} × ${metadata.height}` : ''} · ${prettyDuration(selectedDuration)}${resultSize ? ` · ${prettyBytes(resultSize)}` : ''} · trimmed result` : `${file.name}${metadata ? ` · ${metadata.width} × ${metadata.height} · ${prettyDuration(metadata.duration)} · ${prettyBytes(file.size)}` : ''}`}</p>
       </>
     : <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><Film size={30} /><strong>Choose a video to begin</strong><span>Your video preview and trim timeline appear here complete at its true proportions. Processing stays on this device.</span></div></div>
 
@@ -599,8 +605,8 @@ export function VideoTrimmer() {
       ? <p className="img-note">Choose a video in Upload first — the timeline, exact times and loop preview appear here.</p>
       : <>
         <div className="vid-time-grid">
-          <label className="file-field"><span>Start time</span><input type="text" inputMode="decimal" aria-label="Start time, hours minutes seconds and milliseconds" value={startText} onChange={event => { const value = event.target.value; setStartText(value); const seconds = parseTimestamp(value); if (seconds !== null && seconds >= 0 && seconds < end) { setStart(seconds); setPreviewingSelection(false); revokeResult() } }} onBlur={() => { const seconds = parseTimestamp(startText); if (seconds !== null && seconds <= end) setStartText(timestamp(seconds)) }} /></label>
-          <label className="file-field"><span>End time</span><input type="text" inputMode="decimal" aria-label="End time, hours minutes seconds and milliseconds" value={endText} onChange={event => { const value = event.target.value; setEndText(value); const seconds = parseTimestamp(value); if (seconds !== null && seconds > start && seconds <= metadata.duration) { setEnd(seconds); setPreviewingSelection(false); revokeResult() } }} onBlur={() => { const seconds = parseTimestamp(endText); if (seconds !== null && seconds >= start) setEndText(timestamp(seconds)) }} /></label>
+          <label className="file-field"><span>Start time</span><input type="text" inputMode="decimal" aria-label="Start time, hours minutes seconds and milliseconds" value={startText} onChange={event => { const value = event.target.value; setStartText(value); revokeResult(); const seconds = parseTimestamp(value); if (seconds !== null && seconds >= 0 && seconds < end) { setStart(seconds); setPreviewingSelection(false) } }} onBlur={() => { const seconds = parseTimestamp(startText); if (seconds !== null && seconds <= end) setStartText(timestamp(seconds)) }} /></label>
+          <label className="file-field"><span>End time</span><input type="text" inputMode="decimal" aria-label="End time, hours minutes seconds and milliseconds" value={endText} onChange={event => { const value = event.target.value; setEndText(value); revokeResult(); const seconds = parseTimestamp(value); if (seconds !== null && seconds > start && seconds <= metadata.duration) { setEnd(seconds); setPreviewingSelection(false) } }} onBlur={() => { const seconds = parseTimestamp(endText); if (seconds !== null && seconds >= start) setEndText(timestamp(seconds)) }} /></label>
         </div>
         <p className="img-note">Exact times accept HH:MM:SS.mmm, MM:SS, or plain seconds (for example 1:30 or 90.5). Drag the timeline handles under the preview to see that frame, or set a boundary from the playhead:</p>
         <div className="img-action-row">
@@ -659,7 +665,7 @@ export function VideoTrimmer() {
     {loading && <div className="vid-progress" role="progressbar" aria-label="Reading video metadata"><div className="vid-progress-track"><span className="vid-progress-indeterminate" /></div></div>}
     {exporting && <div ref={progressRef} data-progress-anchor="true" className="vid-progress"><div className="vid-progress-heading"><span>Processing your video</span><span>{progress}%</span></div><div className="vid-progress-track" role="progressbar" aria-label="Video export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div><p className="img-note">Creating a {prettyDuration(selectedDuration)} clip with the selected boundaries, on this device.</p><div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void cancelExport()}><X size={15} /> Cancel export</button></div></div>}
     {(resultUrl || directSaved) && <div className="vid-success" role="status"><Check size={18} /><span><strong>Your video is ready!</strong><br />{resultName} · {prettyDuration(selectedDuration)}{resultSize ? ` · ${prettyBytes(resultSize)}` : ''}</span></div>}
-    {resultUrl && <div className="img-action-row"><button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Download video</button><button type="button" className="img-secondary" onClick={() => setPreviewChoice(showingResult ? 'source' : 'result')}>{showingResult ? 'View original' : 'View trimmed clip'}</button></div>}
+    {resultUrl && <div className="img-action-row">{!directSaved && <button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Download video</button>}{showingResult ? <button type="button" className="img-secondary" onClick={editAgain}>Edit again</button> : <button type="button" className="img-secondary" onClick={() => setPreviewChoice('result')}>View trimmed clip</button>}</div>}
     {directSaved && <p className="img-note">Saved to your selected location.</p>}
     <p className="vid-status" role="status" aria-live="polite">{status}</p>
     {error && <p className="vid-error" role="alert">{error}</p>}
@@ -695,10 +701,9 @@ export function VideoTrimmer() {
       </>}
       stageLabel={showingResult ? 'Trimmed clip' : 'Live preview'}
       stageActions={<>
-        {resultUrl && <div className="img-chip-row" role="group" aria-label="Preview choice">
-          <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
-          <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Result</button>
-        </div>}
+        {resultUrl && (showingResult
+          ? <button type="button" className="img-chip" onClick={editAgain}>Edit again</button>
+          : <button type="button" className="img-chip" onClick={() => setPreviewChoice('result')}>View trimmed clip</button>)}
         {(previewUrl || resultUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
       </>}
       preview={preview}

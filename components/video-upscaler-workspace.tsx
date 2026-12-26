@@ -241,6 +241,7 @@ export function VideoUpscalerWorkspace() {
     setResultBytes(0)
     setElapsed(0)
     setDirectSaved(false)
+    setPreviewChoice('source')
   }
 
   const loadVideo = async (nextFile: File) => {
@@ -611,7 +612,7 @@ export function VideoUpscalerWorkspace() {
       setResultName(outputName)
       setResultBytes(result.size)
       setElapsed((performance.now() - started) / 1000)
-      setPreviewChoice('compare'); setCompare(50); focusPanel('export', false)
+      setPreviewChoice('result'); setCompare(50); focusPanel('export', false)
       setStatus(`Video enhancement complete. ${processedFramesRef.current} frames were processed with ${mode === 'ai' ? 'AI Quality' : 'Fast Enhance'} and the file is ready.`)
     } catch (cause) {
       await writable?.abort().catch(() => undefined)
@@ -654,6 +655,7 @@ export function VideoUpscalerWorkspace() {
   const progressValue = modelProgress?.total ? Math.min(100, (modelProgress.loaded / modelProgress.total) * 100) : null
   const showingResult = previewChoice !== 'source' && Boolean(resultUrl)
   const comparing = previewChoice === 'compare' && Boolean(resultUrl)
+  const editAgain = () => { setPreviewChoice('source'); focusPanel('enhance') }
   const syncCompareSource = (main: HTMLVideoElement) => {
     const source = compareSourceRef.current
     if (!source) return
@@ -692,7 +694,7 @@ export function VideoUpscalerWorkspace() {
               </div>
             : <video key={showingResult ? 'result' : 'source'} ref={stageVideoRef} src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label={showingResult ? 'Enhanced video preview' : 'Original video preview'} />}
         </StudioFrame>
-        <p className="img-stage-caption">{file.name}{metadata ? ` · ${metadata.width.toLocaleString()} × ${metadata.height.toLocaleString()} px${showingResult && outputDims() ? ` → ${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px enhanced` : ''} · ${formatTime(metadata.duration)} · ${formatBytes(file.size)}${comparing ? ' · drag the handle in the middle to compare' : ''}` : ''}</p>
+        <p className="img-stage-caption">{showingResult && !comparing ? `${resultName}${outputDims() ? ` · ${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px enhanced` : ''}${metadata ? ` · ${formatTime(metadata.duration)}` : ''} · ${formatBytes(resultBytes)}` : `${file.name}${metadata ? ` · ${metadata.width.toLocaleString()} × ${metadata.height.toLocaleString()} px${comparing && outputDims() ? ` → ${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px enhanced` : ''} · ${formatTime(metadata.duration)} · ${formatBytes(file.size)}${comparing ? ' · drag the handle in the middle to compare' : ''}` : ''}`}</p>
       </>
     : <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><Sparkles size={30} /><strong>Choose a video to begin</strong><span>Fast Enhance works on phones and desktops in seconds; AI Quality reconstructs detail frame by frame on a WebGPU desktop. Your video is never uploaded.</span></div></div>
 
@@ -799,7 +801,7 @@ export function VideoUpscalerWorkspace() {
       </dl>
       <div className="img-action-row">
         {!directSaved && <button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Download enhanced video</button>}
-        <button type="button" className="img-secondary" onClick={() => setPreviewChoice(showingResult ? 'source' : 'result')}>{showingResult ? 'View original' : 'View enhanced'}</button>
+        {showingResult ? <button type="button" className="img-secondary" onClick={editAgain}>Edit again</button> : <button type="button" className="img-secondary" onClick={() => setPreviewChoice('result')}>View result</button>}
         <button type="button" className="img-secondary" onClick={() => void clearVideo()}><Check size={16} /> Process another video</button>
       </div>
     </>}
@@ -834,12 +836,12 @@ export function VideoUpscalerWorkspace() {
         <button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16} /></button>
         <button type="button" className="img-gold-primary" onClick={() => focusPanel(resultUrl ? 'export' : file ? 'enhance' : 'upload')}><Sparkles size={15} /> {resultUrl ? 'Download' : file ? 'Enhance options' : 'Upload video'}</button>
       </>}
-      stageLabel={showingResult ? 'Enhanced preview' : 'Original preview'}
+      stageLabel={comparing ? 'Compare preview' : showingResult ? 'Result preview' : 'Original preview'}
       stageActions={<>
         {resultUrl && <div className="img-chip-row" role="group" aria-label="Preview choice">
-          <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
-          <button type="button" className={`img-chip${previewChoice === 'compare' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'compare'} onClick={() => setPreviewChoice('compare')}>Compare</button>
-          <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Enhanced</button>
+          <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Result</button>
+          <button type="button" className={`img-chip${previewChoice === 'compare' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'compare'} onClick={() => { setPreviewChoice('compare'); setCompare(50) }}>Compare</button>
+          <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={editAgain}>Edit again</button>
         </div>}
         {(sourceUrl || resultUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
       </>}

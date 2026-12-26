@@ -1500,11 +1500,11 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       if (!preview && selectedLayer) {
         const selected = design.layers.find(layer => layer.id === selectedLayer)
         if (selected) {
-          ctx.save(); ctx.strokeStyle = '#d9bd7b'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 5])
+          ctx.save(); ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 5])
           ctx.translate(cellX + (selected.x + selected.w / 2) * cellW, (selected.y + selected.h / 2) * rectH)
           ctx.rotate(selected.rotation * Math.PI / 180)
           ctx.strokeRect(-selected.w * cellW / 2, -selected.h * rectH / 2, selected.w * cellW, selected.h * rectH)
-          ctx.setLineDash([]); ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(selected.w * cellW / 2, selected.h * rectH / 2, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore()
+          ctx.setLineDash([]); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#142338'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(selected.w * cellW / 2, selected.h * rectH / 2, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore()
         }
       }
       if (dragGuides && dragGuides.face === project.activeFace) drawDragGuides(ctx, cellX, 0, cellW, rectH)
@@ -1523,10 +1523,10 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           const x = selected.x * designCanvas.width, y = selected.y * designCanvas.height
           const w = selected.w * designCanvas.width, h = selected.h * designCanvas.height
           ctx.save()
-          ctx.strokeStyle = '#d9bd7b'; ctx.lineWidth = Math.max(2, designCanvas.width * 0.0025); ctx.setLineDash([designCanvas.width * 0.008, designCanvas.width * 0.005])
+          ctx.strokeStyle = '#2563eb'; ctx.lineWidth = Math.max(2, designCanvas.width * 0.0025); ctx.setLineDash([designCanvas.width * 0.008, designCanvas.width * 0.005])
           ctx.translate(x + w / 2, y + h / 2); ctx.rotate(selected.rotation * Math.PI / 180)
           ctx.strokeRect(-w / 2, -h / 2, w, h); ctx.setLineDash([])
-          ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, designCanvas.width * 0.003)
+          ctx.fillStyle = '#fff'; ctx.strokeStyle = '#142338'; ctx.lineWidth = Math.max(2, designCanvas.width * 0.003)
           ctx.beginPath(); ctx.arc(w / 2, h / 2, Math.max(9, designCanvas.width * 0.014), 0, Math.PI * 2); ctx.fill(); ctx.stroke()
           ctx.restore()
         }

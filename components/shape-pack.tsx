@@ -54,18 +54,22 @@ function ShapeArt({ shape, ghost }: { shape: ShapeAnnotation; ghost?: boolean })
   )
 }
 
+// Visual handle styling lives in globals.css (.shape-pack-*-handle) so
+// hover/active/focus and the expanded touch target can apply; inline
+// styles here only carry positioning.
 const handleStyle = (handle: string): CSSProperties => ({
-  position: 'absolute', width: 14, height: 14, padding: 0, borderRadius: 999,
-  border: '2px solid #2563eb', background: '#fff', cursor: 'nwse-resize',
+  position: 'absolute', width: 14, height: 14, padding: 0,
+  cursor: handle === 'n' || handle === 's' ? 'ns-resize'
+    : handle === 'e' || handle === 'w' ? 'ew-resize'
+    : handle === 'ne' || handle === 'sw' ? 'nesw-resize' : 'nwse-resize',
   touchAction: 'none', zIndex: 3,
   left: handle.includes('w') ? -8 : handle.includes('e') ? 'calc(100% - 6px)' : 'calc(50% - 7px)',
   top: handle.includes('n') ? -8 : handle.includes('s') ? 'calc(100% - 6px)' : 'calc(50% - 7px)',
 })
 
 const roundButtonStyle = (left: string): CSSProperties => ({
-  position: 'absolute', top: -34, left, width: 26, height: 26, padding: 5,
-  borderRadius: 999, border: '1px solid rgba(20,35,54,.25)', background: '#fff',
-  color: '#142338', cursor: 'pointer', touchAction: 'none', zIndex: 4,
+  position: 'absolute', top: -36, left, width: 28, height: 28, padding: 5,
+  cursor: 'pointer', touchAction: 'none', zIndex: 4,
   display: 'grid', placeItems: 'center',
 })
 
@@ -227,6 +231,7 @@ export function ShapePackOverlay({ shapes, selectedId, onChange, interactive = t
                 key={handle}
                 type="button"
                 aria-label={`Resize shape ${handle}`}
+                className="shape-pack-resize-handle"
                 style={handleStyle(handle)}
                 onPointerDown={event => begin(event, shape, 'resize', handle)}
                 onClick={event => event.stopPropagation()}
@@ -235,20 +240,20 @@ export function ShapePackOverlay({ shapes, selectedId, onChange, interactive = t
             {selected && (
               <>
                 <button
-                  type="button" aria-label="Delete shape" title="Delete"
-                  style={roundButtonStyle('calc(50% - 42px)')}
+                  type="button" aria-label="Delete shape" title="Delete" className="shape-pack-action-handle"
+                  style={roundButtonStyle('calc(50% - 43px)')}
                   onPointerDown={event => event.stopPropagation()}
                   onClick={event => { event.stopPropagation(); onChange?.(shapes.filter(item => item.id !== shape.id), null) }}
                 ><Trash2 size={14} /></button>
                 <button
-                  type="button" aria-label="Drag to rotate shape" title="Drag to rotate"
-                  style={roundButtonStyle('calc(50% - 13px)')}
+                  type="button" aria-label="Drag to rotate shape" title="Drag to rotate" className="shape-pack-action-handle"
+                  style={roundButtonStyle('calc(50% - 14px)')}
                   onPointerDown={event => begin(event, shape, 'rotate')}
                   onClick={event => event.stopPropagation()}
                 ><RotateCw size={14} /></button>
                 <button
-                  type="button" aria-label="Copy shape" title="Copy"
-                  style={roundButtonStyle('calc(50% + 16px)')}
+                  type="button" aria-label="Copy shape" title="Copy" className="shape-pack-action-handle"
+                  style={roundButtonStyle('calc(50% + 15px)')}
                   onPointerDown={event => event.stopPropagation()}
                   onClick={event => { event.stopPropagation(); copyShape(shape) }}
                 ><Copy size={14} /></button>

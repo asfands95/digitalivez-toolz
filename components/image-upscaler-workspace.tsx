@@ -82,6 +82,11 @@ export function ImageUpscalerWorkspace() {
   const [gpuProbe, setGpuProbe] = useState<WebGpuProbe | null>(null)
   const modeChosenRef = useRef(false)
   const [compare, setCompare] = useState(50)
+  // Result-only by default after enhancing; compare is opt-in (this and
+  // background remover are the intentional compare tools), Edit again
+  // returns to the source/settings.
+  const [previewChoice, setPreviewChoice] = useState<'source' | 'result' | 'compare'>('source')
+  const [resultEncoding, setResultEncoding] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [processing, setProcessing] = useState(false)
   const [status, setStatus] = useState('Choose an image to begin. Your file stays on this device.')
@@ -121,6 +126,8 @@ export function ImageUpscalerWorkspace() {
     setResultInfo(null)
     setResultFactor(null)
     setResultMode(null)
+    setPreviewChoice('source')
+    setResultEncoding(false)
     setBackend(null)
     setBackendThreads(0)
     setElapsed(0)
@@ -250,11 +257,14 @@ export function ImageUpscalerWorkspace() {
     const bitmap = rawResultRef.current
     if (!bitmap || processing) return
     const key = `${format}|${quality}|${JSON.stringify({ ...watermark, image: watermark.image ? `image:${watermark.image.length}` : '' })}|${JSON.stringify(shapes)}`
-    if (key === encodedKeyRef.current) return
+    if (key === encodedKeyRef.current) { setResultEncoding(false); return }
+    // Format/quality/watermark/shapes re-encode live; until the new
+    // encode lands the old download is withdrawn, not silently stale.
+    setResultEncoding(true)
     const timer = window.setTimeout(() => {
       void encodeResult(bitmap, format, quality, watermark, shapes)
-        .then(blob => { encodedKeyRef.current = key; applyEncodedResult(blob, bitmap.width, bitmap.height) })
-        .catch(cause => setError(cause instanceof Error ? cause.message : 'The browser could not encode the selected output format.'))
+        .then(blob => { encodedKeyRef.current = key; applyEncodedResult(blob, bitmap.width, bitmap.height); setResultEncoding(false) })
+        .catch(cause => { setResultEncoding(false); setError(cause instanceof Error ? cause.message : 'The browser could not encode the selected output format.') })
     }, 350)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -324,6 +334,7 @@ export function ImageUpscalerWorkspace() {
       setElapsed((performance.now() - started) / 1000)
       setStatus(`${mode === 'ai' ? 'AI enhancement' : 'Fast Enhance'} complete. The ${factor}× image is ready to download.`)
       focusPanel('export', false)
+      setPreviewChoice('result')
       setCompare(50)
     } catch (cause) {
       bitmap?.close()
@@ -346,7 +357,7 @@ export function ImageUpscalerWorkspace() {
   }
 
   const downloadResult = () => {
-    if (!resultUrl || !file) return
+    if (!resultUrl || !file || resultEncoding || resultFactor !== factor || resultMode !== mode) return
     const extension = OUTPUT_FORMATS.find(item => item.value === format)?.extension ?? 'png'
     const anchor = document.createElement('a')
     anchor.href = resultUrl
@@ -355,7 +366,7 @@ export function ImageUpscalerWorkspace() {
   }
 
   const copyResult = async () => {
-    if (!resultUrl) return
+    if (!resultUrl || resultEncoding || resultFactor !== factor || resultMode !== mode) return
     try {
       const blob = await (await fetch(resultUrl)).blob()
       const png = blob.type === 'image/png' ? blob : await createImageBitmap(blob).then(async bitmap => {
@@ -380,25 +391,34 @@ export function ImageUpscalerWorkspace() {
     { id: 'watermark', label: 'Watermark', icon: <Stamp size={18} /> },
     { id: 'shapes', label: 'Shapes', icon: <Shapes size={18} /> },
   ]
-  const watermarkOverlay = hasWatermark(watermark) && <WatermarkOverlay value={watermark} onChange={setWatermark} onDelete={() => setWatermark({ ...watermark, text: '', image: '' })} color="#ffffff" ghost={Boolean(resultUrl)} />
+  const showingResult = Boolean(resultUrl) && !resultStale && previewChoice !== 'source'
+  const comparing = showingResult && previewChoice === 'compare'
+  const editAgain = () => { setPreviewChoice('source'); focusPanel('enhance') }
+  // Editing handles only while actually editing (source view, or the
+  // Watermark/Shapes panel over the baked result) — never on the clean
+  // result-only preview.
+  const showOverlays = !showingResult || panel === 'watermark' || panel === 'shapes'
+  const watermarkOverlay = showOverlays && hasWatermark(watermark) && <WatermarkOverlay value={watermark} onChange={setWatermark} onDelete={() => setWatermark({ ...watermark, text: '', image: '' })} color="#ffffff" ghost={showingResult} />
   const changeShapes = (next: ShapeAnnotation[], selected: string | null) => { setShapes(next); setSelectedShape(selected) }
-  const shapesOverlay = shapes.length > 0 && <ShapePackOverlay shapes={shapes} selectedId={selectedShape} onChange={changeShapes} ghost={Boolean(resultUrl)} />
+  const shapesOverlay = showOverlays && shapes.length > 0 && <ShapePackOverlay shapes={shapes} selectedId={selectedShape} onChange={changeShapes} ghost={showingResult} />
   const selectedShapeItem = shapes.find(shape => shape.id === selectedShape)
   const centerGuides = { x: (hasWatermark(watermark) && Math.abs(watermark.x - 50) < 2) || Boolean(selectedShapeItem && Math.abs(selectedShapeItem.x - 50) < 2), y: (hasWatermark(watermark) && Math.abs(watermark.y - 50) < 2) || Boolean(selectedShapeItem && Math.abs(selectedShapeItem.y - 50) < 2) }
   const preview = !file || !info
     ? <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.333, aspectRatio: '4 / 3' } as React.CSSProperties}><ImagePlus size={30} /><strong>Choose an image to begin</strong><span>AI Quality (Real-ESRGAN) or Fast Enhance runs in this browser. Your image is never uploaded, and the preview always shows the complete image unstretched.</span></div></div>
-    : resultUrl && resultInfo
-      ? <><StudioFrame width={resultInfo.width} height={resultInfo.height} guides={centerGuides}>
+    : showingResult && resultInfo
+      ? <><StudioFrame width={resultInfo.width} height={resultInfo.height} guides={showOverlays ? centerGuides : undefined}>
           <div className="img-compare" style={{ '--split': `${compare}%`, transform: `scale(${zoom})` } as React.CSSProperties}>
             <img src={resultUrl} alt={`AI-enhanced ${resultFactor ?? factor}× image`} draggable={false} />
-            <div className="img-compare-before" aria-hidden="true"><img src={sourceUrl} alt="" draggable={false} /></div>
-            <span className="img-compare-label is-before">Original</span><span className="img-compare-label is-after">Enhanced</span>
-            <div className="img-compare-divider" aria-hidden="true"><span className="img-compare-handle">‹ ›</span></div>
-            <input className="img-compare-slider" type="range" min="3" max="97" step="0.1" value={compare} onChange={event => setCompare(Number(event.target.value))} aria-label="Drag to compare original and enhanced image" />
+            {comparing && <>
+              <div className="img-compare-before" aria-hidden="true"><img src={sourceUrl} alt="" draggable={false} /></div>
+              <span className="img-compare-label is-before">Original</span><span className="img-compare-label is-after">Enhanced</span>
+              <div className="img-compare-divider" aria-hidden="true"><span className="img-compare-handle">‹ ›</span></div>
+              <input className="img-compare-slider" type="range" min="3" max="97" step="0.1" value={compare} onChange={event => setCompare(Number(event.target.value))} aria-label="Drag to compare original and enhanced image" />
+            </>}
           </div>
           {watermarkOverlay}
           {shapesOverlay}
-        </StudioFrame><p className="img-stage-caption">{info.width.toLocaleString()} × {info.height.toLocaleString()} → {resultInfo.width.toLocaleString()} × {resultInfo.height.toLocaleString()} px · {resultFactor ?? factor}× · {formatBytes(resultBytes)} · drag the handle in the middle to compare</p></>
+        </StudioFrame><p className="img-stage-caption">{comparing ? `${info.width.toLocaleString()} × {info.height.toLocaleString()} → ${resultInfo.width.toLocaleString()} × ${resultInfo.height.toLocaleString()} px · drag the handle in the middle to compare` : `Enhanced ${resultInfo.width.toLocaleString()} × ${resultInfo.height.toLocaleString()} px · ${resultFactor ?? factor}× · ${formatBytes(resultBytes)}${resultEncoding ? ' · updating download…' : ''}`}</p></>
       : <><StudioFrame width={info.width} height={info.height} guides={centerGuides}>
           <img src={sourceUrl} alt={`Original image: ${file.name}`} draggable={false} />
           {watermarkOverlay}
@@ -425,17 +445,24 @@ export function ImageUpscalerWorkspace() {
       panelFooter={file ? <>
         {processing
           ? <button type="button" className="img-primary" disabled><LoaderCircle size={16} className="upscale-spinner" /> Enhancing… watch progress above</button>
-          : resultUrl && !resultStale
+          : resultUrl && !resultStale && resultEncoding
+            ? <button type="button" className="img-primary" disabled>Updating download…</button>
+            : resultUrl && !resultStale
             ? <button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Step 3 · Download enhanced image</button>
             : <button type="button" className="img-primary" onClick={() => void startUpscaling()} disabled={!factorCanRun}><Sparkles size={16} /> Start Enhance {factor}× · {mode === 'ai' ? 'AI Quality' : 'Fast Enhance'}</button>}
-        <small>{processing ? 'Keep this tab open. You can cancel in the progress box.' : resultStale ? `Mode or factor changed since the ${resultFactor}× result. Tap Start Enhance to make the new one.` : resultUrl ? 'Done. Download is ready — no need to enhance again.' : 'Tapping a mode only selects it. Nothing starts until you tap Start Enhance.'}</small>
+        <small>{processing ? 'Keep this tab open. You can cancel in the progress box.' : resultStale ? `Mode or factor changed since the ${resultFactor}× result. Tap Start Enhance to make the new one.` : resultEncoding ? 'Format, quality, watermark or shapes changed — the download is being updated.' : resultUrl ? 'Done. Download is ready — no need to enhance again.' : 'Tapping a mode only selects it. Nothing starts until you tap Start Enhance.'}</small>
       </> : undefined}
-      headerAction={resultUrl && !resultStale
+      headerAction={resultUrl && !resultStale && !resultEncoding
         ? <button type="button" className="img-gold-primary" onClick={() => focusPanel('export')}><Download size={15} /> Download</button>
         : <button type="button" className="img-gold-primary" onClick={() => focusPanel(file ? 'enhance' : 'upload')}><Sparkles size={15} /> {file ? 'Enhance options' : 'Upload image'}</button>}
-      stageLabel={resultUrl ? 'Compare preview' : 'Live preview'}
+      stageLabel={comparing ? 'Compare preview' : showingResult ? 'Result preview' : 'Live preview'}
       stageActions={<>
-        {resultUrl && <button type="button" className="img-full-preview-trigger" onClick={() => { setCompare(50); setZoom(1) }} aria-label="Reset comparison"><RotateCcw size={14} /> Reset compare</button>}
+        {resultUrl && !resultStale && <div className="img-chip-row" role="group" aria-label="Preview choice">
+          <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Result</button>
+          <button type="button" className={`img-chip${previewChoice === 'compare' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'compare'} onClick={() => { setPreviewChoice('compare'); setCompare(50) }}>Compare</button>
+          <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={editAgain}>Edit again</button>
+        </div>}
+        {comparing && <button type="button" className="img-full-preview-trigger" onClick={() => { setCompare(50); setZoom(1) }} aria-label="Reset comparison"><RotateCcw size={14} /> Reset compare</button>}
         {(resultUrl || sourceUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
       </>}
       preview={preview}
@@ -500,14 +527,17 @@ export function ImageUpscalerWorkspace() {
             <div><dt>Enhanced</dt><dd>{resultInfo.width.toLocaleString()} × {resultInfo.height.toLocaleString()} px · {resultFactor ?? factor}× · {formatBytes(resultBytes)}</dd></div>
             <div><dt>Processing</dt><dd>{elapsed.toFixed(1)} sec · {backendLabel(backend, backendThreads)}</dd></div>
           </dl>
-          <div className="img-field"><span>Compare zoom</span><div className="img-chip-row" role="group" aria-label="Compare zoom">
+          <div className="img-field"><span>Preview zoom</span><div className="img-chip-row" role="group" aria-label="Preview zoom">
             <button type="button" className="img-chip" onClick={() => setZoom(value => Math.max(1, value - 0.25))} disabled={zoom <= 1} aria-label="Zoom out"><Minus size={14} /></button>
             <span className="img-chip" aria-live="polite">{Math.round(zoom * 100)}%</span>
             <button type="button" className="img-chip" onClick={() => setZoom(value => Math.min(2, value + 0.25))} disabled={zoom >= 2} aria-label="Zoom in"><Plus size={14} /></button>
           </div><small>Use the Full preview button for a larger view with background selector and zoom.</small></div>
           <div className="img-action-row">
-            <button type="button" className="img-primary" onClick={downloadResult}><Download size={16} aria-hidden="true" /> Download enhanced image</button>
-            <button type="button" className="img-secondary" onClick={() => void copyResult()}>{copied ? <Check size={16} aria-hidden="true" /> : <Clipboard size={16} aria-hidden="true" />} {copied ? 'Copied' : 'Copy image'}</button>
+            <button type="button" className="img-primary" disabled={resultStale || resultEncoding} onClick={downloadResult}><Download size={16} aria-hidden="true" /> {resultEncoding ? 'Updating…' : 'Download enhanced image'}</button>
+            <button type="button" className="img-secondary" disabled={resultStale || resultEncoding} onClick={() => void copyResult()}>{copied ? <Check size={16} aria-hidden="true" /> : <Clipboard size={16} aria-hidden="true" />} {copied ? 'Copied' : 'Copy image'}</button>
+            {!resultStale && (showingResult
+              ? <button type="button" className="img-secondary" onClick={editAgain}>Edit again</button>
+              : <button type="button" className="img-secondary" onClick={() => setPreviewChoice('result')}>View result</button>)}
             <button type="button" className="img-secondary" onClick={clearImage}><Check size={16} aria-hidden="true" /> Process another image</button>
           </div>
         </>}
@@ -515,11 +545,11 @@ export function ImageUpscalerWorkspace() {
         {!resultUrl && !processing && <p className="img-note">Not enhanced yet. Tap <strong>Start Enhance</strong> pinned below, or go to Step 2 to change mode.</p>}
       </>}
     </ImageStudioShell>
-    {fullPreviewOpen && (resultUrl || sourceUrl) && <ImageFullPreview title="AI Image Upscaler — full preview" caption={resultUrl && resultInfo ? `Enhanced ${resultInfo.width.toLocaleString()} × ${resultInfo.height.toLocaleString()} px with watermark at its true proportions.` : 'Source image with watermark at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
-      <FullPreviewFrame width={resultUrl && resultInfo ? resultInfo.width : info?.width || 4} height={resultUrl && resultInfo ? resultInfo.height : info?.height || 3}>
-        <img src={resultUrl || sourceUrl} alt="AI upscaler full preview" />
-        {!resultUrl && hasWatermark(watermark) && <WatermarkOverlay value={watermark} onChange={setWatermark} interactive={false} color="#ffffff" />}
-        {!resultUrl && shapes.length > 0 && <ShapePackOverlay shapes={shapes} interactive={false} />}
+    {fullPreviewOpen && (resultUrl || sourceUrl) && <ImageFullPreview title="AI Image Upscaler — full preview" caption={showingResult && resultInfo ? `Enhanced ${resultInfo.width.toLocaleString()} × ${resultInfo.height.toLocaleString()} px at its true proportions.` : 'Source image with watermark at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
+      <FullPreviewFrame width={showingResult && resultInfo ? resultInfo.width : info?.width || 4} height={showingResult && resultInfo ? resultInfo.height : info?.height || 3}>
+        <img src={showingResult ? resultUrl : sourceUrl} alt="AI upscaler full preview" />
+        {!showingResult && hasWatermark(watermark) && <WatermarkOverlay value={watermark} onChange={setWatermark} interactive={false} color="#ffffff" />}
+        {!showingResult && shapes.length > 0 && <ShapePackOverlay shapes={shapes} interactive={false} />}
       </FullPreviewFrame>
     </ImageFullPreview>}
   </>
