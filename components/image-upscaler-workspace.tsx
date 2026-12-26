@@ -82,9 +82,9 @@ export function ImageUpscalerWorkspace() {
   const [gpuProbe, setGpuProbe] = useState<WebGpuProbe | null>(null)
   const modeChosenRef = useRef(false)
   const [compare, setCompare] = useState(50)
-  // Result-only by default after enhancing; compare is opt-in (this and
-  // background remover are the intentional compare tools), Edit again
-  // returns to the source/settings.
+  // Compare by default after enhancing (this and background remover are
+  // the intentional compare tools); the Result chip shows the enhanced
+  // image only, and Edit again returns to the source/settings.
   const [previewChoice, setPreviewChoice] = useState<'source' | 'result' | 'compare'>('source')
   const [resultEncoding, setResultEncoding] = useState(false)
   const [zoom, setZoom] = useState(1)
@@ -332,9 +332,9 @@ export function ImageUpscalerWorkspace() {
       setBackend(enhanced.backend)
       setBackendThreads(enhanced.threads)
       setElapsed((performance.now() - started) / 1000)
-      setStatus(`${mode === 'ai' ? 'AI enhancement' : 'Fast Enhance'} complete. The ${factor}× image is ready to download.`)
+      setStatus(`${mode === 'ai' ? 'AI enhancement' : 'Fast Enhance'} complete. Drag the handle to compare, or tap Result for the enhanced image only — the ${factor}× image is ready to download.`)
       focusPanel('export', false)
-      setPreviewChoice('result')
+      setPreviewChoice('compare')
       setCompare(50)
     } catch (cause) {
       bitmap?.close()
@@ -396,7 +396,7 @@ export function ImageUpscalerWorkspace() {
   const editAgain = () => { setPreviewChoice('source'); focusPanel('enhance') }
   // Editing handles only while actually editing (source view, or the
   // Watermark/Shapes panel over the baked result) — never on the clean
-  // result-only preview.
+  // compare/result preview shown after enhancing.
   const showOverlays = !showingResult || panel === 'watermark' || panel === 'shapes'
   const watermarkOverlay = showOverlays && hasWatermark(watermark) && <WatermarkOverlay value={watermark} onChange={setWatermark} onDelete={() => setWatermark({ ...watermark, text: '', image: '' })} color="#ffffff" ghost={showingResult} />
   const changeShapes = (next: ShapeAnnotation[], selected: string | null) => { setShapes(next); setSelectedShape(selected) }

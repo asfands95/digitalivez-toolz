@@ -109,6 +109,73 @@ function FaviconCell({ output }: { output: LocalOutput }) {
   </div>
 }
 
+
+export type FocalFrame = { x: number; y: number; zoom: number }
+const clampFocal = (v: number) => Math.max(0, Math.min(100, v))
+/** On-screen focal adjustment (owner 2026-12-27): drag the image itself
+ *  up/down/left/right to bring the desired part into the frame, pinch or
+ *  use the +/− buttons to zoom, arrows/+/- on keyboard. Sits under the
+ *  watermark/shape overlays so their handles keep working. */
+function FocalLayer({ frame, onChange, label }: { frame: FocalFrame; onChange: (next: FocalFrame) => void; label: string }) {
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null)
+  const last = useRef<{ x: number; y: number } | null>(null)
+  const frameRef = useRef(frame); frameRef.current = frame
+  const apply = (next: FocalFrame) => onChange({ x: clampFocal(next.x), y: clampFocal(next.y), zoom: Math.max(1, Math.min(4, next.zoom)) })
+  return <div
+    className="img-focal-layer" role="slider" tabIndex={0}
+    aria-label={`${label}. Drag to move the image, pinch or press plus and minus to zoom, arrow keys to nudge.`}
+    aria-valuetext={`Focus ${Math.round(frame.x)} percent across, ${Math.round(frame.y)} percent down, zoom ${frame.zoom.toFixed(2)} times`}
+    onKeyDown={event => {
+      const step = event.shiftKey ? 10 : 2
+      if (event.key === 'ArrowLeft') { apply({ ...frame, x: frame.x - step }); event.preventDefault() }
+      else if (event.key === 'ArrowRight') { apply({ ...frame, x: frame.x + step }); event.preventDefault() }
+      else if (event.key === 'ArrowUp') { apply({ ...frame, y: frame.y - step }); event.preventDefault() }
+      else if (event.key === 'ArrowDown') { apply({ ...frame, y: frame.y + step }); event.preventDefault() }
+      else if (event.key === '+' || event.key === '=') { apply({ ...frame, zoom: frame.zoom * 1.2 }); event.preventDefault() }
+      else if (event.key === '-') { apply({ ...frame, zoom: frame.zoom / 1.2 }); event.preventDefault() }
+    }}
+    onPointerDown={event => {
+      if ((event.target as HTMLElement).closest('button')) return
+      ;(event.currentTarget as HTMLDivElement).setPointerCapture(event.pointerId)
+      pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      last.current = { x: event.clientX, y: event.clientY }
+      if (pointers.current.size === 2) {
+        const [a, b] = [...pointers.current.values()]
+        pinch.current = { distance: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: frameRef.current.zoom }
+      }
+      event.preventDefault()
+    }}
+    onPointerMove={event => {
+      if (!pointers.current.has(event.pointerId)) return
+      pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      const rect = (event.currentTarget as HTMLDivElement).getBoundingClientRect()
+      if (pointers.current.size === 2 && pinch.current) {
+        const [a, b] = [...pointers.current.values()]
+        apply({ ...frameRef.current, zoom: pinch.current.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.distance) })
+        return
+      }
+      if (!last.current) return
+      const dx = (event.clientX - last.current.x) / Math.max(1, rect.width) * 100
+      const dy = (event.clientY - last.current.y) / Math.max(1, rect.height) * 100
+      last.current = { x: event.clientX, y: event.clientY }
+      // Dragging the image right reveals its left side: focal point moves left.
+      apply({ ...frameRef.current, x: frameRef.current.x - dx * 1.6 / frameRef.current.zoom, y: frameRef.current.y - dy * 1.6 / frameRef.current.zoom })
+    }}
+    onPointerUp={event => { pointers.current.delete(event.pointerId); if (pointers.current.size < 2) pinch.current = null; last.current = null }}
+    onPointerCancel={event => { pointers.current.delete(event.pointerId); pinch.current = null; last.current = null }}
+    onWheel={event => { if (event.ctrlKey || event.metaKey) { apply({ ...frame, zoom: frame.zoom * (event.deltaY < 0 ? 1.1 : 0.9) }); event.preventDefault() } }}
+  >
+    <span className="img-focal-hint" aria-hidden="true">Drag image to position · pinch to zoom</span>
+    <span className="img-focal-controls">
+      <button type="button" aria-label="Zoom out" onClick={() => apply({ ...frame, zoom: frame.zoom / 1.25 })}>−</button>
+      <span aria-hidden="true">{Math.round(frame.zoom * 100)}%</span>
+      <button type="button" aria-label="Zoom in" onClick={() => apply({ ...frame, zoom: frame.zoom * 1.25 })}>+</button>
+      <button type="button" aria-label="Reset position and zoom" onClick={() => apply({ x: 50, y: 50, zoom: 1 })}>Reset</button>
+    </span>
+  </div>
+}
+
 export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const slug = tool.route.split('/').filter(Boolean).at(-1) || ''
   const isPdf = tool.category === 'PDF Tools' && slug !== 'jpg-to-pdf'
@@ -198,7 +265,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [sharpPreview, setSharpPreview] = useState<{ key: string; src: string } | null>(null)
   const sharpPreviewCache = useRef(new Map<string, string>())
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
-  const [previewChoice, setPreviewChoice] = useState<'source' | 'result'>('source')
+  const [previewChoice, setPreviewChoice] = useState<'source' | 'result' | 'compare'>('source')
   const [faviconSizes, setFaviconSizes] = useState<number[]>(FAVICON_SIZE_OPTIONS)
   const [socialBackground, setSocialBackground] = useState('#ffffff')
   const [socialPlatform, setSocialPlatform] = useState(socialImagePresets[0].platform)
@@ -218,11 +285,14 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [faviconPadding, setFaviconPadding] = useState(0)
   const [faviconMask, setFaviconMask] = useState<'none' | 'circle' | 'rounded'>('none')
   const [base64Wrap, setBase64Wrap] = useState(false)
+  const [frame, setFrame] = useState<FocalFrame>({ x: 50, y: 50, zoom: 1 })
+  const [resizeFit, setResizeFit] = useState<'fill' | 'stretch'>('fill')
+  const [compare, setCompare] = useState(50)
 
   // Undo/redo for every studio tool (owner 2026-12-26): snapshot all
   // user-editable settings/selection (never files, outputs or status),
   // coalescing rapid changes (sliders, drags, typing) over ~600ms.
-  const settingsSnapshot = { selectedPages, pageRange, rotations, quality, compression, formats, outputFormat, pageSize, orientation, margin, scaling, resolution, pageNumberStart, numberPosition, numberAlign, numberSize, numberColor, numberFormat, numberOpacity, watermarkType, watermarkText, watermarkX, watermarkY, watermarkSize, watermarkColor, watermarkOpacity, watermarkRotation, watermarkPosition, rangeInput, compressionTargetMode, compressionReduction, compressionTargetKb, compressionMaxQuality, resizeWidth, resizeHeight, keepRatio, resizeMode, backgroundMode, backgroundTolerance, backgroundEdge, backgroundReplacement, backgroundColor, jpegBackground, base64Mode, base64Input, base64Wrap, socialPreset, socialPlatform, socialFit, socialX, socialY, socialBackground, cropAspect, crop, studioWatermark, shapes, selectedShape, faviconSizes, faviconBackground, faviconPadding, faviconMask, splitMode, pdfImageFormat, compressGray, jpgBackground, adjust }
+  const settingsSnapshot = { selectedPages, pageRange, rotations, quality, compression, formats, outputFormat, pageSize, orientation, margin, scaling, resolution, pageNumberStart, numberPosition, numberAlign, numberSize, numberColor, numberFormat, numberOpacity, watermarkType, watermarkText, watermarkX, watermarkY, watermarkSize, watermarkColor, watermarkOpacity, watermarkRotation, watermarkPosition, rangeInput, compressionTargetMode, compressionReduction, compressionTargetKb, compressionMaxQuality, resizeWidth, resizeHeight, keepRatio, resizeMode, backgroundMode, backgroundTolerance, backgroundEdge, backgroundReplacement, backgroundColor, jpegBackground, base64Mode, base64Input, base64Wrap, socialPreset, socialPlatform, socialFit, socialX, socialY, socialBackground, cropAspect, crop, studioWatermark, shapes, selectedShape, faviconSizes, faviconBackground, faviconPadding, faviconMask, splitMode, pdfImageFormat, compressGray, jpgBackground, adjust, frame, resizeFit }
   type SettingsSnapshot = typeof settingsSnapshot
   const [undoPast, setUndoPast] = useState<SettingsSnapshot[]>([])
   const [undoFuture, setUndoFuture] = useState<SettingsSnapshot[]>([])
@@ -252,7 +322,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     settingsTimer.current = timer
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPages, pageRange, rotations, quality, compression, formats, outputFormat, pageSize, orientation, margin, scaling, resolution, pageNumberStart, numberPosition, numberAlign, numberSize, numberColor, numberFormat, numberOpacity, watermarkType, watermarkText, watermarkX, watermarkY, watermarkSize, watermarkColor, watermarkOpacity, watermarkRotation, watermarkPosition, rangeInput, compressionTargetMode, compressionReduction, compressionTargetKb, compressionMaxQuality, resizeWidth, resizeHeight, keepRatio, resizeMode, backgroundMode, backgroundTolerance, backgroundEdge, backgroundReplacement, backgroundColor, jpegBackground, base64Mode, base64Input, base64Wrap, socialPreset, socialPlatform, socialFit, socialX, socialY, socialBackground, cropAspect, crop, studioWatermark, shapes, selectedShape, faviconSizes, faviconBackground, faviconPadding, faviconMask, splitMode, pdfImageFormat, compressGray, jpgBackground, adjust])
+  }, [selectedPages, pageRange, rotations, quality, compression, formats, outputFormat, pageSize, orientation, margin, scaling, resolution, pageNumberStart, numberPosition, numberAlign, numberSize, numberColor, numberFormat, numberOpacity, watermarkType, watermarkText, watermarkX, watermarkY, watermarkSize, watermarkColor, watermarkOpacity, watermarkRotation, watermarkPosition, rangeInput, compressionTargetMode, compressionReduction, compressionTargetKb, compressionMaxQuality, resizeWidth, resizeHeight, keepRatio, resizeMode, backgroundMode, backgroundTolerance, backgroundEdge, backgroundReplacement, backgroundColor, jpegBackground, base64Mode, base64Input, base64Wrap, socialPreset, socialPlatform, socialFit, socialX, socialY, socialBackground, cropAspect, crop, studioWatermark, shapes, selectedShape, faviconSizes, faviconBackground, faviconPadding, faviconMask, splitMode, pdfImageFormat, compressGray, jpgBackground, adjust, frame, resizeFit])
   const restoreSettings = (snapshot: SettingsSnapshot) => {
     if (settingsTimer.current) window.clearTimeout(settingsTimer.current)
     settingsTimer.current = null
@@ -328,6 +398,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setCompressGray(snapshot.compressGray)
     setJpgBackground(snapshot.jpgBackground)
     setAdjust(snapshot.adjust)
+    setFrame(snapshot.frame)
+    setResizeFit(snapshot.resizeFit)
   }
   const undoSettings = () => {
     // Undo/redo is an editing action: leave any result-only preview and
@@ -368,8 +440,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const changed = (Object.keys(processed) as (keyof SettingsSnapshot)[]).some(key => key !== 'selectedShape' && !Object.is(processed[key], settingsSnapshot[key]))
     if (changed && !outputsStale) {
       setOutputsStale(true)
-      setPreviewChoice('source')
-      setStatus('Settings changed — tap the big button below to update the result before downloading.')
+      setStatus('Settings changed — tap the big button below to update the result before downloading. The processed result stays as your base.')
     } else if (!changed && outputsStale) {
       // Undone/redone back to the exact processed settings: the result
       // matches again, so its download is valid once more. Stay on the
@@ -436,7 +507,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     files: files.map(fileKey), selectedPages, rotations, compression, compressGray,
     pageSize, orientation, margin, scaling, jpgBackground, resolution, quality,
     pdfImageFormat, pageNumberStart, numberPosition, numberAlign, numberSize,
-    numberColor, numberFormat, numberOpacity, splitMode, studioWatermark: { ...studioWatermark, image: studioWatermark.image ? `image:${studioWatermark.image.length}` : '' }, shapes,
+    numberColor, numberFormat, numberOpacity, splitMode, frame, studioWatermark: { ...studioWatermark, image: studioWatermark.image ? `image:${studioWatermark.image.length}` : '' }, shapes,
   }) : ''
   useEffect(() => {
     if (!outputs.length || !outputSettingsKeyRef.current || outputSettingsKeyRef.current === pdfSettingsKey) return
@@ -454,7 +525,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setShapes(next); setSelectedShape(selected)
     // Selection-only calls pass the same array: not an edit, so the
     // result/download stay valid and the preview does not flip.
-    if (outputs.length && next !== shapes) { setPreviewChoice('source'); setStatus(current => current.startsWith('Shapes changed') ? current : 'Shapes changed — run the tool again to update the download.') }
+    if (outputs.length && next !== shapes) { setStatus(current => current.startsWith('Shapes changed') ? current : 'Shapes changed — run the tool again to update the download. The processed result stays as your base.') }
   }
   const shapeGuides = (() => {
     const shape = shapes.find(item => item.id === selectedShape)
@@ -476,6 +547,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setPreviewPage(1)
     setPreviewChoice('source')
     if (slug === 'image-cropper') setCrop({ x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
+    setFrame({ x: 50, y: 50, zoom: 1 }); setSocialX(50); setSocialY(50); setCompare(50)
     if (!next.length) { setStatus(''); setProgress(null); return }
     setBusy(true)
     setError('')
@@ -523,7 +595,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       // Step 2 auto-opens (mobile window too). Base64 has no settings
       // panel, so open its Task window — otherwise the sticky Encode
       // button stays hidden inside the closed mobile panel.
-      focusPanel(slug === 'image-to-base64' ? 'upload' : 'settings', slug === 'image-cropper' ? false : undefined)
+      focusPanel(slug === 'image-to-base64' ? 'upload' : 'settings', ['image-cropper','image-resizer','social-media-resizer','favicon-generator','jpg-to-pdf'].includes(slug) ? false : undefined)
       setStatus('File ready. Check the settings, then tap the big button pinned below.')
       setProgress(null)
     } catch (cause) {
@@ -620,7 +692,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         const percent = result.originalSize ? Math.max(0, Math.round((1 - result.output.blob.size / result.originalSize) * 100)) : 0
         setStatus(result.output.blob.size < result.originalSize ? percent < 5 ? `Only a small reduction (${percent}%). This PDF may already be optimized, or its text and vector content may not compress much.` : `Compressed ${formatFileSize(result.originalSize - result.output.blob.size)} (${percent}% smaller).` : 'The generated PDF is not smaller; this source may already be optimized.')
       } else if (slug === 'jpg-to-pdf') {
-        generated = [await imagesToPdf(files, { pageSize, orientation, margin, scaling, background: jpgBackground }, setMeasuredProgress)]
+        generated = [await imagesToPdf(files, { pageSize, orientation, margin, scaling, background: jpgBackground, offsetX: frame.x, offsetY: frame.y, zoom: frame.zoom }, setMeasuredProgress)]
       } else if (slug === 'pdf-to-jpg') {
         if (!selectedPages.length) throw new Error('Select at least one page to convert.')
         generated = await pdfToJpg(files[0], selectedPages, Number(resolution), quality, setMeasuredProgress, hasWatermark(studioWatermark) ? studioWatermark : undefined, { format: pdfImageFormat, shapes })
@@ -679,7 +751,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           setBase64OutputText('')
         }
       } else if (slug === 'favicon-generator') {
-        generated = await makeFavicons(files[0], setMeasuredProgress, { watermark: hasWatermark(studioWatermark) ? studioWatermark : undefined, sizes: faviconSizes, shapes, background: faviconBackground, padding: faviconPadding, mask: faviconMask })
+        generated = await makeFavicons(files[0], setMeasuredProgress, { offsetX: frame.x, offsetY: frame.y, zoom: frame.zoom, watermark: hasWatermark(studioWatermark) ? studioWatermark : undefined, sizes: faviconSizes, shapes, background: faviconBackground, padding: faviconPadding, mask: faviconMask })
         setFaviconTags([...generated.filter(item => item.name.endsWith('.png')).map(item => `<link rel="icon" type="image/png" sizes="${item.name.match(/\d+/)?.[0]}x${item.name.match(/\d+/)?.[0]}" href="/${item.name}">`), '<link rel="icon" type="image/x-icon" href="/favicon.ico">'].join('\n'))
       } else {
         const mode: ImageOperationOptions['mode'] = slug === 'image-compressor' ? 'compress' : slug === 'image-resizer' ? 'resize' : slug === 'image-converter' ? 'convert' : slug === 'image-cropper' ? 'crop' : slug === 'background-remover' ? 'remove-background' : 'social'
@@ -752,9 +824,10 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
             tolerance: backgroundTolerance,
             edge: backgroundEdge,
             alphaMask,
-            fitMode: socialFit,
-            offsetX: socialX,
-            offsetY: socialY,
+            fitMode: slug === 'image-resizer' ? (resizeFit === 'fill' ? 'fill' : undefined) : socialFit,
+            offsetX: frame.x,
+            offsetY: frame.y,
+            zoom: frame.zoom,
           })
           imageOutputs.push(output)
         }
@@ -783,7 +856,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       processedSettings.current = { ...settingsSnapshot }
       setOutputs(generated)
       setOutputsStale(false)
-      setPreviewChoice('result')
+      setPreviewChoice(slug === 'background-remover' ? 'compare' : 'result')
+      setCompare(50)
       if (IMAGE_STUDIO_SLUGS.has(slug) || PDF_STUDIO_SLUGS.has(slug)) setStudioPanel('export')
       setProgress(100)
       if (slug !== 'compress-pdf') setStatus('Preview is ready. Check the result before downloading.')
@@ -825,7 +899,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       pendingCrop.current = null
       if (pending) setCrop(pending)
     })
-    if (outputs.length) { setOutputs([]); setStatus('') }
+    if (outputs.length) { setOutputs([]); setPreviewChoice('source'); setStatus('') }
   }
   function flushCropSelection() {
     if (cropFrame.current !== null) { window.cancelAnimationFrame(cropFrame.current); cropFrame.current = null }
@@ -1017,7 +1091,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       { id: 'shapes', label: 'Shapes', icon: <Shapes size={18} /> },
     ]
     const thumb = thumbnails[Math.min(Math.max(1, previewPage), Math.max(1, thumbnails.length)) - 1]
-    const changeWatermark = (next: WatermarkValue) => { setStudioWatermark(next); if (outputs.length) { setPreviewChoice('source'); setStatus('Watermark changed — run the tool again to update the download.') } }
+    const changeWatermark = (next: WatermarkValue) => { setStudioWatermark(next); if (outputs.length) setStatus('Watermark changed — run the tool again to update the download.') }
     const watermarkOverlay = hasWatermark(studioWatermark) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} onDelete={() => setStudioWatermark({ ...studioWatermark, text: '', image: '', copies: undefined })} color="#667085" allowCopy />
     const shapesOverlay = shapes.length > 0 && (slug !== 'pdf-watermark' && slug !== 'add-page-numbers' || !thumb || selectedPages.includes(thumb.page)) && <ShapePackOverlay shapes={shapes} selectedId={selectedShape} onChange={changeShapes} />
     const centerGuides = hasWatermark(studioWatermark) ? { x: Math.abs(studioWatermark.x - 50) < 2, y: Math.abs(studioWatermark.y - 50) < 2 } : undefined
@@ -1047,8 +1121,9 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       : slug === 'jpg-to-pdf' && sourceUrl
         ? <><StudioFrame width={frameWidth} height={frameHeight} guides={{ x: centerGuides?.x || shapeGuides?.x, y: centerGuides?.y || shapeGuides?.y }}>
             <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / (sheetWidth * 25.4 / 72) * 100)}%`, background: jpgBackground }}>
-              <img src={sourceUrl} alt="First image on its PDF page" draggable={false} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} />
+              <img src={sourceUrl} alt="First image on its PDF page" draggable={false} style={{ objectFit: scaling === 'fill' || frame.zoom > 1 ? 'cover' : 'contain', objectPosition: `${frame.x}% ${frame.y}%`, transform: `scale(${frame.zoom})`, transformOrigin: `${frame.x}% ${frame.y}%` }} />
             </div>
+            {pageSize !== 'fit' && <FocalLayer frame={frame} onChange={setFrame} label="Position image on PDF page" />}
             {watermarkOverlay}
             {shapesOverlay}
           </StudioFrame><p className="img-stage-caption">{files[0]?.name}{files.length > 1 ? ` · page 1 of ${files.length}` : ''} · {pageSize === 'fit' ? 'Page fits image' : `${pageSize.toUpperCase()} ${orientation}`} · {scaling === 'fill' ? 'Fill page' : 'Fit inside page'}</p></>
@@ -1100,6 +1175,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         {pageSize !== 'fit' && <ChipGroup label="Orientation" value={orientation} onChange={value => setOrientation(value as typeof orientation)} options={[{ value: 'portrait', label: 'Portrait' }, { value: 'landscape', label: 'Landscape' }]} />}
         <ChipGroup label="Image scaling" value={scaling} onChange={value => setScaling(value as typeof scaling)} options={[{ value: 'fit', label: 'Fit inside page' }, { value: 'fill', label: 'Fill page', detail: 'May crop' }]} />
         {pageSize !== 'fit' && <label className="file-field"><span>Margins · {margin} mm</span><input type="range" min="0" max="40" step="1" value={margin} onChange={event => setMargin(Number(event.target.value))} /></label>}
+        <p className="img-note">Drag the image on the preview to position it on the page; pinch or use +/− to zoom. The same position applies to every page.</p>
         <label className="file-field"><span>Page background colour</span><input type="color" value={jpgBackground} onChange={event => setJpgBackground(event.target.value)} /></label>
       </>}
       {slug === 'pdf-to-jpg' && <>
@@ -1179,7 +1255,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         icon={<FileText size={18} />}
         panels={panels}
         activePanel={studioPanel}
-        onPanelChange={setStudioPanel}
+        onPanelChange={panelId => { setStudioPanel(panelId); if ((panelId === 'watermark' || panelId === 'shapes') && outputs.length > 0 && previewChoice === 'compare') setPreviewChoice('result') }}
         progressActive={progressRun}
         progressPanelId="export"
         focusRequest={focusRequest}
@@ -1215,7 +1291,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           ? <iframe className="pdf-full-frame" src={`${firstOutputUrl}#toolbar=0&navpanes=0`} title={`${tool.name} full preview`} />
           : <FullPreviewFrame width={frameWidth} height={frameHeight} className="img-full-frame-pdf">
               {slug === 'jpg-to-pdf' && !showingResult
-                ? <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / (sheetWidth * 25.4 / 72) * 100)}%`, background: jpgBackground }}><img src={sourceUrl} alt={`${tool.name} full preview`} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} /></div>
+                ? <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / (sheetWidth * 25.4 / 72) * 100)}%`, background: jpgBackground }}><img src={sourceUrl} alt={`${tool.name} full preview`} style={{ objectFit: scaling === 'fill' || frame.zoom > 1 ? 'cover' : 'contain', objectPosition: `${frame.x}% ${frame.y}%`, transform: `scale(${frame.zoom})`, transformOrigin: `${frame.x}% ${frame.y}%` }} /></div>
                 : <img src={showingResult ? firstOutputUrl : thumbSrc || sourceUrl} alt={`${tool.name} full preview`} style={rotation && !showingResult ? { transform: `rotate(${rotation}deg)` } : undefined} />}
               {slug === 'add-page-numbers' && !showingResult && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: thumb ? `${numberSize / Math.max(1, thumb.width) * 100}cqw` : `${numberSize}px`, color: numberColor, opacity: numberOpacity } as CSSProperties}>{numberFormat === 'page' ? `Page ${numberForPage}` : numberFormat === 'of' ? `${numberForPage} of ${pageNumberStart + selectedPages.length - 1}` : numberForPage}</span>}
               {!showingResult && hasWatermark(studioWatermark) && (slug !== 'pdf-watermark' || !thumb || selectedPages.includes(thumb.page)) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} interactive={false} color="#667085" />}
@@ -1239,7 +1315,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       ...(includeOriginal ? [{ value: 'original', label: 'Keep original' }] : []),
       ...formats.filter(format => !only || only.includes(format)).map(format => ({ value: format, label: FORMAT_NAMES[format] })),
     ]
-    const changeWatermark = (next: WatermarkValue) => { setStudioWatermark(next); if (outputs.length) { setPreviewChoice('source'); setStatus('Watermark changed — run the tool again to update the download.') } }
+    const changeWatermark = (next: WatermarkValue) => { setStudioWatermark(next); if (outputs.length) setStatus('Watermark changed — run the tool again to update the download. The processed result stays as your base.') }
     const watermarkOverlay = hasWatermark(studioWatermark) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} onDelete={() => setStudioWatermark({ ...studioWatermark, text: '', image: '' })} color="#ffffff" />
     const shapesOverlay = shapes.length > 0 && <ShapePackOverlay shapes={shapes} selectedId={selectedShape} onChange={changeShapes} />
     const centerGuides = hasWatermark(studioWatermark) ? { x: Math.abs(studioWatermark.x - 50) < 2, y: Math.abs(studioWatermark.y - 50) < 2 } : undefined
@@ -1251,11 +1327,14 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     // Base64 encode its text; both are result-only too. Background
     // remover keeps an intentional Original/Result compare; the rest
     // get Edit again / View result instead of a compare toggle.
-    const showingResult = previewChoice === 'result' && Boolean(resultUrl) && slug !== 'favicon-generator'
+    const showingCompare = slug === 'background-remover' && previewChoice === 'compare' && Boolean(resultUrl) && Boolean(sourceUrl)
+    const showingResult = (previewChoice === 'result' || showingCompare) && Boolean(resultUrl) && slug !== 'favicon-generator'
     const showingFaviconResult = slug === 'favicon-generator' && previewChoice === 'result' && outputs.length > 0
     const showingTextResult = slug === 'image-to-base64' && base64Mode === 'encode' && previewChoice === 'result' && outputs.length > 0
     const showingAnyResult = showingResult || showingFaviconResult || showingTextResult
-    const editAgain = () => { setPreviewChoice('source'); focusPanel(slug === 'image-to-base64' ? 'upload' : 'settings', slug === 'image-cropper' ? false : undefined) }
+    const framingTool = slug === 'social-media-resizer' || slug === 'favicon-generator' || (slug === 'image-resizer' && resizeFit === 'fill')
+    const changeFrame = (next: FocalFrame) => { setFrame(next); setSocialX(Math.round(next.x)); setSocialY(Math.round(next.y)) }
+    const editAgain = () => { setPreviewChoice('source'); focusPanel(slug === 'image-to-base64' ? 'upload' : 'settings', ['image-cropper','image-resizer','social-media-resizer','favicon-generator','jpg-to-pdf'].includes(slug) ? false : undefined) }
     const stageImageUrl = showingResult ? resultUrl : sourceUrl
     const targetWidth = slug === 'social-media-resizer' ? activePreset.width : resizeMode === 'percentage' && imageMeta ? Math.max(1, Math.round(imageMeta.width * percentageValue / 100)) : resizeWidth
     const targetHeight = slug === 'social-media-resizer' ? activePreset.height : resizeMode === 'percentage' && imageMeta ? Math.max(1, Math.round(imageMeta.height * percentageValue / 100)) : resizeHeight
@@ -1270,6 +1349,16 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       ? <><div className="img-favicon-grid" aria-label="Generated favicon sizes">{outputs.map(output => <FaviconCell key={output.name} output={output} />)}</div><p className="img-stage-caption">Generated sizes at actual pixels (large sizes scaled to fit) · ICO contains 16–64 px</p></>
       : showingTextResult
         ? <><div className="img-base64-text" aria-label="Base64 result preview" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>{base64OutputText.slice(0, 4000)}{base64OutputText.length > 4000 ? '…' : ''}</div><p className="img-stage-caption">{outputs[0].name} · {formatFileSize(outputs[0].blob.size)} · copy or download it in Step 3 · Edit again returns to the image</p></>
+      : showingCompare
+        ? <><StudioFrame width={imageMeta?.width || 4} height={imageMeta?.height || 3}>
+            <div className="img-compare" style={{ '--split': `${compare}%` } as CSSProperties}>
+              <img src={resultUrl} alt="Background removed result" draggable={false} />
+              <div className="img-compare-before" aria-hidden="true"><img src={sourceUrl} alt="" draggable={false} /></div>
+              <span className="img-compare-label is-before">Original</span><span className="img-compare-label is-after">Result</span>
+              <div className="img-compare-divider" aria-hidden="true"><span className="img-compare-handle">‹ ›</span></div>
+              <input className="img-compare-slider" type="range" min="3" max="97" step="0.1" value={compare} onChange={event => setCompare(Number(event.target.value))} aria-label="Drag to compare original and background-removed image" />
+            </div>
+          </StudioFrame><p className="img-stage-caption">Drag the handle in the middle to compare · Result shows the cut-out only</p></>
       : slug === 'image-cropper' && sourceUrl && !showingResult
         ? <><StudioFrame width={imageMeta?.width || 4} height={imageMeta?.height || 3} frameRef={cropStage} onPointerDown={beginCropGesture} guides={{ x: centerGuides?.x || shapeGuides?.x || Math.abs(crop.x + crop.width / 2 - 0.5) < 0.02, y: centerGuides?.y || shapeGuides?.y || Math.abs(crop.y + crop.height / 2 - 0.5) < 0.02 }}>
             <img src={sourceUrl} alt="Image being cropped" draggable={false} style={adjustmentsActive ? { filter: adjustFilter } : undefined} />
@@ -1280,11 +1369,12 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
             </div>
           </StudioFrame><p className="img-stage-caption">Drag inside to move · drag a handle to resize · drag outside for a new selection · Esc or click outside hides handles{imageMeta ? ` · Selection ${Math.round(crop.width * imageMeta.width)} × ${Math.round(crop.height * imageMeta.height)} px` : ''}</p></>
         : stageImageUrl || (slug === 'image-to-base64' && base64Mode === 'decode' && resultUrl)
-          ? <><StudioFrame width={frameWidth} height={frameHeight} guides={showingResult ? undefined : { x: centerGuides?.x || shapeGuides?.x, y: centerGuides?.y || shapeGuides?.y }} className={slug === 'image-resizer' && !showingResult ? 'img-frame-fill' : ''}>
-              <img src={slug === 'image-to-base64' && base64Mode === 'decode' ? resultUrl : stageImageUrl} alt={showingResult ? 'Processed result preview' : 'Source image preview'} draggable={false} style={{ ...(slug === 'social-media-resizer' && !showingResult ? { objectFit: socialFit === 'fill' ? 'cover' as const : 'contain' as const, objectPosition: `${socialX}% ${socialY}%`, background: socialBackground } : {}), ...(adjustmentsActive && !showingResult && slug !== 'favicon-generator' && slug !== 'image-to-base64' ? { filter: adjustFilter } : {}), ...(slug === 'favicon-generator' && !showingResult ? { background: faviconBackground === 'transparent' ? undefined : faviconBackground, borderRadius: faviconMask === 'circle' ? '50%' : faviconMask === 'rounded' ? '22%' : undefined, padding: `${faviconPadding}%`, boxSizing: 'border-box' as const } : {}) }} />
-              {!showingResult && watermarkOverlay}
-              {!showingResult && shapesOverlay}
-            </StudioFrame><p className="img-stage-caption">{showingResult && outputs[0] ? `${outputs[0].name}${resultDims ? ` · ${resultDims}` : ''} · ${formatFileSize(outputs[0].blob.size)}${outputs.length > 1 ? ` · +${outputs.length - 1} more in Export` : ''}` : files[0] ? `${files[0].name} · ${imageMeta ? `${imageMeta.width} × ${imageMeta.height} px · ` : ''}${formatFileSize(files[0].size)}` : decodedMeta ? `Decoded image · ${decodedMeta.width} × ${decodedMeta.height} px` : ''}{!showingResult && files.length > 1 ? ` · +${files.length - 1} more` : ''}{!showingResult && slug === 'social-media-resizer' ? ` · Output ${activePreset.width} × ${activePreset.height} px` : !showingResult && slug === 'image-resizer' ? ` · Output ${targetWidth} × ${targetHeight} px` : ''}</p></>
+          ? <><StudioFrame width={frameWidth} height={frameHeight} guides={showingResult ? undefined : { x: centerGuides?.x || shapeGuides?.x, y: centerGuides?.y || shapeGuides?.y }} className={slug === 'image-resizer' && !showingResult && resizeFit === 'stretch' ? 'img-frame-fill' : ''}>
+              <img src={slug === 'image-to-base64' && base64Mode === 'decode' ? resultUrl : stageImageUrl} alt={showingResult ? 'Processed result preview' : 'Source image preview'} draggable={false} style={{ ...(framingTool && !showingResult ? { objectFit: (slug === 'favicon-generator' && frame.zoom === 1 ? 'contain' : slug === 'social-media-resizer' && socialFit === 'fit' && frame.zoom === 1 ? 'contain' : 'cover') as 'cover' | 'contain', objectPosition: `${frame.x}% ${frame.y}%`, transform: `scale(${frame.zoom})`, transformOrigin: `${frame.x}% ${frame.y}%`, background: slug === 'social-media-resizer' ? socialBackground : undefined } : {}), ...(adjustmentsActive && !showingResult && slug !== 'favicon-generator' && slug !== 'image-to-base64' ? { filter: adjustFilter } : {}), ...(slug === 'favicon-generator' && !showingResult ? { background: faviconBackground === 'transparent' ? undefined : faviconBackground, borderRadius: faviconMask === 'circle' ? '50%' : faviconMask === 'rounded' ? '22%' : undefined, padding: `${faviconPadding}%`, boxSizing: 'border-box' as const } : {}) }} />
+              {!showingResult && framingTool && sourceUrl && <FocalLayer frame={frame} onChange={changeFrame} label={slug === 'favicon-generator' ? 'Position image inside icon' : 'Position image inside output frame'} />}
+              {(!showingResult || studioPanel === 'watermark') && watermarkOverlay}
+              {(!showingResult || studioPanel === 'shapes') && shapesOverlay}
+            </StudioFrame><p className="img-stage-caption">{showingResult && outputs[0] ? `${outputs[0].name}${resultDims ? ` · ${resultDims}` : ''} · ${formatFileSize(outputs[0].blob.size)}${outputs.length > 1 ? ` · +${outputs.length - 1} more in Export` : ''}` : files[0] ? `${files[0].name} · ${imageMeta ? `${imageMeta.width} × ${imageMeta.height} px · ` : ''}${formatFileSize(files[0].size)}` : decodedMeta ? `Decoded image · ${decodedMeta.width} × ${decodedMeta.height} px` : ''}{!showingResult && files.length > 1 ? ` · +${files.length - 1} more` : ''}{!showingResult && slug === 'social-media-resizer' ? ` · Output ${activePreset.width} × ${activePreset.height} px` : !showingResult && slug === 'image-resizer' ? ` · Output ${targetWidth} × ${targetHeight} px` : ''}{!showingResult && framingTool && sourceUrl ? ' · drag image to position, pinch to zoom' : ''}</p></>
           : emptyPreview
     const uploadPanel = <>
       <h3>{slug === 'image-to-base64' ? 'Choose a task' : 'Upload'}</h3>
@@ -1336,7 +1426,10 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
               <label className="file-field"><span>Height (px)</span><input type="number" min="1" max="12000" value={resizeHeight} onChange={event => { const height = Math.max(1, Math.min(12000, Number(event.target.value) || 1)); setResizeHeight(height); if (keepRatio && imageMeta) setResizeWidth(Math.max(1, Math.min(12000, Math.round(height / imageMeta.height * imageMeta.width)))) }} /></label>
             </div>
             <ChipGroup label="Aspect ratio" value={keepRatio ? 'keep' : 'free'} onChange={value => setKeepRatio(value === 'keep')} options={[{ value: 'keep', label: 'Keep ratio' }, { value: 'free', label: 'Exact size' }]} />
-            {!keepRatio && imageMeta && Math.abs(resizeWidth / resizeHeight - imageMeta.width / imageMeta.height) > 0.01 && <p className="img-note">Exact size differs from the original proportions, so the output will stretch. The preview shows the true result.</p>}</>}
+            <ChipGroup label="When proportions differ" value={resizeFit} onChange={value => setResizeFit(value as typeof resizeFit)} options={[{ value: 'fill', label: 'Fill frame', detail: 'Crop, no stretch' }, { value: 'stretch', label: 'Stretch', detail: 'Exact, may distort' }]} />
+            {resizeFit === 'fill'
+              ? <p className="img-note">Drag the image on the preview up, down, left or right to bring the important part into the frame; pinch or use +/− to zoom.</p>
+              : <p className="img-note">Stretch forces the exact size and can distort faces and shapes. Fill frame crops instead and keeps proportions true.</p>}</>}
         <ChipGroup label="Output format" value={outputFormat} onChange={setOutputFormat} options={formatOptions(true)} />
         <label className="file-field"><span>Encoding quality · {Math.round(quality * 100)}%</span><input type="range" min="0.3" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))} /></label>
         <dl className="img-stats"><div><dt>Original</dt><dd>{imageMeta ? `${imageMeta.width} × ${imageMeta.height} px` : '—'}</dd></div><div><dt>Output</dt><dd>{targetWidth} × {targetHeight} px</dd></div></dl>
@@ -1351,6 +1444,14 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         <ChipGroup label="Aspect ratio" value={cropAspect} onChange={changeCropAspect} options={[{ value: 'free', label: 'Freeform' }, { value: '1:1', label: '1:1', detail: 'Square' }, { value: '4:5', label: '4:5' }, { value: '3:2', label: '3:2' }, { value: '4:3', label: '4:3' }, { value: '16:9', label: '16:9' }, { value: '9:16', label: '9:16' }]} />
         <ChipGroup label="Output format" value={outputFormat} onChange={setOutputFormat} options={formatOptions(true)} />
         <label className="file-field"><span>Encoding quality · {Math.round(quality * 100)}%</span><input type="range" min="0.3" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))} /></label>
+        <div className="img-action-row" role="group" aria-label="Move and zoom crop selection">
+          <button type="button" className="img-secondary" aria-label="Move selection left" onClick={() => updateCropSelection({ ...crop, x: Math.max(0, crop.x - 0.02) })}>←</button>
+          <button type="button" className="img-secondary" aria-label="Move selection right" onClick={() => updateCropSelection({ ...crop, x: Math.min(1 - crop.width, crop.x + 0.02) })}>→</button>
+          <button type="button" className="img-secondary" aria-label="Move selection up" onClick={() => updateCropSelection({ ...crop, y: Math.max(0, crop.y - 0.02) })}>↑</button>
+          <button type="button" className="img-secondary" aria-label="Move selection down" onClick={() => updateCropSelection({ ...crop, y: Math.min(1 - crop.height, crop.y + 0.02) })}>↓</button>
+          <button type="button" className="img-secondary" aria-label="Zoom crop in" onClick={() => { const w = Math.max(0.05, crop.width / 1.2); const h = Math.max(0.05, crop.height / 1.2); updateCropSelection({ x: Math.max(0, Math.min(1 - w, crop.x + (crop.width - w) / 2)), y: Math.max(0, Math.min(1 - h, crop.y + (crop.height - h) / 2)), width: w, height: h }) }}>Zoom +</button>
+          <button type="button" className="img-secondary" aria-label="Zoom crop out" onClick={() => { const w = Math.min(1, crop.width * 1.2); const h = Math.min(1, crop.height * 1.2); updateCropSelection({ x: Math.max(0, Math.min(1 - w, crop.x - (w - crop.width) / 2)), y: Math.max(0, Math.min(1 - h, crop.y - (h - crop.height) / 2)), width: w, height: h }) }}>Zoom −</button>
+        </div>
         <div className="img-action-row"><button type="button" className="img-secondary" onClick={resetCropSelection}>Reset selection</button><button type="button" className="img-secondary" onClick={() => { setCrop({ x: 0, y: 0, width: 1, height: 1 }); setCropSelected(true) }}>Select all</button></div>
         <dl className="img-stats"><div><dt>Original</dt><dd>{imageMeta ? `${imageMeta.width} × ${imageMeta.height} px` : '—'}</dd></div><div><dt>Selection</dt><dd>{imageMeta ? `${Math.round(crop.width * imageMeta.width)} × ${Math.round(crop.height * imageMeta.height)} px` : '—'}</dd></div></dl>
         <p className="img-note">Centre guides appear when the selection (or watermark) is centred. Handles hide when you click outside the selection or press Esc; click the selection to show them again.</p>
@@ -1367,7 +1468,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           {['#ffffff', '#142338', '#087e64', '#d8b66e'].map(color => <button key={color} type="button" className={`img-chip${faviconBackground === color ? ' is-active' : ''}`} aria-pressed={faviconBackground === color} aria-label={`Background ${color}`} onClick={() => setFaviconBackground(color)}><span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 999, background: color, border: '1px solid rgba(0,0,0,.2)', verticalAlign: -2 }} /></button>)}
           <label className="img-chip" style={{ cursor: 'pointer' }}>Custom <input type="color" aria-label="Custom favicon background" value={faviconBackground === 'transparent' ? '#ffffff' : faviconBackground} onChange={event => setFaviconBackground(event.target.value)} style={{ width: 22, height: 18, padding: 0, border: 'none', background: 'none', verticalAlign: -4 }} /></label>
         </div><small>Circle/rounded masks clip the icon corners; padding keeps the logo clear of the edges at small sizes.</small></div>
-        <p className="img-note">Your logo is fitted inside each square without stretching. Keep important details centred because small icons have limited space. A square source of at least 512 × 512 px gives the sharpest result.</p>
+        <p className="img-note">Drag the image on the preview to position it inside the square; pinch or use +/− to zoom. Your logo is fitted inside each square without stretching. Keep important details centred because small icons have limited space. A square source of at least 512 × 512 px gives the sharpest result.</p>
       </>}
       {slug === 'social-media-resizer' && <>
         <ChipGroup label="Platform" value={socialPlatform} onChange={platform => { setSocialPlatform(platform); const first = socialImagePresets.find(item => item.platform === platform); if (first) setSocialPreset(first.id) }} options={Array.from(new Set(socialImagePresets.map(item => item.platform))).map(platform => ({ value: platform, label: platform }))} />
@@ -1376,9 +1477,10 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         </div></div>
         <ChipGroup label="Image fit" value={socialFit} onChange={value => setSocialFit(value as typeof socialFit)} options={[{ value: 'fill', label: 'Fill & crop' }, { value: 'fit', label: 'Fit + background' }]} />
         {socialFit === 'fill'
-          ? <><label className="file-field"><span>Horizontal crop position · {socialX}%</span><input type="range" min="0" max="100" value={socialX} onChange={event => setSocialX(Number(event.target.value))} /></label>
-            <label className="file-field"><span>Vertical crop position · {socialY}%</span><input type="range" min="0" max="100" value={socialY} onChange={event => setSocialY(Number(event.target.value))} /></label></>
+          ? <><label className="file-field"><span>Horizontal crop position · {socialX}%</span><input type="range" min="0" max="100" value={socialX} onChange={event => changeFrame({ ...frame, x: Number(event.target.value) })} /></label>
+            <label className="file-field"><span>Vertical crop position · {socialY}%</span><input type="range" min="0" max="100" value={socialY} onChange={event => changeFrame({ ...frame, y: Number(event.target.value) })} /></label></>
           : <label className="file-field"><span>Background colour</span><input type="color" value={socialBackground} onChange={event => setSocialBackground(event.target.value)} /></label>}
+        <label className="file-field"><span>Zoom · {Math.round(frame.zoom * 100)}%</span><input type="range" min="1" max="4" step="0.05" value={frame.zoom} aria-label="Zoom" onChange={event => changeFrame({ ...frame, zoom: Number(event.target.value) })} /><small>Or drag the image on the preview to position it and pinch to zoom.</small></label>
         <ChipGroup label="Output format" value={outputFormat} onChange={setOutputFormat} options={formatOptions(true)} />
         <label className="file-field"><span>Encoding quality · {Math.round(quality * 100)}%</span><input type="range" min="0.3" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))} /></label>
         <dl className="img-stats"><div><dt>Preset</dt><dd>{activePreset.platform} · {activePreset.name}</dd></div><div><dt>Output</dt><dd>{activePreset.width} × {activePreset.height} px</dd></div></dl>
@@ -1410,12 +1512,12 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     </>
     const watermarkPanel = <>
       <h3>Watermark</h3>
-      <WatermarkControls value={studioWatermark} onChange={changeWatermark} placeholder="e.g. © Your brand" note={slug === 'favicon-generator' ? 'Optional. The watermark is drawn on the square icon before resizing — at 16px it may be unreadable, so check the smallest sizes. Drag it on the preview to position it.' : slug === 'image-to-base64' ? 'Optional. Encoding re-encodes the image as PNG with the watermark included; decoding applies it to the downloaded image. Drag it on the preview to position it.' : 'Optional text or image watermark, included in the downloaded file without editing handles. Drag it on the preview to move, resize or rotate it; centre guides appear when it is centred.'} />
+      <WatermarkControls value={studioWatermark} onChange={changeWatermark} placeholder="e.g. © Your brand" note={slug === 'image-cropper' && outputs.length > 0 ? 'The cropped result is your base — add or move the watermark on it, then tap Crop image again to bake it into the download. Edit again returns to the selection on the original.' : slug === 'favicon-generator' ? 'Optional. The watermark is drawn on the square icon before resizing — at 16px it may be unreadable, so check the smallest sizes. Drag it on the preview to position it.' : slug === 'image-to-base64' ? 'Optional. Encoding re-encodes the image as PNG with the watermark included; decoding applies it to the downloaded image. Drag it on the preview to position it.' : 'Optional text or image watermark, included in the downloaded file without editing handles. Drag it on the preview to move, resize or rotate it; centre guides appear when it is centred.'} />
       <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>
     </>
     const shapesPanel = <>
       <h3>Shapes</h3>
-      <ShapePackControls shapes={shapes} selectedId={selectedShape} onChange={changeShapes} frameAspect={slug === 'image-cropper' && imageMeta ? (crop.width * imageMeta.width) / Math.max(1, crop.height * imageMeta.height) : frameWidth / Math.max(1, frameHeight)} note={slug === 'image-cropper' ? 'Shapes sit inside the crop selection and are baked into the cropped download exactly as previewed — handles and centre guides never export.' : slug === 'favicon-generator' ? 'Shapes are drawn on the square icon before resizing — check the smallest sizes, where fine shapes may disappear. Handles never export.' : slug === 'image-to-base64' ? 'Shapes are baked into the image before encoding (or onto the decoded download) exactly as previewed — handles never export.' : 'Shapes are baked into the downloaded image exactly as previewed — handles and centre guides never export.'} />
+      <ShapePackControls shapes={shapes} selectedId={selectedShape} onChange={changeShapes} frameAspect={slug === 'image-cropper' && imageMeta ? (crop.width * imageMeta.width) / Math.max(1, crop.height * imageMeta.height) : frameWidth / Math.max(1, frameHeight)} note={slug === 'image-cropper' && outputs.length > 0 ? 'The cropped result is your base — add or move shapes on it, then tap Crop image again to bake them into the download. Edit again returns to the selection on the original.' : slug === 'image-cropper' ? 'Shapes sit inside the crop selection and are baked into the cropped download exactly as previewed — handles and centre guides never export.' : slug === 'favicon-generator' ? 'Shapes are drawn on the square icon before resizing — check the smallest sizes, where fine shapes may disappear. Handles never export.' : slug === 'image-to-base64' ? 'Shapes are baked into the image before encoding (or onto the decoded download) exactly as previewed — handles never export.' : 'Shapes are baked into the downloaded image exactly as previewed — handles and centre guides never export.'} />
       <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>
     </>
     const exportPanel = <>
@@ -1463,12 +1565,13 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           <small>{busy ? 'Keep this tab open.' : outputsStale ? 'Settings changed since the last result. Re-run so the download matches.' : outputs.length > 0 ? 'Result ready in Step 3.' : 'Settings are preselected. Change only what you need, then tap this button.'}</small>
         </> : undefined}
         headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => focusPanel(outputs.length > 0 && !outputsStale ? 'export' : files.length > 0 && slug !== 'image-to-base64' ? 'settings' : 'upload')}><Download size={15} /> {outputs.length > 0 && !outputsStale ? 'Download' : files.length > 0 ? 'Options' : 'Upload'}</button></>}
-        stageLabel={showingAnyResult ? 'Result preview' : slug === 'image-cropper' ? 'Crop preview' : 'Live preview'}
+        stageLabel={showingCompare ? 'Compare preview' : showingAnyResult ? 'Result preview' : slug === 'image-cropper' ? 'Crop preview' : 'Live preview'}
         stageActions={<>
           {outputs.length > 0 && !outputsStale && (slug === 'background-remover'
             ? <div className="img-chip-row" role="group" aria-label="Compare original and result">
-                <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
+                <button type="button" className={`img-chip${previewChoice === 'compare' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'compare'} onClick={() => { setPreviewChoice('compare'); setCompare(50) }}>Compare</button>
                 <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Result</button>
+                <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
               </div>
             : showingAnyResult
               ? <button type="button" className="img-chip" onClick={editAgain}>Edit again</button>
@@ -1481,8 +1584,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : studioPanel === 'shapes' ? shapesPanel : exportPanel}
       </ImageStudioShell>
       {fullPreviewOpen && fullPreviewUrl && <ImageFullPreview title={`${tool.name} — full preview`} caption={showingFaviconResult ? `Largest generated icon (${largestFavicon?.name || 'source'}) at its true proportions.` : showingResult || (slug === 'image-to-base64' && base64Mode === 'decode' && previewChoice === 'result') ? 'Processed result at its true proportions.' : 'Source image with watermark at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
-        <FullPreviewFrame width={frameWidth} height={frameHeight} className={slug === 'image-resizer' && !showingResult ? 'img-full-frame-fill' : ''}>
-          <img src={fullPreviewUrl} alt={`${tool.name} full preview`} style={slug === 'social-media-resizer' && !showingResult ? { objectFit: socialFit === 'fill' ? 'cover' : 'contain', objectPosition: `${socialX}% ${socialY}%`, background: socialFit === 'fit' ? socialBackground : undefined } : undefined} />
+        <FullPreviewFrame width={frameWidth} height={frameHeight} className={slug === 'image-resizer' && !showingResult && resizeFit === 'stretch' ? 'img-full-frame-fill' : ''}>
+          <img src={fullPreviewUrl} alt={`${tool.name} full preview`} style={framingTool && !showingResult ? { objectFit: slug === 'favicon-generator' && frame.zoom === 1 ? 'contain' : slug === 'social-media-resizer' && socialFit === 'fit' && frame.zoom === 1 ? 'contain' : 'cover', objectPosition: `${frame.x}% ${frame.y}%`, transform: `scale(${frame.zoom})`, transformOrigin: `${frame.x}% ${frame.y}%`, background: slug === 'social-media-resizer' && socialFit === 'fit' ? socialBackground : undefined } : undefined} />
           {!showingAnyResult && !(slug === 'image-to-base64' && base64Mode === 'decode') && hasWatermark(studioWatermark) && <WatermarkOverlay value={fullWatermark} onChange={changeWatermark} interactive={false} color="#ffffff" />}
           {!showingAnyResult && !(slug === 'image-to-base64' && base64Mode === 'decode') && shapes.length > 0 && <ShapePackOverlay shapes={fullShapes} interactive={false} />}
         </FullPreviewFrame>

@@ -216,7 +216,7 @@ export async function compressPdf(file: File, quality: 'low' | 'medium' | 'high'
   } finally { await destroy() }
 }
 
-export type ImagePdfOptions = { pageSize: 'a4' | 'letter' | 'fit'; orientation: 'portrait' | 'landscape'; margin: number; scaling: 'fit' | 'fill'; background?: string }
+export type ImagePdfOptions = { pageSize: 'a4' | 'letter' | 'fit'; orientation: 'portrait' | 'landscape'; margin: number; scaling: 'fit' | 'fill'; background?: string; offsetX?: number; offsetY?: number; zoom?: number }
 export async function imagesToPdf(files: File[], options: ImagePdfOptions, onProgress: ProgressUpdate): Promise<LocalOutput> {
   if (!files.length) throw new Error('Choose at least one JPG or PNG image.')
   const { PDFDocument, rgb } = await import('pdf-lib')
@@ -254,10 +254,15 @@ export async function imagesToPdf(files: File[], options: ImagePdfOptions, onPro
     const margin = Math.min(Math.max(0, Number.isFinite(options.margin) ? options.margin : 0) * 72 / 25.4, Math.max(0, Math.min(pageWidth, pageHeight) / 2 - 18))
     const boxWidth = Math.max(1, pageWidth - margin * 2)
     const boxHeight = Math.max(1, pageHeight - margin * 2)
-    const scale = options.scaling === 'fill' ? Math.max(boxWidth / image.width, boxHeight / image.height) : Math.min(boxWidth / image.width, boxHeight / image.height)
+    const zoom = clampNumber(options.zoom ?? 1, 1, 4, 1)
+    const scale = (options.scaling === 'fill' ? Math.max(boxWidth / image.width, boxHeight / image.height) : Math.min(boxWidth / image.width, boxHeight / image.height)) * zoom
     const width = image.width * scale
     const height = image.height * scale
-    page.drawImage(image, { x: (pageWidth - width) / 2, y: (pageHeight - height) / 2, width, height })
+    // Focal pan: offsetX/offsetY are % from the top-left (default centre);
+    // PDF y grows upward, so the vertical fraction is inverted.
+    const focalX = clampNumber(options.offsetX ?? 50, 0, 100, 50)
+    const focalY = clampNumber(options.offsetY ?? 50, 0, 100, 50)
+    page.drawImage(image, { x: margin + (boxWidth - width) * focalX / 100, y: margin + (boxHeight - height) * (1 - focalY / 100), width, height })
     onProgress('Placing images on PDF pages', index + 1, files.length)
   }
   return { name: 'images-to-pdf.pdf', blob: new Blob([await document.save({ useObjectStreams: true })], { type: 'application/pdf' }), kind: 'pdf' }
@@ -625,7 +630,7 @@ export async function drawImageWatermark(context: CanvasRenderingContext2D, widt
 
 export type ImageAdjustments = { brightness?: number; contrast?: number; saturation?: number; grayscale?: number; blur?: number }
 export type AlphaMask = { alpha: Uint8Array; width: number; height: number }
-export type ImageOperationOptions = { shapes?: ShapeAnnotation[]; adjustments?: ImageAdjustments; watermark?: ImageWatermark; output: string; quality: number; targetBytes?: number; onProgress?: ProgressUpdate; width?: number; height?: number; crop?: { x: number; y: number; width: number; height: number }; background?: string; tolerance?: number; edge?: number; alphaMask?: AlphaMask; fitMode?: 'fit' | 'fill'; offsetX?: number; offsetY?: number; mode?: 'compress' | 'resize' | 'convert' | 'crop' | 'remove-background' | 'social' }
+export type ImageOperationOptions = { shapes?: ShapeAnnotation[]; adjustments?: ImageAdjustments; watermark?: ImageWatermark; output: string; quality: number; targetBytes?: number; onProgress?: ProgressUpdate; width?: number; height?: number; crop?: { x: number; y: number; width: number; height: number }; background?: string; tolerance?: number; edge?: number; alphaMask?: AlphaMask; fitMode?: 'fit' | 'fill'; offsetX?: number; offsetY?: number; zoom?: number; mode?: 'compress' | 'resize' | 'convert' | 'crop' | 'remove-background' | 'social' }
 
 export async function processImage(file: File, options: ImageOperationOptions): Promise<LocalOutput> {
   const image = await decodeImage(file)
@@ -646,20 +651,36 @@ export async function processImage(file: File, options: ImageOperationOptions): 
   } else if (options.mode === 'resize') {
     canvas.width = Math.max(1, Math.round(options.width || image.width))
     canvas.height = Math.max(1, Math.round(options.height || image.height))
-    context.filter = filter
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    if (options.fitMode === 'fill') {
+      // Cover-crop: scale to cover (× focal zoom), then pan by
+      // offsetX/offsetY % across the overflow (default centre).
+      context.fillStyle = options.background || '#ffffff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      const zoom = clampNumber(options.zoom ?? 1, 1, 4, 1)
+      const scale = Math.max(canvas.width / image.width, canvas.height / image.height) * zoom
+      const drawWidth = image.width * scale
+      const drawHeight = image.height * scale
+      const dx = (canvas.width - drawWidth) * clampNumber(options.offsetX ?? 50, 0, 100, 50) / 100
+      const dy = (canvas.height - drawHeight) * clampNumber(options.offsetY ?? 50, 0, 100, 50) / 100
+      context.filter = filter
+      context.drawImage(image, dx, dy, drawWidth, drawHeight)
+    } else {
+      context.filter = filter
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    }
   } else if (options.mode === 'social' && options.width && options.height) {
     canvas.width = options.width
     canvas.height = options.height
     context.fillStyle = options.background || '#ffffff'
     context.fillRect(0, 0, canvas.width, canvas.height)
-    const scale = options.fitMode === 'fit' ? Math.min(canvas.width / image.width, canvas.height / image.height) : Math.max(canvas.width / image.width, canvas.height / image.height)
+    const zoom = clampNumber(options.zoom ?? 1, 1, 4, 1)
+    const scale = (options.fitMode === 'fit' ? Math.min(canvas.width / image.width, canvas.height / image.height) : Math.max(canvas.width / image.width, canvas.height / image.height)) * zoom
     const drawWidth = image.width * scale
     const drawHeight = image.height * scale
     const rangeX = canvas.width - drawWidth
     const rangeY = canvas.height - drawHeight
-    const offsetX = Math.max(0, Math.min(100, options.offsetX ?? 50)) / 100
-    const offsetY = Math.max(0, Math.min(100, options.offsetY ?? 50)) / 100
+    const offsetX = clampNumber(options.offsetX ?? 50, 0, 100, 50) / 100
+    const offsetY = clampNumber(options.offsetY ?? 50, 0, 100, 50) / 100
     context.filter = filter
     context.drawImage(image, rangeX * offsetX, rangeY * offsetY, drawWidth, drawHeight)
   } else {
@@ -847,7 +868,7 @@ export async function canEncode(type: string): Promise<boolean> {
 
 export const FAVICON_SIZES = [16, 32, 48, 64, 128, 180, 192, 512]
 
-export async function makeFavicons(file: File, onProgress: ProgressUpdate, options: { watermark?: ImageWatermark; sizes?: number[]; shapes?: ShapeAnnotation[]; background?: string; padding?: number; mask?: 'none' | 'circle' | 'rounded' } = {}): Promise<LocalOutput[]> {
+export async function makeFavicons(file: File, onProgress: ProgressUpdate, options: { watermark?: ImageWatermark; sizes?: number[]; shapes?: ShapeAnnotation[]; background?: string; padding?: number; mask?: 'none' | 'circle' | 'rounded'; offsetX?: number; offsetY?: number; zoom?: number } = {}): Promise<LocalOutput[]> {
   const image = await decodeImage(file)
   const sizes = (options.sizes?.length ? options.sizes : FAVICON_SIZES).filter(size => FAVICON_SIZES.includes(size)).sort((a, b) => a - b)
   // Compose once at 512px with the source contained (never stretched) on a
@@ -870,10 +891,13 @@ export async function makeFavicons(file: File, onProgress: ProgressUpdate, optio
     if (options.background && options.background !== 'transparent') { masterContext.fillStyle = options.background; masterContext.fillRect(0, 0, 512, 512) }
   }
   const padding = Math.max(0, Math.min(40, options.padding ?? 0)) / 100
-  const fit = Math.min(512 / image.width, 512 / image.height) * (1 - padding * 2)
+  const zoom = clampNumber(options.zoom ?? 1, 1, 4, 1)
+  const fit = Math.min(512 / image.width, 512 / image.height) * (1 - padding * 2) * zoom
   const drawWidth = Math.max(1, Math.round(image.width * fit))
   const drawHeight = Math.max(1, Math.round(image.height * fit))
-  masterContext.drawImage(image, Math.round((512 - drawWidth) / 2), Math.round((512 - drawHeight) / 2), drawWidth, drawHeight)
+  const dx = Math.round((512 - drawWidth) * clampNumber(options.offsetX ?? 50, 0, 100, 50) / 100)
+  const dy = Math.round((512 - drawHeight) * clampNumber(options.offsetY ?? 50, 0, 100, 50) / 100)
+  masterContext.drawImage(image, dx, dy, drawWidth, drawHeight)
   if (options.watermark) await drawImageWatermark(masterContext, 512, 512, options.watermark)
   drawShapesCanvas(masterContext, options.shapes, 512, 512)
   image.close()

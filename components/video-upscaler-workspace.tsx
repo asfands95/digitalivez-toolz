@@ -95,6 +95,8 @@ export function VideoUpscalerWorkspace() {
   const [quality, setQuality] = useState<QualityLevel>('high')
   const [audioMode, setAudioMode] = useState<AudioMode>('keep')
   const [volume, setVolume] = useState(100)
+  // Compare by default after enhancing; the Result chip shows the
+  // enhanced video only, and Edit again returns to source/settings.
   const [previewChoice, setPreviewChoice] = useState<'source' | 'result' | 'compare'>('source')
   const [compare, setCompare] = useState(50)
   const compareSourceRef = useRef<HTMLVideoElement>(null)
@@ -612,8 +614,8 @@ export function VideoUpscalerWorkspace() {
       setResultName(outputName)
       setResultBytes(result.size)
       setElapsed((performance.now() - started) / 1000)
-      setPreviewChoice('result'); setCompare(50); focusPanel('export', false)
-      setStatus(`Video enhancement complete. ${processedFramesRef.current} frames were processed with ${mode === 'ai' ? 'AI Quality' : 'Fast Enhance'} and the file is ready.`)
+      setPreviewChoice('compare'); setCompare(50); focusPanel('export', false)
+      setStatus(`Video enhancement complete. ${processedFramesRef.current} frames were processed with ${mode === 'ai' ? 'AI Quality' : 'Fast Enhance'} — drag the handle to compare, or tap Result for the enhanced video only. The file is ready.`)
     } catch (cause) {
       await writable?.abort().catch(() => undefined)
       if (cause instanceof DOMException && cause.name === 'AbortError' && !cancelRef.current) {
