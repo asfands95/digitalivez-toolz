@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Camera, Check, Download, FileVideo2, LoaderCircle, MonitorX, Redo2, ShieldCheck, SlidersHorizontal, Sparkles, Undo2, Upload, Volume2, X } from 'lucide-react'
+import { Camera, Check, Download, FileVideo2, LoaderCircle, Redo2, ShieldCheck, SlidersHorizontal, Sparkles, Undo2, Upload, Volume2, X } from 'lucide-react'
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
 import { useStudioHistory } from '@/components/studio-history'
 import type { Conversion, Input, Output } from 'mediabunny'
-import { cancelUpscale, createUpscalerWorker, runUpscale } from '@/components/upscaler-worker-client'
+import { backendLabel, cancelUpscale, createUpscalerWorker, deviceHints, estimateSeconds, formatEstimate, hasWebGpuApi, probeWebGpu, runUpscale, type UpscaleBackend, type UpscaleMode, type WebGpuProbe } from '@/components/upscaler-worker-client'
 
 type OutputFormat = 'mp4' | 'webm'
 type QualityLevel = 'medium' | 'high' | 'very-high'
@@ -16,12 +16,30 @@ type FileHandle = { createWritable(): Promise<FileSystemWritableFileStream>; get
 type SaveWindow = Window & { showSaveFilePicker?: (options?: { suggestedName?: string; types?: { description: string; accept: Record<string, string[]> }[] }) => Promise<FileHandle> }
 
 const MODEL_NAME = 'Real-ESRGAN x4v3'
-const MAX_FILE_SIZE = 100 * 1024 * 1024
-const MAX_DURATION = 12
+const MAX_FILE_SIZE = 250 * 1024 * 1024
+// Fast Enhance (shader, no model) is the mobile-viable path: up to 60s of
+// 1080p60, output capped at 1440p on phones / 4K on desktop. AI Quality is
+// per-frame Real-ESRGAN: desktop WebGPU with the previous conservative caps,
+// and on phones only tiny clips (<=360p, <=5s, 2x) with WebGPU. AI on the
+// CPU (WASM) is disabled for video — it would take minutes per frame.
+const FAST_MAX_DURATION = 60
+const AI_MAX_DURATION = 12
+const AI_MOBILE_MAX_DURATION = 5
 const MAX_INPUT_PIXELS = 1920 * 1080
-const MAX_OUTPUT_PIXELS = 16_000_000
-const MAX_FRAMES = 300
+const AI_MOBILE_MAX_INPUT_PIXELS = 640 * 360
+const MAX_FPS = 60
+const FAST_MAX_FRAMES = 3600
+const AI_MAX_FRAMES = 300
 const MAX_BUFFER_BYTES = 120 * 1024 * 1024
+const FAST_FACTORS = [1.33, 1.5, 2, 4] as const
+const AI_FACTORS = [2, 4] as const
+
+function outputCaps(mode: UpscaleMode, mobile: boolean) {
+  if (mode === 'fast') return mobile ? { pixels: 2560 * 1440, maxDimension: 2560 } : { pixels: 3840 * 2160, maxDimension: 3840 }
+  return mobile ? { pixels: 1280 * 720, maxDimension: 1280 } : { pixels: 16_000_000, maxDimension: 7680 }
+}
+function even(value: number) { return Math.max(2, Math.round(value / 2) * 2) }
+function factorLabel(value: number) { return `${Number.isInteger(value) ? value : value.toFixed(2).replace(/0$/, '')}×` }
 
 function formatBytes(bytes: number) {
   return bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -34,9 +52,7 @@ function formatTime(seconds: number) {
 }
 
 function isMobileOrTablet() {
-  const userAgent = navigator.userAgent
-  const touchMac = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1
-  return /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle/i.test(userAgent) || touchMac
+  return deviceHints().mobile
 }
 
 export function VideoUpscalerWorkspace() {
@@ -48,16 +64,21 @@ export function VideoUpscalerWorkspace() {
   const currentJobRef = useRef<string | null>(null)
   const processedFramesRef = useRef(0)
   const cancelRef = useRef(false)
-  const [device, setDevice] = useState<'checking' | 'desktop' | 'unsupported'>('checking')
+  const [mobile, setMobile] = useState(false)
+  const [mode, setMode] = useState<UpscaleMode>('fast')
+  const [gpuProbe, setGpuProbe] = useState<WebGpuProbe | null>(null)
+  const [backend, setBackend] = useState<UpscaleBackend | null>(null)
+  const [backendThreads, setBackendThreads] = useState(0)
+  const modeChosenRef = useRef(false)
   const [file, setFile] = useState<File | null>(null)
   const [sourceUrl, setSourceUrl] = useState('')
   const [metadata, setMetadata] = useState<VideoMetadata | null>(null)
-  const [factor, setFactor] = useState<2 | 4>(2)
+  const [factor, setFactor] = useState<number>(2)
   const [format, setFormat] = useState<OutputFormat>('mp4')
   const [formats, setFormats] = useState<OutputFormat[]>([])
   const [error, setError] = useState('')
   const [status, setStatus] = useState('Choose a supported video to begin. Processing stays on this device.')
-  const [engineStatus, setEngineStatus] = useState('The AI model loads only when processing starts.')
+  const [engineStatus, setEngineStatus] = useState('Fast Enhance needs no download. The AI model loads only for AI Quality.')
   const [modelProgress, setModelProgress] = useState<{ loaded: number; total: number | null } | null>(null)
   const [processing, setProcessing] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -78,7 +99,18 @@ export function VideoUpscalerWorkspace() {
   const snapshotUrlRef = useRef('')
 
   useEffect(() => {
-    setDevice(isMobileOrTablet() ? 'unsupported' : 'desktop')
+    const isMobile = isMobileOrTablet()
+    setMobile(isMobile)
+    // Default: Fast Enhance on phones (AI per frame is not viable there) and
+    // wherever WebGPU is missing; AI Quality on desktop WebGPU. Switchable.
+    if (!isMobile && hasWebGpuApi()) setMode('ai')
+    let alive = true
+    void probeWebGpu().then(probe => {
+      if (!alive) return
+      setGpuProbe(probe)
+      if (!probe.available && !modeChosenRef.current) setMode('fast')
+    })
+    return () => { alive = false }
   }, [])
 
   useEffect(() => () => {
@@ -89,12 +121,104 @@ export function VideoUpscalerWorkspace() {
     if (snapshotUrlRef.current) URL.revokeObjectURL(snapshotUrlRef.current)
   }, [])
 
-  const supportedFactor = (value: 2 | 4) => Boolean(metadata && metadata.width * metadata.height * value * value <= MAX_OUTPUT_PIXELS)
+  const outputDims = (value: number = factor) => metadata ? { width: even(metadata.width * value), height: even(metadata.height * value) } : null
+  const estimatedFrames = metadata?.frameRate ? Math.ceil(metadata.duration * metadata.frameRate) : null
+  // Why a mode cannot run this clip, or null when it can. Fast Enhance is
+  // available everywhere within the load caps; AI Quality is gated by
+  // WebGPU and, on phones, by tiny-clip limits.
+  const modeBlockReason = (forMode: UpscaleMode): string | null => {
+    if (forMode === 'fast' || !metadata) return null
+    if (gpuProbe && !gpuProbe.available) return 'AI Quality video needs WebGPU, which this browser does not provide. The CPU path would take minutes per frame, so it is disabled for video — use Fast Enhance instead.'
+    if (mobile) {
+      if (metadata.width * metadata.height > AI_MOBILE_MAX_INPUT_PIXELS) return 'AI Quality on a phone is limited to 360p clips. Use Fast Enhance for this video, or AI Quality on a desktop with WebGPU.'
+      if (metadata.duration > AI_MOBILE_MAX_DURATION) return `AI Quality on a phone is limited to ${AI_MOBILE_MAX_DURATION}-second clips. Use Fast Enhance for this video.`
+    } else {
+      if (metadata.duration > AI_MAX_DURATION) return `AI Quality is limited to ${AI_MAX_DURATION}-second clips. Use Fast Enhance for longer videos.`
+      if (estimatedFrames && estimatedFrames > AI_MAX_FRAMES) return `AI Quality is limited to about ${AI_MAX_FRAMES} frames. Use Fast Enhance, or a shorter/lower-frame-rate clip.`
+    }
+    return null
+  }
+  const supportedFactor = (value: number, forMode: UpscaleMode = mode) => {
+    if (!metadata || modeBlockReason(forMode)) return false
+    if (forMode === 'ai' && mobile && value !== 2) return false
+    const dims = { width: even(metadata.width * value), height: even(metadata.height * value) }
+    const caps = outputCaps(forMode, mobile)
+    return dims.width * dims.height <= caps.pixels && Math.max(dims.width, dims.height) <= caps.maxDimension
+  }
+  const defaultFactor = (forMode: UpscaleMode, details: VideoMetadata, isMobile: boolean) => {
+    const options = forMode === 'ai' ? [2, 1.5, 1.33] : [2, 1.5, 1.33]
+    const caps = outputCaps(forMode, isMobile)
+    for (const value of options) {
+      if (forMode === 'ai' && value !== 2) continue
+      const width = even(details.width * value)
+      const height = even(details.height * value)
+      if (width * height <= caps.pixels && Math.max(width, height) <= caps.maxDimension) return value
+    }
+    return forMode === 'ai' ? 2 : 1.33
+  }
+  const chooseMode = (next: UpscaleMode) => {
+    modeChosenRef.current = true
+    setMode(next)
+    setError('')
+    releaseResult()
+    if (metadata && !supportedFactor(factor, next)) setFactor(defaultFactor(next, metadata, mobile))
+    if (next === 'ai' && factor < 2) setFactor(2)
+  }
+  const estimate = metadata ? estimateSeconds({
+    mode,
+    inputPixels: metadata.width * metadata.height,
+    outputPixels: (outputDims()?.width ?? metadata.width) * (outputDims()?.height ?? metadata.height),
+    frames: estimatedFrames ?? Math.ceil(metadata.duration * 30),
+    backend,
+    webGpuAvailable: gpuProbe?.available ?? hasWebGpuApi(),
+    shaderF16: gpuProbe?.shaderF16,
+    mobile,
+  }) : null
+
+  // Keep the selected scale valid when mode/device/clip changes under it
+  // (e.g. WebGPU probe resolving to unavailable flips AI -> Fast).
+  useEffect(() => {
+    if (!metadata || processing) return
+    if (!supportedFactor(factor)) {
+      const next = defaultFactor(mode, metadata, mobile)
+      if (next !== factor) setFactor(next)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, metadata, mobile])
+
+  // Re-probe encoders whenever the actual output dimensions change.
+  useEffect(() => {
+    if (!metadata) return
+    let alive = true
+    const dims = outputDims(factor)
+    if (!dims) return
+    void (async () => {
+      try {
+        const { canEncodeAudio, canEncodeVideo, Quality } = await import('mediabunny')
+        const options = { width: dims.width, height: dims.height, frameRate: metadata.frameRate ?? undefined, quality: new Quality(quality) }
+        const [mp4Video, mp4Audio, webmVideo, webmAudio] = await Promise.all([
+          canEncodeVideo('avc', options),
+          metadata.hasAudio ? canEncodeAudio('aac') : Promise.resolve(true),
+          canEncodeVideo('vp8', options),
+          metadata.hasAudio ? canEncodeAudio('opus') : Promise.resolve(true),
+        ])
+        if (!alive) return
+        const available: OutputFormat[] = []
+        if (mp4Video && mp4Audio) available.push('mp4')
+        if (webmVideo && webmAudio) available.push('webm')
+        setFormats(available)
+        setFormat(current => available.includes(current) ? current : (available[0] ?? current))
+      } catch { /* start-of-processing probe remains authoritative */ }
+    })()
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [factor, mode, metadata, quality])
 
   const history = useStudioHistory(
-    { factor, format, quality, audioMode, volume },
+    { factor, format, quality, audioMode, volume, mode },
     snapshot => {
-      setFactor(snapshot.factor as 2 | 4)
+      setFactor(snapshot.factor as number)
+      if (snapshot.mode) { modeChosenRef.current = true; setMode(snapshot.mode as UpscaleMode) }
       setFormat(snapshot.format as OutputFormat)
       setQuality(snapshot.quality as QualityLevel)
       setAudioMode(snapshot.audioMode as AudioMode)
@@ -114,11 +238,11 @@ export function VideoUpscalerWorkspace() {
   }
 
   const loadVideo = async (nextFile: File) => {
-    if (device !== 'desktop') return
+    if (processing) return
     setError('')
     releaseResult()
     if (nextFile.size > MAX_FILE_SIZE) {
-      setError('This video is larger than the 100 MB safety limit. Choose a smaller file.')
+      setError('This video is larger than the 250 MB safety limit. Choose a smaller file.')
       return
     }
     if (!/\.(mp4|mov|webm|m4v|mkv)$/i.test(nextFile.name) && !nextFile.type.startsWith('video/')) {
@@ -151,27 +275,44 @@ export function VideoUpscalerWorkspace() {
       } catch {
         frameRate = null
       }
-      if (duration > MAX_DURATION) throw new Error(`Videos are limited to ${MAX_DURATION} seconds to keep browser memory use bounded. Trim the source first and try again.`)
+      if (duration > FAST_MAX_DURATION) throw new Error(`Videos are limited to ${FAST_MAX_DURATION} seconds to keep browser memory use bounded. Trim the source first and try again.`)
       if (width * height > MAX_INPUT_PIXELS) throw new Error('This video exceeds the 1080p input-resolution safety limit.')
-      if (frameRate && frameRate > 30) throw new Error('Videos above 30 frames per second exceed the current frame-processing limit.')
-      if (frameRate && duration * frameRate > MAX_FRAMES) throw new Error(`This video is estimated to contain more than ${MAX_FRAMES} frames. Choose a shorter clip or a lower frame-rate source.`)
+      if (frameRate && frameRate > MAX_FPS) throw new Error(`Videos above ${MAX_FPS} frames per second exceed the current frame-processing limit.`)
+      if (frameRate && duration * frameRate > FAST_MAX_FRAMES) throw new Error(`This video is estimated to contain more than ${FAST_MAX_FRAMES} frames. Choose a shorter clip or a lower frame-rate source.`)
 
+      const details = { duration, width, height, hasAudio: Boolean(audioTrack), mimeType, codec: codec || 'Unknown', frameRate }
+      const isMobile = isMobileOrTablet()
+      // A clip AI Quality cannot take (too long/large) loaded under the
+      // desktop AI default switches to Fast Enhance instead of failing the
+      // encoder probe at AI output dimensions. An explicit AI choice is kept
+      // and explained by the mode block reason instead.
+      const aiBlocked = mode === 'ai' && (isMobile
+        ? width * height > AI_MOBILE_MAX_INPUT_PIXELS || duration > AI_MOBILE_MAX_DURATION
+        : duration > AI_MAX_DURATION || (frameRate !== null && duration * frameRate > AI_MAX_FRAMES))
+      const effectiveMode: UpscaleMode = aiBlocked && !modeChosenRef.current ? 'fast' : mode
+      if (effectiveMode !== mode) setMode(effectiveMode)
+      const initialFactor = defaultFactor(effectiveMode, details, isMobile)
+      // Probe encoders at the actual output dimensions: a browser that can
+      // encode 720p may still refuse 1440p/4K, and that must surface before
+      // processing, not after minutes of frame work.
+      const probeWidth = even(width * initialFactor)
+      const probeHeight = even(height * initialFactor)
+      const probeOptions = { width: probeWidth, height: probeHeight, frameRate: frameRate ?? undefined }
       const [mp4Video, mp4Audio, webmVideo, webmAudio] = await Promise.all([
-        canEncodeVideo('avc'),
+        canEncodeVideo('avc', probeOptions),
         audioTrack ? canEncodeAudio('aac') : Promise.resolve(true),
-        canEncodeVideo('vp8'),
+        canEncodeVideo('vp8', probeOptions),
         audioTrack ? canEncodeAudio('opus') : Promise.resolve(true),
       ])
       const available: OutputFormat[] = []
       if (mp4Video && mp4Audio) available.push('mp4')
       if (webmVideo && webmAudio) available.push('webm')
-      if (!available.length) throw new Error('This browser cannot encode a supported output while preserving the detected audio track. Try current desktop Chrome or Edge.')
+      if (!available.length) throw new Error(`This browser cannot encode ${probeWidth} × ${probeHeight} output while preserving the detected audio track — this device's encoder may cap below that size. Try a smaller source clip or current Chrome or Edge.`)
 
-      const details = { duration, width, height, hasAudio: Boolean(audioTrack), mimeType, codec: codec || 'Unknown', frameRate }
       setMetadata(details)
       setFormats(available)
       setFormat(available.includes('mp4') ? 'mp4' : 'webm')
-      setFactor(2)
+      setFactor(initialFactor)
       if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current)
       const url = URL.createObjectURL(nextFile)
       sourceUrlRef.current = url
@@ -179,10 +320,10 @@ export function VideoUpscalerWorkspace() {
       setFile(nextFile)
       setProcessedFrames(0)
       processedFramesRef.current = 0
-      history.reset({ factor: 2, format: available.includes('mp4') ? 'mp4' : 'webm', quality, audioMode, volume })
+      history.reset({ factor: initialFactor, format: available.includes('mp4') ? 'mp4' : 'webm', quality, audioMode, volume, mode: effectiveMode })
       setPreviewChoice('source')
       setPanel('enhance')
-      setStatus('Video ready. Choose a supported enlargement factor and process the clip.')
+      setStatus(effectiveMode === 'ai' ? 'Video ready. AI Quality enhances every frame on your GPU.' : 'Video ready. Fast Enhance upscales and sharpens every frame in seconds.')
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'This video could not be prepared for local processing.'
       setError(message)
@@ -209,11 +350,12 @@ export function VideoUpscalerWorkspace() {
     processedFramesRef.current = 0
     setModelProgress(null)
     setError('')
-    setEngineStatus('The AI model loads only when processing starts.')
+    setEngineStatus('Fast Enhance needs no download. The AI model loads only for AI Quality.')
+    setBackend(null)
     setStatus('Choose a supported video to begin. Processing stays on this device.')
     setPreviewChoice('source')
     setPanel('upload')
-    history.reset({ factor: 2, format, quality, audioMode, volume })
+    history.reset({ factor: 2, format, quality, audioMode, volume, mode })
     releaseResult()
   }
 
@@ -237,7 +379,13 @@ export function VideoUpscalerWorkspace() {
   }
 
   const startProcessing = async () => {
-    if (!file || !metadata || processing || !supportedFactor(factor)) return
+    if (!file || !metadata || processing) return
+    const blockReason = modeBlockReason(mode)
+    if (blockReason) { setError(blockReason); return }
+    if (!supportedFactor(factor)) {
+      setError(`The ${factorLabel(factor)} output exceeds the ${mode === 'fast' ? (mobile ? '1440p phone' : '4K') : 'AI Quality'} output limit for this video. Choose a smaller scale${mode === 'ai' ? ' or Fast Enhance' : ''}.`)
+      return
+    }
     setError('')
     releaseResult()
     setProcessing(true)
@@ -246,7 +394,7 @@ export function VideoUpscalerWorkspace() {
     setProcessedFrames(0)
     processedFramesRef.current = 0
     setModelProgress(null)
-    setEngineStatus('Preparing the local AI model…')
+    setEngineStatus(mode === 'ai' ? 'Preparing the local AI model…' : 'Preparing Fast Enhance…')
     setStatus('Preparing the source video and checking export compatibility…')
     const started = performance.now()
     const jobId = crypto.randomUUID()
@@ -254,10 +402,15 @@ export function VideoUpscalerWorkspace() {
     cancelRef.current = false
 
     const saveWindow = window as SaveWindow
-    const predictedSize = file.size * factor * factor
+    const dims = mode === 'ai' ? { width: metadata.width * factor, height: metadata.height * factor } : outputDims(factor) ?? { width: metadata.width, height: metadata.height }
+    // Estimate encoded size from output pixels/frame-rate/duration rather
+    // than source file size (a highly compressed source can still produce a
+    // large export, and vice versa).
+    const bitsPerPixel = quality === 'very-high' ? 0.16 : quality === 'high' ? 0.11 : 0.07
+    const predictedSize = (dims.width * dims.height * (metadata.frameRate ?? 30) * metadata.duration * bitsPerPixel) / 8
     const directToDisk = predictedSize > MAX_BUFFER_BYTES && typeof saveWindow.showSaveFilePicker === 'function'
     if (predictedSize > MAX_BUFFER_BYTES && !directToDisk) {
-      setError('This export is likely to use too much browser memory. Try a smaller source or a current desktop Chrome/Edge browser with direct-to-disk saving.')
+      setError(`This export is estimated at about ${formatBytes(predictedSize)}, too much to hold in browser memory here. Try a shorter clip, a smaller scale, or Medium encoding quality${mobile ? '' : ', or desktop Chrome/Edge with direct-to-disk saving'}.`)
       setStatus('Export was stopped before processing to protect browser memory.')
       setProcessing(false)
       currentJobRef.current = null
@@ -270,8 +423,17 @@ export function VideoUpscalerWorkspace() {
     let output: Output | null = null
 
     try {
+      const { canEncodeVideo, canEncodeAudio, Quality: ProbeQuality } = await import('mediabunny')
+      const canEncode = await canEncodeVideo(format === 'mp4' ? 'avc' : 'vp8', {
+        width: dims.width,
+        height: dims.height,
+        frameRate: metadata.frameRate ?? undefined,
+        quality: new ProbeQuality(quality),
+      })
+      const canEncodeSound = !metadata.hasAudio || audioMode === 'remove' || await canEncodeAudio(format === 'mp4' ? 'aac' : 'opus')
+      if (!canEncode || !canEncodeSound) throw new Error(`This browser cannot encode ${dims.width} × ${dims.height} ${format.toUpperCase()}${metadata.hasAudio && audioMode === 'keep' ? ' with the detected audio' : ''}. Choose a smaller scale or the other output format.`)
       const extension = format === 'mp4' ? 'mp4' : 'webm'
-      const outputName = `digitalivez-upscaled-video-${factor}x.${extension}`
+      const outputName = `digitalivez-upscaled-video-${factorLabel(factor).replace('×', 'x')}.${extension}`
       let target: import('mediabunny').BufferTarget | import('mediabunny').StreamTarget
       let handle: FileHandle | null = null
       if (directToDisk && saveWindow.showSaveFilePicker) {
@@ -300,7 +462,8 @@ export function VideoUpscalerWorkspace() {
       const processFrame = (sample: import('mediabunny').VideoSample) => {
         const work = queue.then(async () => {
           if (cancelRef.current) throw new Error('Processing cancelled.')
-          if (processedFramesRef.current >= MAX_FRAMES) throw new Error(`The video exceeded the ${MAX_FRAMES}-frame safety limit. Use a shorter clip.`)
+          const frameLimit = mode === 'ai' ? AI_MAX_FRAMES : FAST_MAX_FRAMES
+          if (processedFramesRef.current >= frameLimit) throw new Error(`The video exceeded the ${frameLimit}-frame safety limit for ${mode === 'ai' ? 'AI Quality' : 'Fast Enhance'}. Use a shorter clip${mode === 'ai' ? ' or Fast Enhance' : ''}.`)
           if (!Number.isFinite(sample.timestamp) || sample.timestamp < lastFrameTimestamp) throw new Error(`Frame ${processedFramesRef.current + 1} had an invalid or out-of-order timestamp. Export was stopped rather than silently changing video timing.`)
           lastFrameTimestamp = sample.timestamp
           if (!Number.isSafeInteger(sample.displayWidth) || !Number.isSafeInteger(sample.displayHeight) || sample.displayWidth < 1 || sample.displayHeight < 1) throw new Error(`Frame ${processedFramesRef.current + 1} has invalid dimensions; export was stopped.`)
@@ -312,23 +475,36 @@ export function VideoUpscalerWorkspace() {
           const frameId = `${jobId}-${processedFramesRef.current + 1}`
           const enhanced = await runUpscale(modelWorker, frameId, frame, factor, message => {
             if (message.type === 'status') setEngineStatus(message.message)
+            if (message.type === 'backend') { setBackend(message.backend); setBackendThreads(message.threads) }
             if (message.type === 'model-progress') {
               setModelProgress({ loaded: message.loaded, total: message.total })
               setEngineStatus('Downloading the AI model. Your video frames remain on this device.')
             }
+          }, {
+            mode,
+            lightweight: true,
+            requireGpu: mode === 'ai',
+            ...(mode === 'fast' ? { targetWidth: dims.width, targetHeight: dims.height } : {}),
           })
           if (cancelRef.current) {
             enhanced.image.close()
             throw new Error('Processing cancelled.')
           }
-          const expectedWidth = sample.displayWidth * factor
-          const expectedHeight = sample.displayHeight * factor
+          const expectedWidth = mode === 'fast' ? dims.width : sample.displayWidth * factor
+          const expectedHeight = mode === 'fast' ? dims.height : sample.displayHeight * factor
           if (enhanced.width !== expectedWidth || enhanced.height !== expectedHeight || enhanced.image.width !== expectedWidth || enhanced.image.height !== expectedHeight) {
             enhanced.image.close()
             throw new Error(`Frame ${processedFramesRef.current + 1} did not produce the expected ${expectedWidth} × ${expectedHeight} output. The export was stopped rather than including an incomplete frame.`)
           }
           processedFramesRef.current++
-          if (processedFramesRef.current % 2 === 0 || processedFramesRef.current === 1) setProcessedFrames(processedFramesRef.current)
+          if (processedFramesRef.current % 2 === 0 || processedFramesRef.current === 1) {
+            setProcessedFrames(processedFramesRef.current)
+            if (estimatedFrames && processedFramesRef.current > 2 && processedFramesRef.current < estimatedFrames) {
+              const elapsedSec = (performance.now() - started) / 1000
+              const etaSec = Math.max(1, Math.round((elapsedSec / processedFramesRef.current) * (estimatedFrames - processedFramesRef.current)))
+              setStatus(`Enhancing and encoding… frame ${processedFramesRef.current} of about ${estimatedFrames} · about ${etaSec < 90 ? `${etaSec} sec` : `${Math.round(etaSec / 60)} min`} left. Keep this tab open.`)
+            }
+          }
           return enhanced.image
         })
         queue = work.then(() => undefined, () => undefined)
@@ -344,8 +520,8 @@ export function VideoUpscalerWorkspace() {
         video: {
           codec: format === 'mp4' ? 'avc' : 'vp8',
           quality: new Quality(quality),
-          processedWidth: metadata.width * factor,
-          processedHeight: metadata.height * factor,
+          processedWidth: dims.width,
+          processedHeight: dims.height,
           maximumPacketCount: 1,
           process: processFrame,
         },
@@ -380,15 +556,16 @@ export function VideoUpscalerWorkspace() {
       const expectedAudio = audioMode === 'keep' ? audioTrack : null
       const discardedRequiredTrack = conversion.discardedTracks.some(({ track, reason }) => track === videoTrack || (expectedAudio && track === expectedAudio && reason !== 'discarded_by_user'))
       if (!conversion.utilizedTracks.includes(videoTrack) || (expectedAudio && !conversion.utilizedTracks.includes(expectedAudio)) || discardedRequiredTrack) {
-        throw new Error('The browser could not keep the video and detected audio tracks in the selected output. Choose another format or desktop browser.')
+        throw new Error('The browser could not keep the video and detected audio tracks in the selected output. Choose another format or a smaller scale.')
       }
       if (cancelRef.current) throw new Error('Processing cancelled.')
       conversion.onProgress = value => {
         const percent = Math.max(0, Math.min(99, Math.floor(value * 100)))
         setProgress(percent)
-        setStatus(`Enhancing and encoding video frames… ${percent}%`)
       }
-      setStatus(`Processing with ${MODEL_NAME}. This can take several minutes on some computers.`)
+      setStatus(mode === 'ai'
+        ? `Processing about ${estimatedFrames ?? '—'} frames with ${MODEL_NAME} on your GPU. Keep this tab open.`
+        : `Fast Enhance: about ${estimatedFrames ?? '—'} frames, estimated ${estimate ? formatEstimate(estimate) : 'a short time'}. Keep this tab open.`)
       await conversion.execute()
       if (cancelRef.current) throw new Error('Processing cancelled.')
       if (processedFramesRef.current < 1) throw new Error('The conversion produced no successfully enhanced frames. No export was created.')
@@ -402,7 +579,7 @@ export function VideoUpscalerWorkspace() {
       } else {
         const buffer = (target as InstanceType<typeof BufferTarget>).buffer
         if (!buffer) throw new Error('The conversion finished but no video file was produced.')
-        if (buffer.byteLength > MAX_BUFFER_BYTES) throw new Error('The output exceeded the browser memory limit. Use direct-to-disk saving in desktop Chrome or Edge.')
+        if (buffer.byteLength > MAX_BUFFER_BYTES) throw new Error('The output exceeded the browser memory limit. Try a shorter clip, a smaller scale, or Medium encoding quality.')
         result = new File([buffer], outputName, { type: format === 'mp4' ? 'video/mp4' : 'video/webm' })
       }
       const nextUrl = URL.createObjectURL(result)
@@ -412,7 +589,7 @@ export function VideoUpscalerWorkspace() {
       setResultBytes(result.size)
       setElapsed((performance.now() - started) / 1000)
       setPreviewChoice('result')
-      setStatus(`Video enhancement complete. ${processedFramesRef.current} frames were processed and the file is ready.`)
+      setStatus(`Video enhancement complete. ${processedFramesRef.current} frames were processed with ${mode === 'ai' ? 'AI Quality' : 'Fast Enhance'} and the file is ready.`)
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') {
         setStatus('Save dialog cancelled. No video was processed.')
@@ -451,7 +628,7 @@ export function VideoUpscalerWorkspace() {
 
   const progressValue = modelProgress?.total ? Math.min(100, (modelProgress.loaded / modelProgress.total) * 100) : null
   const showingResult = previewChoice === 'result' && Boolean(resultUrl)
-  const canProcess = Boolean(device === 'desktop' && file && metadata && !processing && supportedFactor(factor))
+  const canProcess = Boolean(file && metadata && !processing && supportedFactor(factor))
   const panels = [
     { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
     { id: 'enhance', label: 'Enhance', icon: <SlidersHorizontal size={18} /> },
@@ -459,45 +636,37 @@ export function VideoUpscalerWorkspace() {
     { id: 'export', label: 'Export', icon: <Download size={18} /> },
   ]
 
-  const dropzone = <div className="vid-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const dropped = event.dataTransfer.files[0]; if (dropped) void loadVideo(dropped) }}>
+  const dropzone = <div className="vid-dropzone">
     <input ref={inputRef} type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm,.m4v,.mkv" onChange={event => { const selected = event.target.files?.[0]; if (selected) void loadVideo(selected); event.currentTarget.value = '' }} aria-label="Choose a video to upscale" />
     <span className="vid-drop-icon"><FileVideo2 size={28} aria-hidden="true" /></span>
     <strong>{file ? 'Replace video' : 'Drop a video here'}</strong>
-    <span>MP4, WebM, or compatible MOV · up to 100 MB</span>
+    <span>MP4, WebM, or compatible MOV · up to 250 MB</span>
     <button type="button" className="img-primary" onClick={() => inputRef.current?.click()}>Browse video</button>
-    <small>Limits: 12 seconds, 1080p input, 30 fps, and 300 frames. The AI model (about 5 MB) loads only when processing starts.</small>
+    <small>Fast Enhance: up to 60 seconds, 1080p, 60 fps — works on phones, no download. AI Quality: desktop WebGPU (tiny clips on phones), model loads only when used.</small>
   </div>
 
-  const preview = device === 'checking'
-    ? <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><LoaderCircle size={30} className="vid-spin" /><strong>Checking device support…</strong></div></div>
-    : device === 'unsupported'
-      ? <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><MonitorX size={30} /><strong>PC only — open this page on a desktop or laptop</strong><span>The Digitalivez Video Upscaler enhances every frame with AI in your browser and does not support mobile phones or tablets. Your video is never uploaded.</span></div></div>
-      : file && sourceUrl
-        ? <>
-            <StudioFrame width={metadata ? metadata.width * (showingResult ? factor : 1) : 16} height={metadata ? metadata.height * (showingResult ? factor : 1) : 9} className="vid-frame">
-              <video key={showingResult ? 'result' : 'source'} ref={stageVideoRef} src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label={showingResult ? 'Enhanced video preview' : 'Original video preview'} />
-            </StudioFrame>
-            <p className="img-stage-caption">{file.name}{metadata ? ` · ${metadata.width.toLocaleString()} × ${metadata.height.toLocaleString()} px${showingResult ? ` → ${(metadata.width * factor).toLocaleString()} × ${(metadata.height * factor).toLocaleString()} px enhanced` : ''} · ${formatTime(metadata.duration)} · ${formatBytes(file.size)}` : ''}</p>
-          </>
-        : <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><Sparkles size={30} /><strong>Choose a video to begin</strong><span>Real-ESRGAN enhances each decoded frame on this computer. Preview, progress and the result appear here complete at true proportions.</span></div></div>
+  const preview = file && sourceUrl
+    ? <>
+        <StudioFrame width={metadata ? (showingResult ? (outputDims()?.width ?? metadata.width) : metadata.width) : 16} height={metadata ? (showingResult ? (outputDims()?.height ?? metadata.height) : metadata.height) : 9} className="vid-frame">
+          <video key={showingResult ? 'result' : 'source'} ref={stageVideoRef} src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label={showingResult ? 'Enhanced video preview' : 'Original video preview'} />
+        </StudioFrame>
+        <p className="img-stage-caption">{file.name}{metadata ? ` · ${metadata.width.toLocaleString()} × ${metadata.height.toLocaleString()} px${showingResult && outputDims() ? ` → ${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px enhanced` : ''} · ${formatTime(metadata.duration)} · ${formatBytes(file.size)}` : ''}</p>
+      </>
+    : <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><Sparkles size={30} /><strong>Choose a video to begin</strong><span>Fast Enhance works on phones and desktops in seconds; AI Quality reconstructs detail frame by frame on a WebGPU desktop. Your video is never uploaded.</span></div></div>
 
   const uploadPanel = <>
     <h3>Upload</h3>
-    {device === 'unsupported'
-      ? <><p className="vid-warning">PC ONLY — The Digitalivez Video Upscaler is a browser-based video processing tool designed for desktop and laptop computers. It currently does not support mobile phones or tablets. Please open this page on a PC to upscale your videos.</p><p className="img-note">Current desktop Chrome or Edge is recommended, especially with WebGPU. Nothing is uploaded: frames are enhanced locally.</p></>
-      : <>
-        {dropzone}
-        {file && metadata && <dl className="img-stats">
-          <div><dt>File</dt><dd>{file.name}</dd></div>
-          <div><dt>Dimensions</dt><dd>{metadata.width.toLocaleString()} × {metadata.height.toLocaleString()} px</dd></div>
-          <div><dt>Duration</dt><dd>{formatTime(metadata.duration)}{metadata.frameRate ? ` · ${metadata.frameRate.toFixed(1)} fps · ~${Math.ceil(metadata.duration * metadata.frameRate)} frames` : ''}</dd></div>
-          <div><dt>Size</dt><dd>{formatBytes(file.size)}</dd></div>
-          <div><dt>Audio</dt><dd>{metadata.hasAudio ? 'Audio track detected' : 'No audio track'}</dd></div>
-          <div><dt>Codec</dt><dd>{metadata.codec}</dd></div>
-        </dl>}
-        {file && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void clearVideo()} disabled={processing}><X size={15} /> Remove video</button>{metadata && <button type="button" className="img-primary" onClick={() => setPanel('enhance')}>Enhance settings</button>}</div>}
-        <p className="img-note"><ShieldCheck size={14} /> On-device processing: your video is never uploaded. Only the AI model and runtime download, once, when processing starts.</p>
-      </>}
+    {dropzone}
+    {file && metadata && <dl className="img-stats">
+      <div><dt>File</dt><dd>{file.name}</dd></div>
+      <div><dt>Dimensions</dt><dd>{metadata.width.toLocaleString()} × {metadata.height.toLocaleString()} px</dd></div>
+      <div><dt>Duration</dt><dd>{formatTime(metadata.duration)}{metadata.frameRate ? ` · ${metadata.frameRate.toFixed(1)} fps · ~${Math.ceil(metadata.duration * metadata.frameRate)} frames` : ''}</dd></div>
+      <div><dt>Size</dt><dd>{formatBytes(file.size)}</dd></div>
+      <div><dt>Audio</dt><dd>{metadata.hasAudio ? 'Audio track detected' : 'No audio track'}</dd></div>
+      <div><dt>Codec</dt><dd>{metadata.codec}</dd></div>
+    </dl>}
+    {file && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void clearVideo()} disabled={processing}><X size={15} /> Remove video</button>{metadata && <button type="button" className="img-primary" onClick={() => setPanel('enhance')}>Enhance settings</button>}</div>}
+    <p className="img-note"><ShieldCheck size={14} /> On-device processing: your video is never uploaded. Fast Enhance needs no download; only the AI model and runtime download, once, for AI Quality.</p>
     <p className="vid-status" role="status" aria-live="polite">{status}</p>
     {error && <p className="vid-error" role="alert">{error}</p>}
   </>
@@ -505,18 +674,30 @@ export function VideoUpscalerWorkspace() {
   const enhancePanel = <>
     <h3>Enhance</h3>
     {!metadata
-      ? <p className="img-note">Choose a supported video in Upload first — scale, quality and frame snapshot options appear here.</p>
+      ? <p className="img-note">Choose a supported video in Upload first — mode, scale, quality and frame snapshot options appear here.</p>
       : <>
-        <ChipGroup label="Upscaling factor" value={String(factor)} onChange={value => { setFactor(Number(value) as 2 | 4); releaseResult() }} options={([2, 4] as const).map(value => ({ value: String(value), label: `${value}×`, detail: supportedFactor(value) ? `${(metadata.width * value).toLocaleString()} × ${(metadata.height * value).toLocaleString()} px` : 'Over 16 MP limit', disabled: !supportedFactor(value) || processing }))} />
-        <p className="img-note">4× is the model&apos;s native output; 2× is derived from it by high-quality downsampling. Maximum output is 16 megapixels per frame and the frame rate is never artificially increased.</p>
+        <ChipGroup label="Enhancement mode" value={mode} onChange={value => chooseMode(value as UpscaleMode)} options={[
+          { value: 'fast', label: 'Fast Enhance', detail: mobile ? 'Recommended on phones · seconds' : 'Shader sharpen · seconds, no download' },
+          { value: 'ai', label: 'AI Quality', detail: gpuProbe && !gpuProbe.available ? 'Needs WebGPU here' : mobile ? 'Tiny clips only on phones' : 'Real-ESRGAN per frame · GPU' },
+        ]} />
+        {modeBlockReason(mode)
+          ? <p className="vid-warning" role="alert">{modeBlockReason(mode)}</p>
+          : <p className="img-note">{mode === 'fast'
+              ? `Fast Enhance uses Lanczos resampling plus adaptive sharpening on every frame — no AI model, no download, consistent parameters so nothing flickers. Output is capped at ${mobile ? '1440p on this phone' : '4K'}; it sharpens real detail but cannot invent detail like AI.`
+              : mobile
+                ? 'Warning: AI Quality on a phone is limited to 360p, 5-second clips at 2× and still runs frame by frame on the GPU — expect it to be slow and warm the device. Fast Enhance is recommended.'
+                : 'AI Quality sends every frame through Real-ESRGAN on your GPU. It reconstructs detail but takes far longer than Fast Enhance; the model downloads once (2.4–4.9 MB) and is cached.'}</p>}
+        <ChipGroup label="Upscaling factor" value={String(factor)} onChange={value => { setFactor(Number(value)); releaseResult() }} options={(mode === 'ai' ? AI_FACTORS : FAST_FACTORS).map(value => ({ value: String(value), label: factorLabel(value), detail: supportedFactor(value) ? `${even(metadata.width * value).toLocaleString()} × ${even(metadata.height * value).toLocaleString()} px` : 'Over limit', disabled: !supportedFactor(value) || processing }))} />
+        <p className="img-note">{mode === 'ai' ? "4× is the model's native output; 2× is derived from it by high-quality downsampling." : 'Smaller scales keep phone exports within the 1440p cap (for example 1080p → 1440p at 1.33×).'} The frame rate is never artificially increased.</p>
         <ChipGroup label="Encoding quality" value={quality} onChange={value => { setQuality(value as QualityLevel); releaseResult() }} options={[{ value: 'medium', label: 'Medium', detail: 'Smaller file' }, { value: 'high', label: 'High', detail: 'Recommended' }, { value: 'very-high', label: 'Very high', detail: 'Largest file' }]} />
         <dl className="img-stats">
-          <div><dt>Original</dt><dd>{metadata.width.toLocaleString()} × {metadata.height.toLocaleString()} px</dd></div>
-          <div><dt>Enhanced</dt><dd>{(metadata.width * factor).toLocaleString()} × {(metadata.height * factor).toLocaleString()} px · {factor}×</dd></div>
-          <div><dt>Model</dt><dd>{MODEL_NAME} · local</dd></div>
+          <div><dt>Original</dt><dd>{metadata.width.toLocaleString()} × {metadata.height.toLocaleString()} px · {formatTime(metadata.duration)}{estimatedFrames ? ` · ~${estimatedFrames} frames` : ''}</dd></div>
+          <div><dt>Enhanced</dt><dd>{outputDims() ? `${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px` : ''} · {factorLabel(factor)}</dd></div>
+          <div><dt>Mode</dt><dd>{mode === 'ai' ? `${MODEL_NAME} · local GPU` : 'Fast Enhance · local shader'}</dd></div>
+          {estimate && !modeBlockReason(mode) && <div><dt>Estimated time</dt><dd>{formatEstimate(estimate)} on this device</dd></div>}
         </dl>
         <div className="img-action-row">
-          <button type="button" className="img-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={16} /> {processing ? 'Processing…' : `Upscale video ${factor}×`}</button>
+          <button type="button" className="img-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={16} /> {processing ? 'Processing…' : `Upscale video ${factorLabel(factor)}`}</button>
           <button type="button" className="img-secondary" onClick={saveSnapshot}><Camera size={15} /> Save frame PNG</button>
         </div>
         {snapshotUrl && <><img className="vid-snapshot-thumb" src={snapshotUrl} alt="Captured video frame" /><div className="img-action-row"><a className="img-secondary" href={snapshotUrl} download="digitalivez-video-frame.png"><Download size={15} /> Download frame</a></div></>}
@@ -547,25 +728,27 @@ export function VideoUpscalerWorkspace() {
       : <>
         <ChipGroup label="Output format" value={format} onChange={value => { setFormat(value as OutputFormat); releaseResult() }} options={(['mp4', 'webm'] as const).map(value => ({ value, label: value.toUpperCase(), detail: formats.includes(value) ? (value === 'mp4' ? 'H.264 · AAC audio' : 'VP8 · Opus audio') : 'Not supported here', disabled: !formats.includes(value) || processing }))} />
         <dl className="img-stats">
-          <div><dt>Output</dt><dd>{(metadata.width * factor).toLocaleString()} × {(metadata.height * factor).toLocaleString()} px · {factor}×</dd></div>
+          <div><dt>Output</dt><dd>{outputDims() ? `${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px` : ''} · {factorLabel(factor)} · {mode === 'ai' ? 'AI Quality' : 'Fast Enhance'}</dd></div>
+          {estimate && !modeBlockReason(mode) && <div><dt>Estimated time</dt><dd>{formatEstimate(estimate)}{estimatedFrames ? ` · ~${estimatedFrames} frames` : ''}</dd></div>}
           <div><dt>Audio</dt><dd>{!metadata.hasAudio ? 'None in source' : audioMode === 'remove' ? 'Removed' : `Kept · volume ${volume}%`}</dd></div>
           <div><dt>Quality</dt><dd>{quality === 'very-high' ? 'Very high' : quality[0].toUpperCase() + quality.slice(1)}</dd></div>
         </dl>
-        <div className="img-action-row"><button type="button" className="img-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={16} /> {processing ? 'Processing…' : `Upscale video ${factor}×`}</button></div>
+        {modeBlockReason(mode) && <p className="vid-warning" role="alert">{modeBlockReason(mode)}</p>}
+        <div className="img-action-row"><button type="button" className="img-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={16} /> {processing ? 'Processing…' : `Upscale video ${factorLabel(factor)}`}</button></div>
       </>}
     {processing && <div className="vid-progress" role="status" aria-live="polite">
       <div className="vid-progress-heading"><span><LoaderCircle size={16} className="vid-spin" /> {status}</span><span>{progress}%</span></div>
       <p className="img-note">{engineStatus}</p>
       {modelProgress && <><div className="vid-progress-track" role="progressbar" aria-label="AI model download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressValue ?? undefined}><span style={{ width: `${progressValue ?? 0}%` }} /></div><p className="img-note">Model: {modelProgress.total ? `${formatBytes(modelProgress.loaded)} / ${formatBytes(modelProgress.total)}` : `${formatBytes(modelProgress.loaded)} downloaded`}</p></>}
       <div className="vid-progress-track" role="progressbar" aria-label="Video processing progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>
-      <p className="img-note">{processedFrames} frames processed{metadata?.frameRate ? ` · estimated ${Math.ceil(metadata.duration * metadata.frameRate)} total frames` : ''}. This can take several minutes on some computers — keep this tab open.</p>
+      <p className="img-note">{processedFrames} frames processed{estimatedFrames ? ` of about ${estimatedFrames}` : ''}{backend ? ` · ${backendLabel(backend, backendThreads)}` : ''}. Keep this tab open{mode === 'ai' ? ' — AI Quality can take minutes' : ''}.</p>
       <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void cancelProcessing()}>Cancel processing</button></div>
     </div>}
     {resultUrl && metadata && <>
       <div className="vid-success" role="status"><Check size={18} /><span><strong>Enhancement complete!</strong><br />{resultName} · {formatBytes(resultBytes)} · {processedFrames} frames in {elapsed.toFixed(1)} sec{directSaved ? ' · saved to the selected location' : ''}</span></div>
       <dl className="img-stats">
         <div><dt>Original</dt><dd>{metadata.width.toLocaleString()} × {metadata.height.toLocaleString()} px · {file ? formatBytes(file.size) : ''}</dd></div>
-        <div><dt>Enhanced</dt><dd>{(metadata.width * factor).toLocaleString()} × {(metadata.height * factor).toLocaleString()} px · {formatBytes(resultBytes)}</dd></div>
+        <div><dt>Enhanced</dt><dd>{outputDims() ? `${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px` : ''} · {formatBytes(resultBytes)}{backend ? ` · ${backendLabel(backend, backendThreads)}` : ''}</dd></div>
         <div><dt>Audio</dt><dd>{metadata.hasAudio ? (audioMode === 'remove' ? 'Removed' : 'Track retained') : 'No source audio track'}</dd></div>
       </dl>
       <div className="img-action-row">
@@ -582,8 +765,8 @@ export function VideoUpscalerWorkspace() {
     <ImageStudioShell
       slug="video-upscaler"
       studioKind="video"
-      title="AI Video Upscaler"
-      subtitle="PC only · local Real-ESRGAN enhancement · never uploaded"
+      title="Video Upscaler"
+      subtitle="Fast Enhance on any device · AI Quality on WebGPU · never uploaded"
       icon={<Sparkles size={18} />}
       panels={panels}
       activePanel={panel}
@@ -591,7 +774,7 @@ export function VideoUpscalerWorkspace() {
       headerAction={<>
         <button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16} /></button>
         <button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16} /></button>
-        <button type="button" className="img-gold-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={15} /> {processing ? 'Processing…' : `Upscale ${factor}×`}</button>
+        <button type="button" className="img-gold-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={15} /> {processing ? 'Processing…' : `Upscale ${factorLabel(factor)}`}</button>
       </>}
       stageLabel={showingResult ? 'Enhanced preview' : 'Original preview'}
       stageActions={<>
@@ -602,11 +785,12 @@ export function VideoUpscalerWorkspace() {
         {(sourceUrl || resultUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
       </>}
       preview={preview}
+      stageUpload={{ accept: 'video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm,.m4v,.mkv', label: file ? 'Drop to replace video' : 'Drop a video to upscale', empty: !file, onFiles: files => { const dropped = files[0]; if (dropped && !processing) void loadVideo(dropped) } }}
     >
       {panel === 'upload' ? uploadPanel : panel === 'enhance' ? enhancePanel : panel === 'audio' ? audioPanel : exportPanel}
     </ImageStudioShell>
-    {fullPreviewOpen && (showingResult ? resultUrl : sourceUrl) && <ImageFullPreview title="AI Video Upscaler — full preview" caption={showingResult ? 'Enhanced video at its true proportions.' : 'Original video at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
-      <FullPreviewFrame width={metadata ? metadata.width * (showingResult ? factor : 1) : 16} height={metadata ? metadata.height * (showingResult ? factor : 1) : 9} className="vid-full-frame">
+    {fullPreviewOpen && (showingResult ? resultUrl : sourceUrl) && <ImageFullPreview title="Video Upscaler — full preview" caption={showingResult ? 'Enhanced video at its true proportions.' : 'Original video at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
+      <FullPreviewFrame width={metadata ? (showingResult ? (outputDims()?.width ?? metadata.width) : metadata.width) : 16} height={metadata ? (showingResult ? (outputDims()?.height ?? metadata.height) : metadata.height) : 9} className="vid-full-frame">
         <video src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label="Video full preview" />
       </FullPreviewFrame>
     </ImageFullPreview>}

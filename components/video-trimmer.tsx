@@ -488,6 +488,20 @@ export function VideoTrimmer() {
     anchor.click()
   }
 
+  // Preview click/drop upload (owner 2026-12-27): same accept list as
+  // the Upload dropzone, but an unsupported drop is rejected here so it
+  // cannot destroy the current video before loadVideo validates it.
+  const stageUploadFiles = (incoming: File[]) => {
+    const nextFile = incoming[0]
+    if (!nextFile) return
+    const extension = `.${nextFile.name.split('.').pop()?.toLowerCase() || ''}`
+    if (!nextFile.type.startsWith('video/') && !['.mp4', '.mov', '.webm', '.m4v', '.mkv'].includes(extension)) {
+      setError(`${nextFile.name}: choose a supported video format (MP4, MOV, WebM, M4V or MKV).`)
+      return
+    }
+    void loadVideo(nextFile)
+  }
+
   const canExport = Boolean(selectionValid && !exporting && availableFormats.includes(format))
   const showingResult = previewChoice === 'result' && Boolean(resultUrl)
   const panels = [
@@ -650,6 +664,7 @@ export function VideoTrimmer() {
         {(previewUrl || resultUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
       </>}
       preview={preview}
+      stageUpload={{ accept: 'video/*,.mp4,.mov,.webm,.m4v,.mkv', label: 'Upload your video', empty: !file, onFiles: stageUploadFiles }}
     >
       {panel === 'upload' ? uploadPanel : panel === 'trim' ? trimPanel : panel === 'audio' ? audioPanel : exportPanel}
     </ImageStudioShell>

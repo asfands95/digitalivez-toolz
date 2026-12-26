@@ -512,6 +512,7 @@ export function PdfEditor() {
         {currentPage && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
       </>}
       preview={preview}
+      stageUpload={{ accept: 'application/pdf,.pdf', label: 'Choose PDF File', empty: !file, onFiles: incoming => { if (incoming[0]) void loadFile(incoming[0]) } }}
     >
       <input ref={imageInputRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-label="Upload an image for the PDF" onChange={event => { const chosen = event.currentTarget.files?.[0]; if (chosen) void loadImage(chosen); event.currentTarget.value = '' }} />
       {studioPanel === 'upload' ? uploadPanel : studioPanel === 'edit' ? editPanel : studioPanel === 'watermark' ? watermarkPanel : exportPanel}
