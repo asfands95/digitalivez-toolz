@@ -1643,10 +1643,12 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     dragRef.current = { face, id: found.id, mode: forceRotate ? 'rotate' : onResizeHandle ? 'resize' : 'move', x: found.x, y: found.y, w: found.w, h: found.h, startX: px, startY: py, project }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
-  const onPointerMove = (e: PointerEvent<Element>) => {
+  const moveFrameRef = useRef<number | null>(null)
+  const pendingMoveRef = useRef<{ clientX: number; clientY: number } | null>(null)
+  const applyPointerMove = (e: { clientX: number; clientY: number }) => {
     const drag = dragRef.current
     if (!drag) return
-    const point = pointerToFace(e)
+    const point = pointerToFace(e as PointerEvent<Element>)
     if (!point) return
     // In tri-fold, keep dragging inside the originating panel even if the pointer crosses a fold.
     let px = point.px, py = point.py
@@ -1709,7 +1711,21 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
       return { ...layer, x: snapX ?? Math.max(0, Math.min(1 - drag.w, drag.x + dx)), y: snapY ?? Math.max(0, Math.min(1 - drag.h, drag.y + dy)) }
     }) } } }))
   }
-  const onPointerUp = () => { setDragGuides(null); if (dragRef.current) { historyRef.current.past.push(JSON.stringify(dragRef.current.project)); historyRef.current.future = []; dragRef.current = null } }
+  const onPointerMove = (e: PointerEvent<Element>) => {
+    if (!dragRef.current) return
+    pendingMoveRef.current = { clientX: e.clientX, clientY: e.clientY }
+    if (moveFrameRef.current !== null) return
+    moveFrameRef.current = window.requestAnimationFrame(() => {
+      moveFrameRef.current = null
+      const pending = pendingMoveRef.current; pendingMoveRef.current = null
+      if (pending && dragRef.current) applyPointerMove(pending)
+    })
+  }
+  const onPointerUp = () => {
+    if (moveFrameRef.current !== null) { window.cancelAnimationFrame(moveFrameRef.current); moveFrameRef.current = null }
+    const pending = pendingMoveRef.current; pendingMoveRef.current = null
+    if (pending && dragRef.current) applyPointerMove(pending)
+    setDragGuides(null); if (dragRef.current) { historyRef.current.past.push(JSON.stringify(dragRef.current.project)); historyRef.current.future = []; dragRef.current = null } }
 
   const pngForFace = async (face: FaceKey, type: 'image/png' | 'image/jpeg' = 'image/png') => {
     const dpi = Number(project.print.quality)

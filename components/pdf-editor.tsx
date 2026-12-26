@@ -245,7 +245,9 @@ export function PdfEditor() {
     dragRef.current = { id: mark.id, x: event.clientX, y: event.clientY, mark, base: state, mode, handle, startAngle, startRotation: mark.rotation }
     setState(current => ({ ...current, selected: mark.id }))
   }
-  const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+  const dragFrameRef = useRef<number | null>(null)
+  const pendingDragRef = useRef<{ clientX: number; clientY: number } | null>(null)
+  const applyDrag = (event: { clientX: number; clientY: number }) => {
     const drag = dragRef.current
     const bounds = pageRef.current?.getBoundingClientRect()
     if (!drag || !bounds) return
@@ -286,7 +288,20 @@ export function PdfEditor() {
     }
     setState(current => ({ ...current, marks: current.marks.map(mark => mark.id === drag.id ? { ...mark, x, y, w, h } : mark) }))
   }
+  const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return
+    pendingDragRef.current = { clientX: event.clientX, clientY: event.clientY }
+    if (dragFrameRef.current !== null) return
+    dragFrameRef.current = window.requestAnimationFrame(() => {
+      dragFrameRef.current = null
+      const pending = pendingDragRef.current; pendingDragRef.current = null
+      if (pending && dragRef.current) applyDrag(pending)
+    })
+  }
   const endDrag = () => {
+    if (dragFrameRef.current !== null) { window.cancelAnimationFrame(dragFrameRef.current); dragFrameRef.current = null }
+    const pending = pendingDragRef.current; pendingDragRef.current = null
+    if (pending && dragRef.current) applyDrag(pending)
     const drag = dragRef.current
     if (!drag) return
     // A plain click to select is not an edit: no history entry, and it

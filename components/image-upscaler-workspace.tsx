@@ -54,8 +54,8 @@ export function ImageUpscalerWorkspace() {
   const rawResultRef = useRef<ImageBitmap | null>(null)
   const encodedKeyRef = useRef('')
   const [panel, setPanel] = useState('upload')
-  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number } | undefined>()
-  const focusPanel = (panelId: string) => { setPanel(panelId); setFocusRequest({ panelId, nonce: Date.now() }) }
+  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number; expand?: boolean } | undefined>()
+  const focusPanel = (panelId: string, expand?: boolean) => { setPanel(panelId); setFocusRequest({ panelId, nonce: Date.now(), expand }) }
   const [watermark, setWatermark] = useState<WatermarkValue>(() => defaultWatermark({ opacity: 35 }))
   const [shapes, setShapes] = useState<ShapeAnnotation[]>([])
   const [selectedShape, setSelectedShape] = useState<string | null>(null)
@@ -323,7 +323,7 @@ export function ImageUpscalerWorkspace() {
       setBackendThreads(enhanced.threads)
       setElapsed((performance.now() - started) / 1000)
       setStatus(`${mode === 'ai' ? 'AI enhancement' : 'Fast Enhance'} complete. The ${factor}× image is ready to download.`)
-      focusPanel('export')
+      focusPanel('export', false)
       setCompare(50)
     } catch (cause) {
       bitmap?.close()
@@ -393,12 +393,12 @@ export function ImageUpscalerWorkspace() {
             <img src={resultUrl} alt={`AI-enhanced ${resultFactor ?? factor}× image`} draggable={false} />
             <div className="img-compare-before" aria-hidden="true"><img src={sourceUrl} alt="" draggable={false} /></div>
             <span className="img-compare-label is-before">Original</span><span className="img-compare-label is-after">Enhanced</span>
-            <div className="img-compare-divider" aria-hidden="true" />
-            <input className="img-compare-slider" type="range" min="0" max="100" value={compare} onChange={event => setCompare(Number(event.target.value))} aria-label="Compare original and enhanced image" />
+            <div className="img-compare-divider" aria-hidden="true"><span className="img-compare-handle">‹ ›</span></div>
+            <input className="img-compare-slider" type="range" min="3" max="97" step="0.1" value={compare} onChange={event => setCompare(Number(event.target.value))} aria-label="Drag to compare original and enhanced image" />
           </div>
           {watermarkOverlay}
           {shapesOverlay}
-        </StudioFrame><p className="img-stage-caption">{info.width.toLocaleString()} × {info.height.toLocaleString()} → {resultInfo.width.toLocaleString()} × {resultInfo.height.toLocaleString()} px · {resultFactor ?? factor}× · {formatBytes(resultBytes)} · drag the slider to compare</p></>
+        </StudioFrame><p className="img-stage-caption">{info.width.toLocaleString()} × {info.height.toLocaleString()} → {resultInfo.width.toLocaleString()} × {resultInfo.height.toLocaleString()} px · {resultFactor ?? factor}× · {formatBytes(resultBytes)} · drag the handle in the middle to compare</p></>
       : <><StudioFrame width={info.width} height={info.height} guides={centerGuides}>
           <img src={sourceUrl} alt={`Original image: ${file.name}`} draggable={false} />
           {watermarkOverlay}

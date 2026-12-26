@@ -106,8 +106,22 @@ export function ShapePackOverlay({ shapes, selectedId, onChange, interactive = t
 
   if (!shapes.length) return null
 
+  const pendingPatch = useRef<{ id: string; next: Partial<ShapeAnnotation> } | null>(null)
+  const patchFrame = useRef<number | null>(null)
+  const flushPatch = () => {
+    if (patchFrame.current !== null) { window.cancelAnimationFrame(patchFrame.current); patchFrame.current = null }
+    const pending = pendingPatch.current
+    pendingPatch.current = null
+    if (pending) onChange?.(shapes.map(shape => shape.id === pending.id ? { ...shape, ...pending.next } : shape), pending.id)
+  }
+  // Pointermove can fire far faster than the display refresh; committing
+  // every event re-renders the whole (large) studio workspace and the
+  // shape trails the finger. Coalesce to one commit per frame, flushed
+  // on pointerup so the final position is exact.
   const patch = (id: string, next: Partial<ShapeAnnotation>) => {
-    onChange?.(shapes.map(shape => shape.id === id ? { ...shape, ...next } : shape), id)
+    pendingPatch.current = { id, next }
+    if (patchFrame.current !== null) return
+    patchFrame.current = window.requestAnimationFrame(() => { patchFrame.current = null; flushPatch() })
   }
 
   const begin = (event: ReactPointerEvent, shape: ShapeAnnotation, mode: 'move' | 'resize' | 'rotate', handle?: string) => {
@@ -122,9 +136,10 @@ export function ShapePackOverlay({ shapes, selectedId, onChange, interactive = t
       initial: shape, startAngle: Math.atan2(event.clientY - centerY, event.clientX - centerX) * 180 / Math.PI,
     }
     onChange(shapes, shape.id)
+    const frameRect = rootRef.current?.getBoundingClientRect()
     const move = (pointer: PointerEvent) => {
       const active = gesture.current
-      const rect = rootRef.current?.getBoundingClientRect()
+      const rect = frameRect
       if (!active || !rect || rect.width === 0 || rect.height === 0) return
       const dx = (pointer.clientX - active.startX) / rect.width * 100
       const dy = (pointer.clientY - active.startY) / rect.height * 100
@@ -154,6 +169,7 @@ export function ShapePackOverlay({ shapes, selectedId, onChange, interactive = t
       }
     }
     const end = () => {
+      flushPatch()
       gesture.current = null
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)

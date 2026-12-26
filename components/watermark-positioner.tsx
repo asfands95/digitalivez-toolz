@@ -74,6 +74,25 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
   const latest = useRef({ x, y, rotation, onMove, onRotate, scale, onScale, snapToGrid })
   latest.current = { x, y, rotation, onMove, onRotate, scale, onScale, snapToGrid }
 
+  const pendingMove = useRef<(() => void) | null>(null)
+  const moveFrame = useRef<number | null>(null)
+  const scheduleMove = (apply: () => void) => {
+    pendingMove.current = apply
+    if (moveFrame.current !== null) return
+    moveFrame.current = window.requestAnimationFrame(() => {
+      moveFrame.current = null
+      const pending = pendingMove.current
+      pendingMove.current = null
+      pending?.()
+    })
+  }
+  const flushMove = () => {
+    if (moveFrame.current !== null) { window.cancelAnimationFrame(moveFrame.current); moveFrame.current = null }
+    const pending = pendingMove.current
+    pendingMove.current = null
+    pending?.()
+  }
+
   useEffect(() => {
     const move = (event: PointerEvent) => {
       const current = gesture.current
@@ -84,16 +103,16 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
         // Delta mapping against the artwork's live bounds: correct inside a
         // scrolled preview and in the mobile app view, wherever the paper
         // currently sits on screen.
-        latest.current.onMove(
-          snapWatermarkCenter(clampWatermarkPosition(current.originX + (event.clientX - current.startX) / bounds.width * 100, snapStep)),
-          snapWatermarkCenter(clampWatermarkPosition(current.originY + (event.clientY - current.startY) / bounds.height * 100, snapStep)),
-        )
+        const nextX = snapWatermarkCenter(clampWatermarkPosition(current.originX + (event.clientX - current.startX) / bounds.width * 100, snapStep))
+        const nextY = snapWatermarkCenter(clampWatermarkPosition(current.originY + (event.clientY - current.startY) / bounds.height * 100, snapStep))
+        scheduleMove(() => latest.current.onMove(nextX, nextY))
       } else if (current.mode === 'rotate') {
         const centerX = bounds.left + latest.current.x / 100 * bounds.width
         const centerY = bounds.top + latest.current.y / 100 * bounds.height
         const angle = Math.atan2(event.clientY - centerY, event.clientX - centerX) * 180 / Math.PI
         const next = current.startRotation + angle - current.startAngle
-        latest.current.onRotate(((next + 180) % 360 + 360) % 360 - 180)
+        const nextRotation = ((next + 180) % 360 + 360) % 360 - 180
+        scheduleMove(() => latest.current.onRotate(nextRotation))
       } else {
         const angle = latest.current.rotation * Math.PI / 180
         const zoom = current.parentScale || 1
@@ -104,12 +123,11 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
           x: direction.includes('e') || direction.includes('w') ? Math.max(0.25, Math.min(4, current.startScaleX + deltaX * (direction.includes('w') ? -1 : 1) / Math.max(1, current.width))) : current.startScaleX,
           y: direction.includes('n') || direction.includes('s') ? Math.max(0.25, Math.min(4, current.startScaleY + deltaY * (direction.includes('n') ? -1 : 1) / Math.max(1, current.height))) : current.startScaleY,
         }
-        setLocalScale(nextScale)
-        latest.current.onScale?.(nextScale)
+        scheduleMove(() => { setLocalScale(nextScale); latest.current.onScale?.(nextScale) })
       }
     }
     const end = (event: PointerEvent) => {
-      if (gesture.current?.pointerId === event.pointerId) { gesture.current = null; setDragging(false) }
+      if (gesture.current?.pointerId === event.pointerId) { flushMove(); gesture.current = null; setDragging(false) }
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)

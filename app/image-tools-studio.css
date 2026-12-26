@@ -112,10 +112,18 @@
 .img-compare>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .img-compare-before{position:absolute;inset:0;overflow:hidden;clip-path:inset(0 calc(100% - var(--split,50%)) 0 0)}
 .img-compare-before img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.img-compare-divider{position:absolute;top:0;bottom:0;left:var(--split,50%);width:2px;background:#c4a46c;z-index:3;pointer-events:none}
+.img-compare-divider{position:absolute;top:0;bottom:0;left:var(--split,50%);width:2px;margin-left:-1px;background:#c4a46c;box-shadow:0 0 0 1px rgba(20,35,54,.35);z-index:3;pointer-events:none}
+.img-compare-handle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:44px;height:44px;border-radius:999px;border:2px solid #142338;background:#c4a46c;color:#142338;font-size:17px;font-weight:900;letter-spacing:-2px;box-shadow:0 4px 14px rgba(20,35,54,.35);white-space:nowrap}
 .img-compare-label{position:absolute;top:8px;z-index:3;padding:3px 8px;border-radius:99px;background:rgba(20,35,54,.78);color:#fff;font-size:10px;font-weight:750;pointer-events:none}
 .img-compare-label.is-before{left:8px}.img-compare-label.is-after{right:8px}
-.img-compare-slider{position:absolute;inset:auto 0 0 0;z-index:4;width:100%;min-height:36px;accent-color:#c4a46c;cursor:ew-resize}
+/* Full-frame invisible range: drag anywhere (the visible handle rides the
+   divider in the middle); keyboard arrows still work when focused. */
+.img-compare-slider{position:absolute;inset:0;z-index:4;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y;-webkit-appearance:none;appearance:none;background:transparent}
+.img-compare-slider::-webkit-slider-thumb{-webkit-appearance:none;width:44px;height:100%}
+.img-compare-slider::-moz-range-thumb{width:44px;height:100%;border:0;background:transparent}
+.img-compare:has(.img-compare-slider:focus-visible) .img-compare-handle{outline:3px solid #fff;outline-offset:2px}
+.img-crop-selection{touch-action:none}
+.img-frame:has(>.img-crop-selection){touch-action:none}
 .img-seo-wrap{width:100%;max-width:1108px;margin:0 auto}
 
 /* Full preview — identical to letterhead (white toolbar). Toolbar in

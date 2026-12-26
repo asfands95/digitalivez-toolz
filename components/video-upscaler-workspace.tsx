@@ -90,12 +90,14 @@ export function VideoUpscalerWorkspace() {
   const [elapsed, setElapsed] = useState(0)
   const [directSaved, setDirectSaved] = useState(false)
   const [panel, setPanel] = useState('upload')
-  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number } | undefined>()
-  const focusPanel = (panelId: string) => { setPanel(panelId); setFocusRequest({ panelId, nonce: Date.now() }) }
+  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number; expand?: boolean } | undefined>()
+  const focusPanel = (panelId: string, expand?: boolean) => { setPanel(panelId); setFocusRequest({ panelId, nonce: Date.now(), expand }) }
   const [quality, setQuality] = useState<QualityLevel>('high')
   const [audioMode, setAudioMode] = useState<AudioMode>('keep')
   const [volume, setVolume] = useState(100)
-  const [previewChoice, setPreviewChoice] = useState<'source' | 'result'>('source')
+  const [previewChoice, setPreviewChoice] = useState<'source' | 'result' | 'compare'>('source')
+  const [compare, setCompare] = useState(50)
+  const compareSourceRef = useRef<HTMLVideoElement>(null)
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
   const [snapshotUrl, setSnapshotUrl] = useState('')
   const stageVideoRef = useRef<HTMLVideoElement>(null)
@@ -609,7 +611,7 @@ export function VideoUpscalerWorkspace() {
       setResultName(outputName)
       setResultBytes(result.size)
       setElapsed((performance.now() - started) / 1000)
-      setPreviewChoice('result')
+      setPreviewChoice('compare'); setCompare(50); focusPanel('export', false)
       setStatus(`Video enhancement complete. ${processedFramesRef.current} frames were processed with ${mode === 'ai' ? 'AI Quality' : 'Fast Enhance'} and the file is ready.`)
     } catch (cause) {
       await writable?.abort().catch(() => undefined)
@@ -650,7 +652,15 @@ export function VideoUpscalerWorkspace() {
   }
 
   const progressValue = modelProgress?.total ? Math.min(100, (modelProgress.loaded / modelProgress.total) * 100) : null
-  const showingResult = previewChoice === 'result' && Boolean(resultUrl)
+  const showingResult = previewChoice !== 'source' && Boolean(resultUrl)
+  const comparing = previewChoice === 'compare' && Boolean(resultUrl)
+  const syncCompareSource = (main: HTMLVideoElement) => {
+    const source = compareSourceRef.current
+    if (!source) return
+    if (Math.abs(source.currentTime - main.currentTime) > 0.35) source.currentTime = main.currentTime
+    if (main.paused) { if (!source.paused) source.pause() }
+    else if (source.paused) void source.play().catch(() => {})
+  }
   const progressRef = useProgressAutoScroll(processing)
   const canProcess = Boolean(file && metadata && !processing && supportedFactor(factor) && formats.includes(format))
   const panels = [
@@ -672,9 +682,17 @@ export function VideoUpscalerWorkspace() {
   const preview = file && sourceUrl
     ? <>
         <StudioFrame width={metadata ? (showingResult ? (outputDims()?.width ?? metadata.width) : metadata.width) : 16} height={metadata ? (showingResult ? (outputDims()?.height ?? metadata.height) : metadata.height) : 9} className="vid-frame">
-          <video key={showingResult ? 'result' : 'source'} ref={stageVideoRef} src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label={showingResult ? 'Enhanced video preview' : 'Original video preview'} />
+          {comparing
+            ? <div className="vid-compare" style={{ '--split': `${compare}%` } as CSSProperties}>
+                <video ref={stageVideoRef} src={resultUrl} controls playsInline preload="auto" aria-label="Enhanced video preview — drag the middle handle to compare with the original" onPlay={event => syncCompareSource(event.currentTarget)} onPause={event => syncCompareSource(event.currentTarget)} onSeeked={event => syncCompareSource(event.currentTarget)} onTimeUpdate={event => syncCompareSource(event.currentTarget)} />
+                <video ref={compareSourceRef} className="vid-compare-before" src={sourceUrl} muted playsInline preload="auto" aria-hidden="true" tabIndex={-1} />
+                <span className="img-compare-label is-before">Original</span><span className="img-compare-label is-after">Enhanced</span>
+                <div className="img-compare-divider" aria-hidden="true"><span className="img-compare-handle">‹ ›</span></div>
+                <input className="vid-compare-slider" type="range" min="3" max="97" step="0.1" value={compare} onChange={event => setCompare(Number(event.target.value))} aria-label="Drag to compare original and enhanced video" />
+              </div>
+            : <video key={showingResult ? 'result' : 'source'} ref={stageVideoRef} src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label={showingResult ? 'Enhanced video preview' : 'Original video preview'} />}
         </StudioFrame>
-        <p className="img-stage-caption">{file.name}{metadata ? ` · ${metadata.width.toLocaleString()} × ${metadata.height.toLocaleString()} px${showingResult && outputDims() ? ` → ${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px enhanced` : ''} · ${formatTime(metadata.duration)} · ${formatBytes(file.size)}` : ''}</p>
+        <p className="img-stage-caption">{file.name}{metadata ? ` · ${metadata.width.toLocaleString()} × ${metadata.height.toLocaleString()} px${showingResult && outputDims() ? ` → ${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px enhanced` : ''} · ${formatTime(metadata.duration)} · ${formatBytes(file.size)}${comparing ? ' · drag the handle in the middle to compare' : ''}` : ''}</p>
       </>
     : <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><Sparkles size={30} /><strong>Choose a video to begin</strong><span>Fast Enhance works on phones and desktops in seconds; AI Quality reconstructs detail frame by frame on a WebGPU desktop. Your video is never uploaded.</span></div></div>
 
@@ -820,6 +838,7 @@ export function VideoUpscalerWorkspace() {
       stageActions={<>
         {resultUrl && <div className="img-chip-row" role="group" aria-label="Preview choice">
           <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
+          <button type="button" className={`img-chip${previewChoice === 'compare' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'compare'} onClick={() => setPreviewChoice('compare')}>Compare</button>
           <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Enhanced</button>
         </div>}
         {(sourceUrl || resultUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
