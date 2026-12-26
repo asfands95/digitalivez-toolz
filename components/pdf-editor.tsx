@@ -31,6 +31,8 @@ export function PdfEditor() {
   const [watermarkType, setWatermarkType] = useState<'text' | 'image'>('text')
   const [watermarkText, setWatermarkText] = useState('CONFIDENTIAL')
   const [studioPanel, setStudioPanel] = useState('upload')
+  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number } | undefined>()
+  const focusPanel = (panelId: string) => { setStudioPanel(panelId); setFocusRequest({ panelId, nonce: Date.now() }) }
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
   const [color, setColor] = useState(colors[0])
   const [fontSize, setFontSize] = useState(18)
@@ -134,7 +136,7 @@ export function PdfEditor() {
       setState({ marks: [], selected: null })
       setHistory([])
       setFuture([])
-      setStudioPanel('edit')
+      focusPanel('edit')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The PDF could not be opened. It may be damaged, encrypted, or unsupported.')
     } finally { setBusy(false) }
@@ -406,7 +408,7 @@ export function PdfEditor() {
     {file && <dl className="img-stats"><div><dt>{file.name}</dt><dd>{pages.length} pages · {formatFileSize(file.size)}</dd></div></dl>}
     {pages.some(item => Math.abs(item.rotation % 360) > 0) && <p className="file-error" role="alert">This PDF contains rotated pages. Annotation export is disabled until you rotate the pages upright (Rotate PDF tool) and upload the corrected copy.</p>}
     <p className="img-note">Your PDF and edits are processed locally in your browser and are not uploaded to Digitalivez servers.</p>
-    <div className="img-action-row"><button type="button" className="img-primary" disabled={!file} onClick={() => setStudioPanel('edit')}>Start editing</button></div>
+    <div className="img-action-row"><button type="button" className="img-primary" disabled={!file} onClick={() => focusPanel('edit')}>Start editing</button></div>
   </>
   const editPanel = <>
     <h3>Edit tools</h3>
@@ -499,16 +501,22 @@ export function PdfEditor() {
       subtitle="Private, in-browser processing · files stay on this device"
       icon={<Pencil size={18} />}
       panels={[
-        { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
-        { id: 'edit', label: 'Edit', icon: <SlidersHorizontal size={18} /> },
+        { id: 'upload', label: '1 Upload', icon: <Upload size={18} /> },
+        { id: 'edit', label: '2 Edit', icon: <SlidersHorizontal size={18} /> },
+        { id: 'export', label: '3 Download', icon: <Download size={18} /> },
         { id: 'watermark', label: 'Watermark', icon: <Stamp size={18} /> },
-        { id: 'export', label: 'Export', icon: <Download size={18} /> },
       ]}
       activePanel={studioPanel}
       onPanelChange={setStudioPanel}
       progressActive={exporting}
       progressPanelId="export"
-      headerAction={<><button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.length} onClick={undo}><Undo2 size={16} /></button><button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!future.length} onClick={redo}><Redo2 size={16} /></button><button type="button" className="img-gold-primary" onClick={() => void exportPdf()} disabled={!canExport}><Download size={15} /> {busy ? 'Preparing…' : 'Download PDF'}</button></>}
+      focusRequest={focusRequest}
+      hideStepNav
+      panelFooter={file ? <>
+        <button type="button" className="img-primary" onClick={() => void exportPdf()} disabled={!canExport}>{busy ? 'Preparing…' : 'Step 3 · Download edited PDF'}</button>
+        <small>{canExport ? 'Your additions will be embedded in the downloaded copy.' : hasMarkup ? 'Rotated pages must be fixed before download.' : 'Add text, a shape, signature, image or watermark in Step 2 first.'}</small>
+      </> : undefined}
+      headerAction={<><button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.length} onClick={undo}><Undo2 size={16} /></button><button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!future.length} onClick={redo}><Redo2 size={16} /></button><button type="button" className="img-gold-primary" onClick={() => focusPanel(file ? 'export' : 'upload')}><Download size={15} /> {file ? 'Download' : 'Upload PDF'}</button></>}
       stageLabel="Live preview"
       stageActions={<>
         {pages.length > 1 && <div className="img-chip-row" role="group" aria-label="Preview page">
