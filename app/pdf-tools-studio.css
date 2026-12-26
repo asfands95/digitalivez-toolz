@@ -72,6 +72,14 @@
 .pdf-editor-mark.is-selected{outline:2px dashed #2563eb;outline-offset:2px}
 .pdf-editor-resize-handle{border:2px solid #142338;border-radius:5px;background:#fff;box-shadow:0 2px 8px rgba(20,35,54,.28)}
 .pdf-editor-resize-handle::after{content:"";position:absolute;inset:-14px}
+.pdf-editor-resize-handle.is-n::after{inset:-14px -14px 0 -14px}
+.pdf-editor-resize-handle.is-s::after{inset:0 -14px -14px -14px}
+.pdf-editor-resize-handle.is-e::after{inset:-14px -14px -14px 0}
+.pdf-editor-resize-handle.is-w::after{inset:-14px 0 -14px -14px}
+.pdf-editor-resize-handle.is-ne::after{inset:-14px -14px 0 0}
+.pdf-editor-resize-handle.is-nw::after{inset:-14px 0 0 -14px}
+.pdf-editor-resize-handle.is-se::after{inset:0 -14px -14px 0}
+.pdf-editor-resize-handle.is-sw::after{inset:0 0 -14px -14px}
 .pdf-editor-rotate-handle{width:28px;height:28px;border:2px solid #142338;border-radius:50%;background:#fff;color:#142338;box-shadow:0 2px 8px rgba(20,35,54,.28)}
 .pdf-editor-rotate-handle::after{content:"";position:absolute;inset:-8px;border-radius:50%}
 .pdf-editor-resize-handle:hover,.pdf-editor-resize-handle:active,.pdf-editor-rotate-handle:hover,.pdf-editor-rotate-handle:active{background:#2563eb;color:#fff}

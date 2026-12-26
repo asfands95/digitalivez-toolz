@@ -7,6 +7,7 @@ import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, Image
 import { useProgressAutoScroll } from '@/components/progress-auto-scroll'
 import { useStudioHistory } from '@/components/studio-history'
 import type { Conversion, Input, Output } from 'mediabunny'
+import { VIDEO_OVERLAY_PANELS, VideoOverlayLayer, VideoOverlayPanelContent, encodeVideoOverlay, useVideoOverlay } from '@/components/video-overlay'
 import { backendLabel, cancelUpscale, createUpscalerWorker, deviceHints, estimateSeconds, formatEstimate, hasWebGpuApi, probeWebGpu, runUpscale, type UpscaleBackend, type UpscaleMode, type WebGpuProbe } from '@/components/upscaler-worker-client'
 
 type OutputFormat = 'mp4' | 'webm'
@@ -102,6 +103,13 @@ export function VideoUpscalerWorkspace() {
   const compareSourceRef = useRef<HTMLVideoElement>(null)
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
   const [snapshotUrl, setSnapshotUrl] = useState('')
+  const overlay = useVideoOverlay()
+  const [cleanResultUrl, setCleanResultUrl] = useState('')
+  const cleanResultUrlRef = useRef('')
+  const cleanResultBlobRef = useRef<Blob | null>(null)
+  const [overlayEncoding, setOverlayEncoding] = useState(false)
+  const overlayKeyRef = useRef('')
+  const overlayRunRef = useRef(0)
   const stageVideoRef = useRef<HTMLVideoElement>(null)
   const snapshotUrlRef = useRef('')
   const loadRunRef = useRef(0)
@@ -238,6 +246,11 @@ export function VideoUpscalerWorkspace() {
   const releaseResult = () => {
     if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
     resultUrlRef.current = ''
+    if (cleanResultUrlRef.current) URL.revokeObjectURL(cleanResultUrlRef.current)
+    cleanResultUrlRef.current = ''
+    cleanResultBlobRef.current = null
+    overlayKeyRef.current = ''
+    setCleanResultUrl('')
     setResultUrl('')
     setResultName('')
     setResultBytes(0)
@@ -608,6 +621,12 @@ export function VideoUpscalerWorkspace() {
         if (buffer.byteLength > MAX_BUFFER_BYTES) throw new Error('The output exceeded the browser memory limit. Try a shorter clip, a smaller scale, or Medium encoding quality.')
         result = new File([buffer], outputName, { type: format === 'mp4' ? 'video/mp4' : 'video/webm' })
       }
+      cleanResultBlobRef.current = handle ? null : result
+      if (cleanResultUrlRef.current) URL.revokeObjectURL(cleanResultUrlRef.current)
+      const cleanUrl = URL.createObjectURL(result)
+      cleanResultUrlRef.current = cleanUrl
+      setCleanResultUrl(cleanUrl)
+      overlayKeyRef.current = ''
       const nextUrl = URL.createObjectURL(result)
       resultUrlRef.current = nextUrl
       setResultUrl(nextUrl)
@@ -644,8 +663,48 @@ export function VideoUpscalerWorkspace() {
     await conversionRef.current?.cancel().catch(() => undefined)
   }
 
+  useEffect(() => {
+    const cleanBlob = cleanResultBlobRef.current
+    if (!cleanBlob || processing || directSaved) return
+    if (!overlay.active) {
+      if (overlayKeyRef.current !== '') {
+        overlayKeyRef.current = ''
+        if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
+        const url = URL.createObjectURL(cleanBlob)
+        resultUrlRef.current = url
+        setResultUrl(url)
+        setResultBytes(cleanBlob.size)
+      }
+      return
+    }
+    if (overlayKeyRef.current === overlay.key) return
+    const run = ++overlayRunRef.current
+    setOverlayEncoding(true)
+    const timer = window.setTimeout(() => {
+      void encodeVideoOverlay(cleanBlob, format, overlay.state, percent => { if (overlayRunRef.current === run) setStatus(`Adding watermark/shapes/text to your enhanced video… ${percent}%`) })
+        .then(blob => {
+          if (overlayRunRef.current !== run) return
+          overlayKeyRef.current = overlay.key
+          if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
+          const url = URL.createObjectURL(blob)
+          resultUrlRef.current = url
+          setResultUrl(url)
+          setResultBytes(blob.size)
+          setOverlayEncoding(false)
+          setStatus('Enhanced video with watermark/shapes/text is ready to download — no re-enhancing needed.')
+        })
+        .catch(cause => {
+          if (overlayRunRef.current !== run) return
+          setOverlayEncoding(false)
+          setError(cause instanceof Error ? cause.message : 'The overlay could not be added to the video.')
+        })
+    }, 600)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlay.key, overlay.active, cleanResultUrl, processing, directSaved, format])
+
   const downloadResult = () => {
-    if (!resultUrl || directSaved) return
+    if (!resultUrl || directSaved || overlayEncoding) return
     const anchor = document.createElement('a')
     anchor.href = resultUrl
     anchor.download = resultName
@@ -672,6 +731,7 @@ export function VideoUpscalerWorkspace() {
     { id: 'enhance', label: '2 Enhance', icon: <SlidersHorizontal size={18} /> },
     { id: 'export', label: '3 Download', icon: <Download size={18} /> },
     { id: 'audio', label: 'Audio', icon: <Volume2 size={18} /> },
+    ...VIDEO_OVERLAY_PANELS,
   ]
 
   const dropzone = <div className="vid-dropzone">
@@ -688,13 +748,14 @@ export function VideoUpscalerWorkspace() {
         <StudioFrame width={metadata ? (showingResult ? (outputDims()?.width ?? metadata.width) : metadata.width) : 16} height={metadata ? (showingResult ? (outputDims()?.height ?? metadata.height) : metadata.height) : 9} className="vid-frame">
           {comparing
             ? <div className="vid-compare" style={{ '--split': `${compare}%` } as CSSProperties}>
-                <video ref={stageVideoRef} src={resultUrl} controls playsInline preload="auto" aria-label="Enhanced video preview — drag the middle handle to compare with the original" onPlay={event => syncCompareSource(event.currentTarget)} onPause={event => syncCompareSource(event.currentTarget)} onSeeked={event => syncCompareSource(event.currentTarget)} onTimeUpdate={event => syncCompareSource(event.currentTarget)} />
+                <video ref={stageVideoRef} src={cleanResultUrl || resultUrl} controls playsInline preload="auto" aria-label="Enhanced video preview — drag the middle handle to compare with the original" onPlay={event => syncCompareSource(event.currentTarget)} onPause={event => syncCompareSource(event.currentTarget)} onSeeked={event => syncCompareSource(event.currentTarget)} onTimeUpdate={event => syncCompareSource(event.currentTarget)} />
                 <video ref={compareSourceRef} className="vid-compare-before" src={sourceUrl} muted playsInline preload="auto" aria-hidden="true" tabIndex={-1} />
                 <span className="img-compare-label is-before">Original</span><span className="img-compare-label is-after">Enhanced</span>
                 <div className="img-compare-divider" aria-hidden="true"><span className="img-compare-handle">‹ ›</span></div>
                 <input className="vid-compare-slider" type="range" min="3" max="97" step="0.1" value={compare} onChange={event => setCompare(Number(event.target.value))} aria-label="Drag to compare original and enhanced video" />
               </div>
-            : <video key={showingResult ? 'result' : 'source'} ref={stageVideoRef} src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label={showingResult ? 'Enhanced video preview' : 'Original video preview'} />}
+            : <video key={showingResult ? 'result' : 'source'} ref={stageVideoRef} src={showingResult ? cleanResultUrl || resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label={showingResult ? 'Enhanced video preview' : 'Original video preview'} />}
+          <VideoOverlayLayer overlay={overlay} panel={panel} showingResult={showingResult} clipPercent={comparing ? compare : undefined} />
         </StudioFrame>
         <p className="img-stage-caption">{showingResult && !comparing ? `${resultName}${outputDims() ? ` · ${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px enhanced` : ''}${metadata ? ` · ${formatTime(metadata.duration)}` : ''} · ${formatBytes(resultBytes)}` : `${file.name}${metadata ? ` · ${metadata.width.toLocaleString()} × ${metadata.height.toLocaleString()} px${comparing && outputDims() ? ` → ${outputDims()!.width.toLocaleString()} × ${outputDims()!.height.toLocaleString()} px enhanced` : ''} · ${formatTime(metadata.duration)} · ${formatBytes(file.size)}${comparing ? ' · drag the handle in the middle to compare' : ''}` : ''}`}</p>
       </>
@@ -850,11 +911,12 @@ export function VideoUpscalerWorkspace() {
       preview={preview}
       stageUpload={{ accept: 'video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm,.m4v,.mkv', label: file ? 'Drop to replace video' : 'Drop a video to upscale', empty: !file, onFiles: files => { const dropped = files[0]; if (dropped && !processing) void loadVideo(dropped) } }}
     >
-      {panel === 'upload' ? uploadPanel : panel === 'enhance' ? enhancePanel : panel === 'audio' ? audioPanel : exportPanel}
+      {panel === 'upload' ? uploadPanel : panel === 'enhance' ? enhancePanel : panel === 'audio' ? audioPanel : panel === 'watermark' || panel === 'shapes' || panel === 'text' ? <VideoOverlayPanelContent overlay={overlay} panel={panel} frameAspect={metadata ? metadata.width / Math.max(1, metadata.height) : 16 / 9} /> : exportPanel}
     </ImageStudioShell>
     {fullPreviewOpen && (showingResult ? resultUrl : sourceUrl) && <ImageFullPreview title="Video Upscaler — full preview" caption={showingResult ? 'Enhanced video at its true proportions.' : 'Original video at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
       <FullPreviewFrame width={metadata ? (showingResult ? (outputDims()?.width ?? metadata.width) : metadata.width) : 16} height={metadata ? (showingResult ? (outputDims()?.height ?? metadata.height) : metadata.height) : 9} className="vid-full-frame">
-        <video src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label="Video full preview" />
+        <video src={showingResult ? cleanResultUrl || resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label="Video full preview" />
+        <VideoOverlayLayer overlay={overlay} panel="export" showingResult />
       </FullPreviewFrame>
     </ImageFullPreview>}
   </>

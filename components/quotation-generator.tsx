@@ -6,6 +6,8 @@ import { currencies } from '@/lib/tools'
 import { WatermarkControls, WatermarkOverlay, clearedWatermark, defaultWatermark, drawWatermarkCanvas, migrateWatermark, type WatermarkValue } from './watermark'
 import { useMobileAppShell } from './mobile-app-shell'
 import { DocShapeControls, DocShapeLayer, drawDocShapesCanvas, sanitizeDocShapes, type DocShape } from './document-shapes'
+import { TextPackControls, TextPackOverlay, type TextAnnotation } from '@/components/text-pack'
+import { drawTextsCanvas } from '@/lib/text-annotations'
 
 type Line = { id: string; description: string; quantity: string; price: string }
 type Tab = 'details' | 'items' | 'terms' | 'design' | 'export'
@@ -26,16 +28,9 @@ const depositPresets = ['0', '25', '50', '100']
 const locales: Record<string, string> = { USD: 'en-US', GBP: 'en-GB', EUR: 'de-DE', CAD: 'en-CA', AUD: 'en-AU', PKR: 'en-PK', INR: 'en-IN', AED: 'en-AE', SAR: 'en-SA', NZD: 'en-NZ', BDT: 'en-BD' }
 const STORAGE_KEY = 'digitalivez-quotation-draft-v1'
 
-// Exponential-shift rounding so half-cent values like 1.005 round up to 1.01
-// instead of down through binary floating-point error.
-const round2 = (value: number) => Number.isFinite(value) ? Number(Math.round(Number(value + 'e2')) + 'e-2') : 0
+const round2 = (value: number) => Math.round((Number.isFinite(value) ? value : 0) * 100) / 100
 const amount = (value: string) => {
-  // Accept both 1,234.56 and 1.234,56 (and a plain decimal comma like 12,5)
-  // so restored/pasted amounts never silently become 100x too large.
-  let text = String(value).trim().replace(/[\s\u00a0]/g, '')
-  if (text.includes(',') && text.includes('.')) text = text.lastIndexOf(',') > text.lastIndexOf('.') ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '')
-  else if (text.includes(',')) text = /^-?\d{1,3}(,\d{3})+$/.test(text) ? text.replace(/,/g, '') : text.replace(',', '.')
-  const parsed = Number(text)
+  const parsed = Number(String(value).replace(/,/g, ''))
   return Number.isFinite(parsed) ? Math.max(0, parsed) : 0
 }
 const percent = (value: string) => Math.min(100, amount(value))
@@ -62,7 +57,7 @@ type Draft = {
   business: string; businessEmail: string; businessAddress: string; client: string; clientEmail: string; clientAddress: string
   number: string; issued: string; validUntil: string; currency: string; lines: Line[]; tax: string; discount: string
   status: Status; deposit: string; scope: string; exclusions: string; paymentTerms: string; notes: string; preparedBy: string
-  template: string; accent: string; watermark: WatermarkValue; logo: string; shapes: DocShape[]
+  template: string; accent: string; watermark: WatermarkValue; logo: string; shapes: DocShape[]; texts: TextAnnotation[]
 }
 const defaultDraft = (): Draft => ({
   business: 'Your Business', businessEmail: '', businessAddress: '', client: 'Customer name', clientEmail: '', clientAddress: '',
@@ -70,7 +65,7 @@ const defaultDraft = (): Draft => ({
   lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '500' }],
   tax: '0', discount: '0', status: 'Draft', deposit: '0',
   scope: '', exclusions: '', paymentTerms: '', notes: 'Thank you for considering us. Reply to accept this quotation and we will schedule the work.',
-  preparedBy: '', template: 'Classic Navy', accent: '#243b59', watermark: defaultWatermark({ opacity: 10, rotation: 0 }), logo: '', shapes: [],
+  preparedBy: '', template: 'Classic Navy', accent: '#243b59', watermark: defaultWatermark({ opacity: 10, rotation: 0 }), logo: '', shapes: [], texts: [],
 })
 
 function totalsFor(draft: Draft) {
@@ -100,6 +95,7 @@ export function QuotationGenerator() {
   useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setPanelOpen(false); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null)
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelExpanded, setPanelExpanded] = useState(false)
   const [historyPast, setHistoryPast] = useState<Draft[]>([])
@@ -138,6 +134,7 @@ export function QuotationGenerator() {
           watermark: migrateWatermark(parsed.watermark, (parsed as { watermarkOpacity?: unknown }).watermarkOpacity, base.watermark),
           logo: typeof parsed.logo === 'string' && parsed.logo.startsWith('data:image/') ? parsed.logo : '',
           shapes: sanitizeDocShapes(parsed.shapes),
+          texts: Array.isArray(parsed.texts) ? parsed.texts.filter((item: TextAnnotation) => item && typeof item.text === 'string').slice(0, 24) : [],
         })
         setMessage('Draft restored from this browser.')
       }
@@ -329,6 +326,7 @@ export function QuotationGenerator() {
     ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
     await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent, { textRatio: 0.09, imageRatio: 0.3 })
     drawDocShapesCanvas(ctx, width, height, draft.shapes)
+    drawTextsCanvas(ctx, draft.texts, width, height)
     return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
   }
 
@@ -372,6 +370,7 @@ export function QuotationGenerator() {
     <article className="document-preview quotation-paper" dir="auto" style={{ '--quotation-accent': draft.accent || template.accent, '--quotation-soft': template.soft, '--quotation-ink': template.ink } as React.CSSProperties}>
       <WatermarkOverlay value={draft.watermark} interactive={interactive} allowCopy color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
       <DocShapeLayer shapes={draft.shapes} interactive={interactive} selectedId={selectedShapeId} onSelect={setSelectedShapeId} onChange={shapes => set('shapes', shapes)} />
+      <TextPackOverlay texts={draft.texts} interactive={interactive} selectedId={selectedTextId} onChange={(texts, selected) => { set('texts', texts); setSelectedTextId(selected) }} />
       <div className="quotation-paper-top">
         <div className="quotation-paper-brand">
           {draft.logo && <img className="quotation-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
@@ -560,6 +559,7 @@ export function QuotationGenerator() {
           <p className="quotation-help">PNG, JPG or WebP up to 5 MB. The logo never leaves this browser.</p>
           <WatermarkControls value={draft.watermark} placeholder="e.g. DRAFT" onChange={value => set('watermark', value)} />
           <DocShapeControls shapes={draft.shapes} onChange={shapes => set('shapes', shapes)} selectedId={selectedShapeId} onSelect={setSelectedShapeId} accent={draft.accent || template.accent} help="Shapes land on the quotation ready to drag. Dotted guides snap to the centre/middle; handles resize, rotate, copy and delete. Shapes appear in Full Preview, print/PDF and the PNG download, without the editing handles." />
+          <TextPackControls texts={draft.texts} selectedId={selectedTextId} onChange={(texts, selected) => { set('texts', texts); setSelectedTextId(selected) }} note="Free text on the quotation — font, colour, size, bold/italic, drag/resize/rotate. Appears in preview, Full Preview, print/PDF and PNG download." />
         </div>}
 
         {tab === 'export' && <div className="quotation-panel">

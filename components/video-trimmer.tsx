@@ -7,6 +7,7 @@ import { Camera, Check, Download, FileVideo2, Film, Pause, Play, Redo2, Repeat, 
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
 import { useProgressAutoScroll } from '@/components/progress-auto-scroll'
 import { useStudioHistory } from '@/components/studio-history'
+import { VIDEO_OVERLAY_PANELS, VideoOverlayLayer, VideoOverlayPanelContent, encodeVideoOverlay, useVideoOverlay } from '@/components/video-overlay'
 
 type OutputFormat = 'mp4' | 'webm'
 type QualityLevel = 'medium' | 'high' | 'very-high'
@@ -104,6 +105,13 @@ export function VideoTrimmer() {
   const [previewingSelection, setPreviewingSelection] = useState(false)
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
   const [snapshotUrl, setSnapshotUrl] = useState('')
+  const overlay = useVideoOverlay()
+  const [cleanResultUrl, setCleanResultUrl] = useState('')
+  const cleanResultUrlRef = useRef('')
+  const cleanResultBlobRef = useRef<Blob | null>(null)
+  const [overlayEncoding, setOverlayEncoding] = useState(false)
+  const overlayKeyRef = useRef('')
+  const overlayRunRef = useRef(0)
   const videoRef = useRef<HTMLVideoElement>(null)
   const inputRef = useRef<Input | null>(null)
   const conversionRef = useRef<Conversion | null>(null)
@@ -168,6 +176,11 @@ export function VideoTrimmer() {
   function revokeResult() {
     if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
     resultUrlRef.current = ''
+    if (cleanResultUrlRef.current) URL.revokeObjectURL(cleanResultUrlRef.current)
+    cleanResultUrlRef.current = ''
+    cleanResultBlobRef.current = null
+    overlayKeyRef.current = ''
+    setCleanResultUrl('')
     setResultUrl('')
     setResultName('')
     setResultSize(0)
@@ -476,13 +489,20 @@ export function VideoTrimmer() {
       } else {
         const buffer = (target as import('mediabunny').BufferTarget).buffer
         if (!buffer) throw new Error('The export finished but no video file was produced. Please try again.')
-        const url = URL.createObjectURL(new Blob([buffer], { type: format === 'mp4' ? 'video/mp4' : 'video/webm' }))
+        const cleanBlob = new Blob([buffer], { type: format === 'mp4' ? 'video/mp4' : 'video/webm' })
+        cleanResultBlobRef.current = cleanBlob
+        if (cleanResultUrlRef.current) URL.revokeObjectURL(cleanResultUrlRef.current)
+        const cleanUrl = URL.createObjectURL(cleanBlob)
+        cleanResultUrlRef.current = cleanUrl
+        setCleanResultUrl(cleanUrl)
+        overlayKeyRef.current = ''
+        const url = URL.createObjectURL(cleanBlob)
         resultUrlRef.current = url
         setResultUrl(url)
         setResultName(outputName)
         setResultSize(buffer.byteLength)
         setPreviewChoice('result')
-        setStatus('Your trimmed video is ready to download.')
+        setStatus(overlay.active ? 'Trimmed — adding your watermark/shapes/text to the download automatically…' : 'Your trimmed video is ready to download.')
       }
     } catch (cause) {
       await writable?.abort().catch(() => undefined)
@@ -502,6 +522,49 @@ export function VideoTrimmer() {
     }
   }
 
+  // Watermark/shapes/text after trimming: overlay-only re-encode from
+  // the clean trimmed clip, automatically. Preview/full show the live
+  // overlay over the clean clip instantly; download waits for the bake.
+  useEffect(() => {
+    const cleanBlob = cleanResultBlobRef.current
+    if (!cleanBlob || exporting || directSaved) return
+    if (!overlay.active) {
+      if (overlayKeyRef.current !== '') {
+        overlayKeyRef.current = ''
+        if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
+        const url = URL.createObjectURL(cleanBlob)
+        resultUrlRef.current = url
+        setResultUrl(url)
+        setResultSize(cleanBlob.size)
+      }
+      return
+    }
+    if (overlayKeyRef.current === overlay.key) return
+    const run = ++overlayRunRef.current
+    setOverlayEncoding(true)
+    const timer = window.setTimeout(() => {
+      void encodeVideoOverlay(cleanBlob, format, overlay.state, percent => { if (overlayRunRef.current === run) setStatus(`Adding watermark/shapes/text to your clip… ${percent}%`) })
+        .then(blob => {
+          if (overlayRunRef.current !== run) return
+          overlayKeyRef.current = overlay.key
+          if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
+          const url = URL.createObjectURL(blob)
+          resultUrlRef.current = url
+          setResultUrl(url)
+          setResultSize(blob.size)
+          setOverlayEncoding(false)
+          setStatus('Your trimmed video with watermark/shapes/text is ready to download.')
+        })
+        .catch(cause => {
+          if (overlayRunRef.current !== run) return
+          setOverlayEncoding(false)
+          setError(cause instanceof Error ? cause.message : 'The overlay could not be added to the video.')
+        })
+    }, 600)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlay.key, overlay.active, cleanResultUrl, exporting, directSaved, format])
+
   const cancelExport = async () => {
     cancelRequestedRef.current = true
     setStatus('Stopping the video conversion…')
@@ -509,7 +572,7 @@ export function VideoTrimmer() {
   }
 
   const downloadResult = () => {
-    if (!resultUrl || directSaved) return
+    if (!resultUrl || directSaved || overlayEncoding) return
     const anchor = document.createElement('a')
     anchor.href = resultUrl
     anchor.download = resultName
@@ -541,6 +604,7 @@ export function VideoTrimmer() {
     { id: 'trim', label: '2 Trim', icon: <Scissors size={18} /> },
     { id: 'export', label: '3 Download', icon: <Download size={18} /> },
     { id: 'audio', label: 'Audio', icon: <Volume2 size={18} /> },
+    ...VIDEO_OVERLAY_PANELS,
   ]
 
   const dropzone = <label className="vid-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const droppedFile = event.dataTransfer.files[0]; if (droppedFile) void loadVideo(droppedFile) }}>
@@ -558,7 +622,7 @@ export function VideoTrimmer() {
           <video
             key={showingResult ? 'result' : 'source'}
             ref={showingResult ? undefined : videoRef}
-            src={showingResult ? resultUrl : previewUrl}
+            src={showingResult ? cleanResultUrl || resultUrl : previewUrl}
             controls
             playsInline
             preload="metadata"
@@ -568,6 +632,7 @@ export function VideoTrimmer() {
             onError={() => { if (!showingResult) setError('This browser cannot preview this video container or codec. The file may still be readable for trimming if its codec is supported.') }}
             aria-label={showingResult ? 'Trimmed clip preview' : 'Video preview'}
           />
+          <VideoOverlayLayer overlay={overlay} panel={panel} showingResult={showingResult} />
         </StudioFrame>
         {metadata && !showingResult && <div className="vid-stage-timeline">
           <div className="vid-timeline-heading"><strong>Clip to keep · {prettyDuration(selectedDuration)}</strong><span>{timestamp(start)} – {timestamp(end)}</span></div>
@@ -594,7 +659,7 @@ export function VideoTrimmer() {
       <div><dt>Codec</dt><dd>{metadata.codec}</dd></div></>}
     </dl>}
     {file && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void clearVideo()} disabled={exporting}><RotateCcw size={15} /> Clear video</button>{metadata && <button type="button" className="img-primary" onClick={() => focusPanel('trim')}>Trim settings</button>}</div>}
-    <p className="img-note"><ShieldCheck size={14} /> Browser-based and private: your original file never leaves this device, and there is no watermark or registration.</p>
+    <p className="img-note"><ShieldCheck size={14} /> Browser-based and private: your original file never leaves this device, and there is no forced watermark or registration.</p>
     <p className="vid-status" role="status" aria-live="polite">{status}</p>
     {error && <p className="vid-error" role="alert">{error}</p>}
   </>
@@ -665,7 +730,7 @@ export function VideoTrimmer() {
     {loading && <div className="vid-progress" role="progressbar" aria-label="Reading video metadata"><div className="vid-progress-track"><span className="vid-progress-indeterminate" /></div></div>}
     {exporting && <div ref={progressRef} data-progress-anchor="true" className="vid-progress"><div className="vid-progress-heading"><span>Processing your video</span><span>{progress}%</span></div><div className="vid-progress-track" role="progressbar" aria-label="Video export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div><p className="img-note">Creating a {prettyDuration(selectedDuration)} clip with the selected boundaries, on this device.</p><div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void cancelExport()}><X size={15} /> Cancel export</button></div></div>}
     {(resultUrl || directSaved) && <div className="vid-success" role="status"><Check size={18} /><span><strong>Your video is ready!</strong><br />{resultName} · {prettyDuration(selectedDuration)}{resultSize ? ` · ${prettyBytes(resultSize)}` : ''}</span></div>}
-    {resultUrl && <div className="img-action-row">{!directSaved && <button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Download video</button>}{showingResult ? <button type="button" className="img-secondary" onClick={editAgain}>Edit again</button> : <button type="button" className="img-secondary" onClick={() => setPreviewChoice('result')}>View trimmed clip</button>}</div>}
+    {resultUrl && <div className="img-action-row">{!directSaved && <button type="button" className="img-primary" onClick={downloadResult} disabled={overlayEncoding}><Download size={16} /> {overlayEncoding ? 'Updating download…' : 'Download video'}</button>}{showingResult ? <button type="button" className="img-secondary" onClick={editAgain}>Edit again</button> : <button type="button" className="img-secondary" onClick={() => setPreviewChoice('result')}>View trimmed clip</button>}</div>}
     {directSaved && <p className="img-note">Saved to your selected location.</p>}
     <p className="vid-status" role="status" aria-live="polite">{status}</p>
     {error && <p className="vid-error" role="alert">{error}</p>}
@@ -709,11 +774,12 @@ export function VideoTrimmer() {
       preview={preview}
       stageUpload={{ accept: 'video/*,.mp4,.mov,.webm,.m4v,.mkv', label: 'Upload your video', empty: !file, onFiles: stageUploadFiles }}
     >
-      {panel === 'upload' ? uploadPanel : panel === 'trim' ? trimPanel : panel === 'audio' ? audioPanel : exportPanel}
+      {panel === 'upload' ? uploadPanel : panel === 'trim' ? trimPanel : panel === 'audio' ? audioPanel : panel === 'watermark' || panel === 'shapes' || panel === 'text' ? <VideoOverlayPanelContent overlay={overlay} panel={panel} frameAspect={metadata ? metadata.width / Math.max(1, metadata.height) : 16 / 9} /> : exportPanel}
     </ImageStudioShell>
     {fullPreviewOpen && (showingResult ? resultUrl : previewUrl) && <ImageFullPreview title="Video Trimmer — full preview" caption={showingResult ? 'Trimmed clip at its true proportions.' : 'Original video at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
       <FullPreviewFrame width={metadata?.width || 16} height={metadata?.height || 9} className="vid-full-frame">
-        <video src={showingResult ? resultUrl : previewUrl} controls playsInline preload="metadata" aria-label="Video full preview" />
+        <video src={showingResult ? cleanResultUrl || resultUrl : previewUrl} controls playsInline preload="metadata" aria-label="Video full preview" />
+        <VideoOverlayLayer overlay={overlay} panel="export" showingResult />
       </FullPreviewFrame>
     </ImageFullPreview>}
   </>
