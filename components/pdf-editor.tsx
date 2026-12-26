@@ -9,7 +9,7 @@ import { placeOnRotatedPage } from '@/lib/browser-file-processing'
 import { SHAPE_DEFS, ShapeColorChips, ShapeGlyph, drawShapeCanvas, type ShapeKind } from '@/components/design-studios/shape-elements'
 
 type FontFamily = 'Helvetica' | 'TimesRoman' | 'Courier'
-type Mark = { id: string; page: number; kind: 'text' | 'highlight' | 'rectangle' | 'line' | 'signature' | 'image' | 'shape'; shapeKind?: ShapeKind; x: number; y: number; w: number; h: number; text: string; color: string; fillColor: string; fontFamily: FontFamily; size: number; opacity: number; weight: number; fill: boolean; textBackground: boolean; bold: boolean; italic: boolean; rotation: number; watermark?: boolean; src?: string }
+type Mark = { id: string; page: number; kind: 'text' | 'highlight' | 'rectangle' | 'line' | 'signature' | 'image' | 'shape'; shapeKind?: ShapeKind; x: number; y: number; w: number; h: number; text: string; color: string; fillColor: string; fontFamily: FontFamily; size: number; opacity: number; weight: number; fill: boolean; textBackground: boolean; bold: boolean; italic: boolean; underline?: boolean; rotation: number; watermark?: boolean; src?: string }
 type EditorTool = Mark['kind'] | 'eraser' | 'select' | 'watermark'
 type PageImage = { page: number; src: string; width: number; height: number; rotation: number }
 type EditorState = { marks: Mark[]; selected: string | null }
@@ -54,6 +54,7 @@ export function PdfEditor() {
   // Edit again returns to the page/marks, and any mark change (incl.
   // undo/redo) withdraws the result until it is created again.
   const [result, setResult] = useState<{ url: string; name: string; size: number } | null>(null)
+  const [resultDirty, setResultDirty] = useState(false)
   const [previewChoice, setPreviewChoice] = useState<'source' | 'result'>('source')
   const resultUrlRef = useRef('')
   const processedMarksRef = useRef<Mark[] | null>(null)
@@ -78,8 +79,14 @@ export function PdfEditor() {
   const currentPage = pages[page - 1]
   const hasMarkup = state.marks.length > 0
   const showingResult = previewChoice === 'result' && Boolean(result)
+  // Additions after processing update automatically (owner 2026-12-27):
+  // the result is marked dirty (download shows Updating, never serves
+  // the stale file) and re-created in the background once edits settle.
   useEffect(() => {
-    if (result && processedMarksRef.current && state.marks !== processedMarksRef.current) clearResult()
+    if (result && processedMarksRef.current && state.marks !== processedMarksRef.current) {
+      setResultDirty(true)
+      setPreviewChoice('source')
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.marks])
 
@@ -346,10 +353,10 @@ export function PdfEditor() {
     if (!state.marks.some(mark => mark.page === page)) return
     if (window.confirm(`Remove all additions from page ${page}?`)) update({ marks: state.marks.filter(mark => mark.page !== page), selected: null })
   }
-  const undo = () => { const previous = history.at(-1); if (!previous) return; clearResult(); setFuture(items => [state, ...items]); setHistory(items => items.slice(0, -1)); setState(previous) }
-  const redo = () => { const next = future[0]; if (!next) return; clearResult(); setHistory(items => [...items, state]); setFuture(items => items.slice(1)); setState(next) }
+  const undo = () => { const previous = history.at(-1); if (!previous) return; setFuture(items => [state, ...items]); setHistory(items => items.slice(0, -1)); setState(previous) }
+  const redo = () => { const next = future[0]; if (!next) return; setHistory(items => [...items, state]); setFuture(items => items.slice(1)); setState(next) }
 
-  const exportPdf = async () => {
+  const exportPdf = async (auto = false) => {
     if (!file) return
     setState(current => ({ ...current, selected: null }))
     setBusy(true)
@@ -455,6 +462,12 @@ export function PdfEditor() {
             const anchor = textCentreFor(textWidth, mark.size * 1.15)
             const placedText = placeOnRotatedPage(outputPage, anchor.x, anchor.y, textWidth, mark.size, mark.rotation)
             outputPage.drawText(mark.text, { x: placedText.x, y: placedText.y, size: mark.size, font, color: ink, maxWidth: boxWidth, opacity: mark.opacity, rotate: degrees(placedText.rotation) })
+            if (mark.underline) {
+              const angle = placedText.rotation * Math.PI / 180
+              const drop = mark.size * 0.14
+              const start = { x: placedText.x + Math.sin(angle) * drop, y: placedText.y - Math.cos(angle) * drop }
+              outputPage.drawLine({ start, end: { x: start.x + Math.cos(angle) * textWidth, y: start.y + Math.sin(angle) * textWidth }, thickness: Math.max(0.6, mark.size * 0.06), color: ink, opacity: mark.opacity })
+            }
           }
         } else if (mark.kind === 'highlight') {
           const placedHighlight = placeOnRotatedPage(outputPage, centreX, centreY, boxWidth, boxHeight, mark.rotation)
@@ -500,15 +513,15 @@ export function PdfEditor() {
       resultUrlRef.current = url
       processedMarksRef.current = state.marks
       setResult({ url, name: `${file.name.replace(/\.pdf$/i, '')}-edited.pdf`, size: bytes.byteLength })
-      setPreviewChoice('result')
-      focusPanel('export')
+      setResultDirty(false)
+      if (!auto) { setPreviewChoice('result'); focusPanel('export') }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The PDF could not be exported. The original document is unchanged.')
     } finally { setBusy(false); setExporting(false) }
   }
 
   const downloadResult = () => {
-    if (!result) return
+    if (!result || resultDirty || exporting) return
     const anchor = document.createElement('a')
     anchor.href = result.url
     anchor.download = result.name
@@ -516,6 +529,12 @@ export function PdfEditor() {
     anchor.click()
     anchor.remove()
   }
+  useEffect(() => {
+    if (!resultDirty || busy || !file || !state.marks.length) return
+    const timer = window.setTimeout(() => { void exportPdf(true) }, 700)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resultDirty, state.marks, busy, file])
   const editAgain = () => { setPreviewChoice('source'); focusPanel('edit') }
   const selectedCentreX = selectedMark ? selectedMark.x + selectedMark.w / 2 : null
   const selectedCentreY = selectedMark ? selectedMark.y + selectedMark.h / 2 : null
@@ -529,7 +548,7 @@ export function PdfEditor() {
     ? <><StudioFrame width={currentPage.width} height={currentPage.height} guides={guides}>
         <div ref={pageRef} className="pdf-editor-page" onClick={addMark} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={{ position: 'absolute', inset: 0, cursor: tool === 'select' || tool === 'watermark' ? 'default' : 'crosshair' }}>
           <img src={viewerSrc || currentPage.src} alt={`PDF page ${page}`} draggable={false} />
-          <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}${state.selected === mark.id ? ' is-selected' : ''}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${mark.size / Math.max(1, currentPage.width) * 100}cqw`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, opacity: mark.opacity }} onPointerDown={event => { if (tool !== 'eraser') startGesture(event, mark, 'move') }} onClick={event => { event.stopPropagation(); if (tool === 'eraser') update({ marks: state.marks.filter(item => item.id !== mark.id), selected: state.selected === mark.id ? null : state.selected }); else setState(current => ({ ...current, selected: mark.id })) }} onDoubleClick={event => { event.stopPropagation(); if (mark.kind === 'text' || mark.kind === 'signature') { const revised = window.prompt('Edit annotation text', mark.text); if (revised !== null) patchMark(mark.id, { text: revised }) } }} title="Select annotation; double-click text to edit">
+          <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}${state.selected === mark.id ? ' is-selected' : ''}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${mark.size / Math.max(1, currentPage.width) * 100}cqw`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, textDecoration: mark.underline ? 'underline' : undefined, opacity: mark.opacity }} onPointerDown={event => { if (tool !== 'eraser') startGesture(event, mark, 'move') }} onClick={event => { event.stopPropagation(); if (tool === 'eraser') update({ marks: state.marks.filter(item => item.id !== mark.id), selected: state.selected === mark.id ? null : state.selected }); else setState(current => ({ ...current, selected: mark.id })) }} onDoubleClick={event => { event.stopPropagation(); if (mark.kind === 'text' || mark.kind === 'signature') { const revised = window.prompt('Edit annotation text', mark.text); if (revised !== null) patchMark(mark.id, { text: revised }) } }} title="Select annotation; double-click text to edit">
             {mark.kind === 'text' || mark.kind === 'signature' ? <span className="pdf-editor-mark-content">{mark.text}</span> : mark.kind === 'image' && mark.src ? <img src={mark.src} alt="Inserted PDF image" draggable={false} /> : mark.kind === 'shape' && mark.shapeKind ? <ShapeGlyph kind={mark.shapeKind} fill={mark.fill ? mark.fillColor : 'none'} stroke={mark.color} strokeWidth={mark.weight * 2.2} stretch style={{ width: '100%', height: '100%' }} /> : null}
             {state.selected === mark.id && ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(handle => <button key={handle} type="button" className={`pdf-editor-resize-handle is-${handle}`} aria-label={`Resize ${mark.kind} ${handle}`} onPointerDown={event => startGesture(event, mark, 'resize', handle)} onClick={event => event.stopPropagation()} />)}
             {state.selected === mark.id && <>
@@ -582,7 +601,7 @@ export function PdfEditor() {
       <label className="file-field"><span>Fill colour</span><input type="color" value={(selectedMark?.fillColor ?? fillColor) === 'none' ? '#d8b66e' : (selectedMark?.fillColor ?? fillColor)} onChange={event => { setFillColor(event.target.value); applySelected({ fillColor: event.target.value }) }} aria-label="Choose shape fill colour" /></label></>}
     </>}
     {(editingKind === 'text' || editingKind === 'signature') && <>
-      <ChipGroup label="Style" value={`${(selectedMark?.bold ?? bold) ? 'b' : ''}${(selectedMark?.italic ?? italic) ? 'i' : ''}` || 'plain'} onChange={value => { const nextBold = value.includes('b'); const nextItalic = value.includes('i'); setBold(nextBold); setItalic(nextItalic); applySelected({ bold: nextBold, italic: nextItalic }) }} options={[{ value: 'plain', label: 'Plain' }, { value: 'b', label: 'Bold' }, { value: 'i', label: 'Italic' }, { value: 'bi', label: 'Bold italic' }]} />
+      <ChipGroup label="Style" value={`${(selectedMark?.bold ?? bold) ? 'b' : ''}${(selectedMark?.italic ?? italic) ? 'i' : ''}${selectedMark?.underline ? 'u' : ''}` || 'plain'} onChange={value => { const nextBold = value.includes('b'); const nextItalic = value.includes('i'); setBold(nextBold); setItalic(nextItalic); applySelected({ bold: nextBold, italic: nextItalic, underline: value.includes('u') }) }} options={[{ value: 'plain', label: 'Plain' }, { value: 'b', label: 'Bold' }, { value: 'i', label: 'Italic' }, { value: 'bi', label: 'Bold italic' }, { value: 'u', label: 'Underline' }, { value: 'bu', label: 'Bold underline' }]} />
       <ChipGroup label="Text background" value={(selectedMark?.textBackground ?? textBackground) ? 'solid' : 'transparent'} onChange={value => { const next = value === 'solid'; setTextBackground(next); applySelected({ textBackground: next }) }} options={[{ value: 'transparent', label: 'Transparent' }, { value: 'solid', label: 'Solid colour' }]} />
       {(selectedMark?.textBackground ?? textBackground) && <label className="file-field"><span>Background colour</span><input type="color" value={(selectedMark?.fillColor ?? fillColor) === 'none' ? '#d8b66e' : (selectedMark?.fillColor ?? fillColor)} onChange={event => { setFillColor(event.target.value); applySelected({ fillColor: event.target.value }) }} aria-label="Choose text background colour" /></label>}
     </>}
@@ -627,14 +646,14 @@ export function PdfEditor() {
     </dl>
     <div className="img-action-row">
       {result
-        ? <><button type="button" className="img-primary" onClick={downloadResult}><Download size={15} /> Download edited PDF</button>
+        ? <><button type="button" className="img-primary" onClick={downloadResult} disabled={resultDirty || exporting}><Download size={15} /> {resultDirty || exporting ? 'Updating download…' : 'Download edited PDF'}</button>
             <button type="button" className="img-secondary" onClick={editAgain}>Edit again</button></>
         : <button type="button" className="img-primary" onClick={() => void exportPdf()} disabled={!canExport}>{busy ? <LoaderCircle className="pdf-editor-spin" size={15} /> : <Download size={15} />} {busy ? 'Preparing…' : 'Create edited PDF'}</button>}
       <button type="button" className="img-secondary" onClick={clearCurrentPage} disabled={!state.marks.some(mark => mark.page === page)}><Trash2 size={15} /> Clear this page</button>
       {file && <button type="button" className="img-secondary" onClick={clear}><X size={15} /> Reset</button>}
     </div>
     {result && <dl className="img-stats"><div><dt>{result.name}</dt><dd>{pages.length} pages · {formatFileSize(result.size)}</dd></div></dl>}
-    <p className="img-note">{result ? 'This is the processed result on the stage — additions are embedded, editing handles are not. Changing any addition withdraws it until you create it again.' : hasMarkup ? 'Create the edited PDF to preview the processed result before downloading. Original content is preserved.' : 'Add text, a signature, shapes, an image or a watermark first — then create your edited PDF.'}</p>
+    <p className="img-note">{result ? 'This is the processed result on the stage — additions are embedded, editing handles are not. Adding or changing text, shapes or a watermark updates the preview, full preview and download automatically — no need to create it again.' : hasMarkup ? 'Create the edited PDF to preview the processed result before downloading. Original content is preserved.' : 'Add text, a signature, shapes, an image or a watermark first — then create your edited PDF.'}</p>
   </>
   return <>
     <ImageStudioShell
@@ -685,7 +704,7 @@ export function PdfEditor() {
         ? <iframe className="pdf-full-frame" src={`${result.url}#toolbar=0&navpanes=0`} title="Edited PDF full preview" />
         : <FullPreviewFrame width={currentPage.width} height={currentPage.height} className="img-full-frame-pdf">
         <img src={viewerSrc || currentPage.src} alt={`PDF page ${page} full preview`} />
-        <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${mark.size / Math.max(1, currentPage.width) * 100}cqw`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, opacity: mark.opacity, pointerEvents: 'none' }}>
+        <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${mark.size / Math.max(1, currentPage.width) * 100}cqw`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, textDecoration: mark.underline ? 'underline' : undefined, opacity: mark.opacity, pointerEvents: 'none' }}>
           {mark.kind === 'text' || mark.kind === 'signature' ? <span className="pdf-editor-mark-content">{mark.text}</span> : mark.kind === 'image' && mark.src ? <img src={mark.src} alt="" draggable={false} /> : mark.kind === 'shape' && mark.shapeKind ? <ShapeGlyph kind={mark.shapeKind} fill={mark.fill ? mark.fillColor : 'none'} stroke={mark.color} strokeWidth={mark.weight * 2.2} stretch style={{ width: '100%', height: '100%' }} /> : null}
         </div>)}</div>
       </FullPreviewFrame>}

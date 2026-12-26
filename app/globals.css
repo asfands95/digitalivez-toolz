@@ -1033,7 +1033,18 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 .watermark-positioner.is-selected{border:1.5px dashed #2563eb!important}
 .watermark-positioner.is-selected .watermark-positioner-outline{border:1.5px dashed #2563eb!important;background:rgba(37,99,235,.04)}
 .watermark-positioner.is-selected .watermark-positioner-resize,.shape-pack-resize-handle{border:2px solid #142338;border-radius:4px;background:#fff;box-shadow:0 2px 8px rgba(20,35,54,.28)}
+/* Outward-only touch expansion (2026-12-27): a selected text watermark
+   drags from its body to MOVE; resize hit areas expand away from the
+   body, never into it, so they cannot steal the move gesture. */
 .watermark-positioner.is-selected .watermark-positioner-resize::after,.shape-pack-resize-handle::after{content:"";position:absolute;inset:-15px}
+.watermark-positioner.is-selected .watermark-positioner-resize-n::after,.shape-pack-resize-handle[data-handle="n"]::after{inset:-15px -15px 0 -15px}
+.watermark-positioner.is-selected .watermark-positioner-resize-s::after,.shape-pack-resize-handle[data-handle="s"]::after{inset:0 -15px -15px -15px}
+.watermark-positioner.is-selected .watermark-positioner-resize-e::after,.shape-pack-resize-handle[data-handle="e"]::after{inset:-15px -15px -15px 0}
+.watermark-positioner.is-selected .watermark-positioner-resize-w::after,.shape-pack-resize-handle[data-handle="w"]::after{inset:-15px 0 -15px -15px}
+.watermark-positioner.is-selected .watermark-positioner-resize-ne::after,.shape-pack-resize-handle[data-handle="ne"]::after{inset:-15px -15px 0 0}
+.watermark-positioner.is-selected .watermark-positioner-resize-nw::after,.shape-pack-resize-handle[data-handle="nw"]::after{inset:-15px 0 0 -15px}
+.watermark-positioner.is-selected .watermark-positioner-resize-se::after,.shape-pack-resize-handle[data-handle="se"]::after{inset:0 -15px -15px 0}
+.watermark-positioner.is-selected .watermark-positioner-resize-sw::after,.shape-pack-resize-handle[data-handle="sw"]::after{inset:0 0 -15px -15px}
 .watermark-positioner.is-selected .watermark-positioner-rotate,.watermark-positioner-copy,.watermark-positioner-delete,.shape-pack-action-handle{border:2px solid #142338;border-radius:50%;background:#fff;color:#142338;box-shadow:0 2px 8px rgba(20,35,54,.28)}
 .watermark-positioner.is-selected .watermark-positioner-rotate::after,.watermark-positioner-copy::after,.watermark-positioner-delete::after,.shape-pack-action-handle::after{content:"";position:absolute;inset:-8px;border-radius:50%}
 .watermark-positioner.is-selected .watermark-positioner-resize:hover,.watermark-positioner.is-selected .watermark-positioner-resize:active,.watermark-positioner.is-selected .watermark-positioner-rotate:hover,.watermark-positioner.is-selected .watermark-positioner-rotate:active,.watermark-positioner-copy:hover,.watermark-positioner-copy:active,.watermark-positioner-delete:hover,.watermark-positioner-delete:active,.shape-pack-resize-handle:hover,.shape-pack-resize-handle:active,.shape-pack-action-handle:hover,.shape-pack-action-handle:active{background:#2563eb;color:#fff}
@@ -1043,6 +1054,14 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 .crop-selection{border:2px solid #fff;outline:2px solid #2563eb;box-shadow:0 0 0 9999px rgba(11,28,26,.44),inset 0 0 0 1px #2563eb}
 .crop-handle{border:2px solid #142338;border-radius:5px;background:#fff;box-shadow:0 2px 8px rgba(20,35,54,.28)}
 .crop-handle::after{content:"";position:absolute;inset:-13px}
+.crop-handle-n::after{inset:-13px -13px 0 -13px}
+.crop-handle-s::after{inset:0 -13px -13px -13px}
+.crop-handle-e::after{inset:-13px -13px -13px 0}
+.crop-handle-w::after{inset:-13px 0 -13px -13px}
+.crop-handle-ne::after{inset:-13px -13px 0 0}
+.crop-handle-nw::after{inset:-13px 0 0 -13px}
+.crop-handle-se::after{inset:0 -13px -13px 0}
+.crop-handle-sw::after{inset:0 0 -13px -13px}
 .crop-handle:hover,.crop-handle:active{background:#2563eb}
 .crop-handle:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
 

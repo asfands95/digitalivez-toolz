@@ -1734,6 +1734,14 @@
   border-radius:3px;background:#fff!important;box-shadow:0 2px 8px rgba(20,35,54,.28);
 }
 .letter-page .watermark-positioner-resize::after{inset:-16px}
+.letter-page .watermark-positioner-resize-n::after{inset:-16px -16px 0 -16px}
+.letter-page .watermark-positioner-resize-s::after{inset:0 -16px -16px -16px}
+.letter-page .watermark-positioner-resize-e::after{inset:-16px -16px -16px 0}
+.letter-page .watermark-positioner-resize-w::after{inset:-16px 0 -16px -16px}
+.letter-page .watermark-positioner-resize-ne::after{inset:-16px -16px 0 0}
+.letter-page .watermark-positioner-resize-nw::after{inset:-16px 0 0 -16px}
+.letter-page .watermark-positioner-resize-se::after{inset:0 -16px -16px 0}
+.letter-page .watermark-positioner-resize-sw::after{inset:0 0 -16px -16px}
 .letter-page .watermark-positioner-rotate{
   width:26px!important;height:26px!important;border:2px solid #142338!important;
   border-radius:50%;background:#fff!important;color:#142338;

@@ -6,6 +6,8 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Downloa
 import type QRCodeStyling from 'qr-code-styling'
 import type { Gradient, Options } from 'qr-code-styling'
 import { DocShapeControls, DocShapeLayer, docShapesSvgMarkup, drawDocShapesCanvas, sanitizeDocShapes, type DocShape } from './document-shapes'
+import { TextPackControls, TextPackOverlay, type TextAnnotation } from '@/components/text-pack'
+import { drawTextsCanvas } from '@/lib/text-annotations'
 import { useMobileAppShell } from './mobile-app-shell'
 
 type ContentKind = 'website' | 'text' | 'email' | 'phone' | 'sms' | 'wifi' | 'contact' | 'whatsapp' | 'location' | 'social'
@@ -47,10 +49,7 @@ const sameSnapshot = (a: QrSnapshot, b: QrSnapshot) =>
   a.logo === b.logo && JSON.stringify({ ...a, logo: '' }) === JSON.stringify({ ...b, logo: '' })
 
 const safeUrl = (value: string) => {
-  // Beginners often type example.com without a scheme; treat a domain-like
-  // entry as an HTTPS address instead of rejecting it.
-  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : (/^[^\s/@]+\.[^\s/]{2,}(?:\/\S*)?$/.test(value) ? `https://${value}` : value)
-  try { const url = new URL(candidate); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '' } catch { return '' }
+  try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '' } catch { return '' }
 }
 const cleanLine = (value: string) => value.replace(/[\r\n]/g, ' ').trim()
 const escapeVCard = (value: string) => cleanLine(value).replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;')
@@ -60,9 +59,6 @@ function makePayload(kind: ContentKind, fields: Fields) {
   const required = (key: string) => (fields[key] || '').trim()
   const phone = (value: string) => value.replace(/[\s().-]/g, '')
   const validPhone = (value: string) => /^\+?[1-9]\d{4,14}$/.test(phone(value))
-  // Phone/SMS/WhatsApp payloads only resolve internationally with a leading
-  // +country code; a local number (e.g. 0300…) would build a broken wa.me link.
-  const validIntlPhone = (value: string) => /^\+[1-9]\d{6,14}$/.test(phone(value))
   switch (kind) {
     case 'website': case 'social': {
       const url = safeUrl(required('url'))
@@ -74,12 +70,12 @@ function makePayload(kind: ContentKind, fields: Fields) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return { value: '', error: 'Enter a valid email address.' }
       const query = new URLSearchParams()
       if (required('subject')) query.set('subject', cleanLine(fields.subject))
-      if (required('body')) query.set('body', fields.body.trim().replace(/\r?\n/g, '\r\n'))
+      if (required('body')) query.set('body', cleanLine(fields.body))
       return { value: `mailto:${address}${query.size ? `?${query.toString()}` : ''}` }
     }
-    case 'phone': return validIntlPhone(required('phone')) ? { value: `tel:${phone(required('phone'))}` } : { value: '', error: 'Enter the number starting with + and its country code, for example +14155550123.' }
-    case 'sms': return validIntlPhone(required('phone')) ? { value: `SMSTO:${phone(required('phone'))}:${(fields.message || '').trim()}` } : { value: '', error: 'Enter the number starting with + and its country code, for example +14155550123.' }
-    case 'whatsapp': return validIntlPhone(required('phone')) ? { value: `https://wa.me/${phone(required('phone')).replace(/^\+/, '')}${required('message') ? `?text=${encodeURIComponent(fields.message.trim())}` : ''}` } : { value: '', error: 'Enter the number starting with + and its country code, for example +14155550123.' }
+    case 'phone': return validPhone(required('phone')) ? { value: `tel:${phone(required('phone'))}` } : { value: '', error: 'Enter a phone number with country code, for example +14155550123.' }
+    case 'sms': return validPhone(required('phone')) ? { value: `SMSTO:${phone(required('phone'))}:${cleanLine(fields.message || '')}` } : { value: '', error: 'Enter a valid phone number with country code.' }
+    case 'whatsapp': return validPhone(required('phone')) ? { value: `https://wa.me/${phone(required('phone')).replace(/^\+/, '')}${required('message') ? `?text=${encodeURIComponent(cleanLine(fields.message))}` : ''}` } : { value: '', error: 'Enter a valid phone number including its country code.' }
     case 'wifi': {
       const ssid = required('ssid')
       if (!ssid) return { value: '', error: 'Enter the Wi-Fi network name (SSID).' }
@@ -91,10 +87,7 @@ function makePayload(kind: ContentKind, fields: Fields) {
     case 'contact': {
       const name = required('name')
       if (!name) return { value: '', error: 'Enter a contact name.' }
-      const nameParts = name.split(/\s+/)
-      const familyName = nameParts.length > 1 ? nameParts[nameParts.length - 1] : ''
-      const givenName = nameParts.length > 1 ? nameParts.slice(0, -1).join(' ') : name
-      const lines = ['BEGIN:VCARD', 'VERSION:3.0', `N:${escapeVCard(familyName)};${escapeVCard(givenName)};;;`, `FN:${escapeVCard(name)}`]
+      const lines = ['BEGIN:VCARD', 'VERSION:3.0', `FN:${escapeVCard(name)}`]
       if (required('phone')) { if (!validPhone(required('phone'))) return { value: '', error: 'Enter a valid contact phone number with country code.' }; lines.push(`TEL;TYPE=CELL:${escapeVCard(phone(required('phone')))}`) }
       if (required('email')) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(required('email'))) return { value: '', error: 'Enter a valid contact email address.' }; lines.push(`EMAIL:${escapeVCard(required('email'))}`) }
       if (required('organization')) lines.push(`ORG:${escapeVCard(fields.organization)}`)
@@ -128,6 +121,8 @@ export function QrCodeGenerator() {
   const [frameColor, setFrameColor] = useState('#087e64')
   const [shapes, setShapes] = useState<DocShape[]>([])
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null)
+  const [texts, setTexts] = useState<TextAnnotation[]>([])
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null)
   const [errorCorrection, setErrorCorrection] = useState<ErrorLevel>('H')
   const [restored, setRestored] = useState(false)
   const [format, setFormat] = useState<'png' | 'jpeg' | 'svg' | 'pdf'>('png')
@@ -204,6 +199,7 @@ export function QrCodeGenerator() {
         setFrameColor(hex(parsed.frameColor, '#087e64'))
         // Watermark removed from the QR tool (owner 2026-12-26): that key in an old draft is ignored.
         setShapes(sanitizeDocShapes(parsed.shapes).map(shape => ({ ...shape, y: 50 })))
+        if (Array.isArray(parsed.texts)) setTexts(parsed.texts.filter((item: TextAnnotation) => item && typeof item.text === 'string').slice(0, 24).map((item: TextAnnotation) => ({ ...item, y: 50 })))
         if (errorLevels.some(item => item.value === parsed.errorCorrection)) setErrorCorrection(parsed.errorCorrection as ErrorLevel)
         if (['png', 'jpeg', 'svg', 'pdf'].includes(String(parsed.format))) setFormat(parsed.format as typeof format)
         if ([512, 720, 1024, 2048].includes(Number(parsed.size))) setSize(Number(parsed.size))
@@ -218,13 +214,13 @@ export function QrCodeGenerator() {
     const timer = window.setTimeout(() => {
       const safeFields = { ...fields }
       delete safeFields.password
-      const draft = { kind, fields: safeFields, palette, template, margin, logoSize, frameLabel, frameColor, shapes, errorCorrection, format, size }
+      const draft = { kind, fields: safeFields, palette, template, margin, logoSize, frameLabel, frameColor, shapes, texts, errorCorrection, format, size }
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
       } catch { /* storage unavailable */ }
     }, 350)
     return () => window.clearTimeout(timer)
-  }, [restored, kind, fields, palette, template, margin, logoSize, frameLabel, frameColor, shapes, errorCorrection, format, size])
+  }, [restored, kind, fields, palette, template, margin, logoSize, frameLabel, frameColor, shapes, texts, errorCorrection, format, size])
 
   const payload = useMemo(() => makePayload(kind, fields), [kind, fields])
 
@@ -300,7 +296,7 @@ export function QrCodeGenerator() {
     historyTimerRef.current = timer
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restored, kind, fields, palette, template, margin, logo, logoSize, frameLabel, frameColor, shapes, errorCorrection, format, size])
+  }, [restored, kind, fields, palette, template, margin, logo, logoSize, frameLabel, frameColor, shapes, texts, errorCorrection, format, size])
 
   // Full Preview: clean overlay; Escape closes, page scroll locks behind it.
   useEffect(() => {
@@ -403,16 +399,16 @@ export function QrCodeGenerator() {
         const parsed = new DOMParser().parseFromString(source, 'image/svg+xml')
         if (parsed.querySelector('parsererror')) throw new Error('The QR vector could not be generated.')
         const inner = parsed.documentElement.innerHTML
-        const frameH = Math.round(size / 6); const stripH = shapes.length ? Math.round(size / 8) : 0
+        const frameH = Math.round(size / 6); const stripH = shapes.length || texts.length ? Math.round(size / 8) : 0
         const topH = frameLabel.trim() ? frameH : 0
-        const framed = `${topH || stripH ? `<rect width="${size}" height="${topH + size + stripH}" rx="40" fill="${palette.background === 'transparent' ? '#fff' : palette.background}"/>` : ''}${frameLabel.trim() ? `<text x="${size / 2}" y="${Math.round(frameH * 0.7)}" text-anchor="middle" font-family="Arial,sans-serif" font-size="${Math.round(size / 18)}" font-weight="700" fill="${frameColor}">${escapeXml(frameLabel.trim())}</text>` : ''}<svg x="0" y="${topH}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${inner}</svg>${stripH ? `<clipPath id="qr-strip-clip"><rect x="0" y="${topH + size}" width="${size}" height="${stripH}"/></clipPath><g clip-path="url(#qr-strip-clip)">${docShapesSvgMarkup(size, stripH, shapes, { offsetY: topH + size, baseRatio: 0.09 })}</g>` : ''}`
+        const framed = `${topH || stripH ? `<rect width="${size}" height="${topH + size + stripH}" rx="40" fill="${palette.background === 'transparent' ? '#fff' : palette.background}"/>` : ''}${frameLabel.trim() ? `<text x="${size / 2}" y="${Math.round(frameH * 0.7)}" text-anchor="middle" font-family="Arial,sans-serif" font-size="${Math.round(size / 18)}" font-weight="700" fill="${frameColor}">${escapeXml(frameLabel.trim())}</text>` : ''}<svg x="0" y="${topH}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${inner}</svg>${stripH ? `<clipPath id="qr-strip-clip"><rect x="0" y="${topH + size}" width="${size}" height="${stripH}"/></clipPath><g clip-path="url(#qr-strip-clip)">${docShapesSvgMarkup(size, stripH, shapes, { offsetY: topH + size, baseRatio: 0.09 })}${texts.map(item => `<text x="${item.x / 100 * size}" y="${topH + size + stripH / 2}" text-anchor="${item.align === 'left' ? 'start' : item.align === 'right' ? 'end' : 'middle'}" dominant-baseline="middle" font-family="${escapeXml(item.fontFamily)}" font-size="${item.size / 100 * size}" font-weight="${item.bold ? 800 : 400}" font-style="${item.italic ? 'italic' : 'normal'}" text-decoration="${item.underline ? 'underline' : 'none'}" fill="${item.color}" opacity="${item.opacity / 100}" transform="rotate(${item.rotation} ${item.x / 100 * size} ${topH + size + stripH / 2})">${escapeXml(item.text)}</text>`).join('')}</g>` : ''}`
         blob = new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${topH + size + stripH}" viewBox="0 0 ${size} ${topH + size + stripH}">${framed}</svg>`], { type: 'image/svg+xml;charset=utf-8' })
       } else {
         const bitmap = await createImageBitmap(result)
         const hasFrame = Boolean(frameLabel.trim())
         const qrSize = bitmap.width
         const framePadding = Math.round(qrSize / 6)
-        const stripH = shapes.length ? Math.round(qrSize / 8) : 0
+        const stripH = shapes.length || texts.length ? Math.round(qrSize / 8) : 0
         const height = (hasFrame ? qrSize + framePadding : qrSize) + stripH
         const canvas = document.createElement('canvas'); canvas.width = qrSize; canvas.height = height
         const context = canvas.getContext('2d')
@@ -420,7 +416,7 @@ export function QrCodeGenerator() {
         if (format === 'jpeg' || palette.background !== 'transparent') { context.fillStyle = palette.background === 'transparent' ? '#ffffff' : palette.background; context.fillRect(0, 0, canvas.width, canvas.height) }
         if (hasFrame) { context.fillStyle = frameColor; context.font = `700 ${Math.round(qrSize / 18)}px Arial, sans-serif`; context.textAlign = 'center'; context.fillText(frameLabel.trim(), qrSize / 2, Math.round(qrSize / 8), qrSize * 0.88) }
         context.drawImage(bitmap, 0, hasFrame ? framePadding : 0, qrSize, qrSize); bitmap.close()
-        if (stripH) drawDocShapesCanvas(context, qrSize, stripH, shapes, { offsetY: (hasFrame ? framePadding : 0) + qrSize, baseRatio: 0.09, clip: true })
+        if (stripH) { drawDocShapesCanvas(context, qrSize, stripH, shapes, { offsetY: (hasFrame ? framePadding : 0) + qrSize, baseRatio: 0.09, clip: true }); context.save(); context.translate(0, (hasFrame ? framePadding : 0) + qrSize); context.beginPath(); context.rect(0, 0, qrSize, stripH); context.clip(); drawTextsCanvas(context, texts, qrSize, stripH); context.restore() }
         blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('The QR image could not be encoded.')), format === 'jpeg' ? 'image/jpeg' : 'image/png', 0.96))
         if (format === 'pdf') {
           const { PDFDocument } = await import('pdf-lib')
@@ -482,12 +478,12 @@ export function QrCodeGenerator() {
     <div className="qr-studio-header"><div><h2>QR Code Generator</h2><p>Static QR · free · browser-based · no tracking · autosaves</p></div><div className="qr-header-actions">{appOpen && <button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-pressed={previewCollapsed}>{previewCollapsed ? <ChevronDown size={14}/> : <ChevronUp size={14}/>} {previewCollapsed ? 'Show preview' : 'Hide preview'}</button>}<button type="button" className="doc-app-toggle" onClick={() => { setAppOpen(v => !v) }} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={14}/> : <Maximize2 size={14}/>} {appOpen ? 'Close app' : 'App view'}</button><button type="button" className="studio-history-btn" aria-label="Undo" title="Undo" disabled={!past.length && !historyPending} onClick={undo}><Undo2 size={15}/></button><button type="button" className="studio-history-btn" aria-label="Redo" title="Redo" disabled={!future.length} onClick={redo}><Redo2 size={15}/></button><button type="button" className="qr-full-preview-btn" onClick={openFullPreview} disabled={!payload.value} aria-label="Open full-screen QR code preview" title="Full preview"><Expand size={16}/></button><button type="button" className="qr-reset" onClick={reset}><RotateCcw size={15}/> Reset</button><button type="button" className="qr-header-download" onClick={() => void download()} disabled={!payload.value || busy}>{busy ? <LoaderCircle className="qr-spinner"/> : <Download size={16}/>} Download</button></div></div>
     <div className="qr-studio-workspace">
       <nav className="qr-rail" aria-label="QR tools">{tabs.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={panelOpen && tab === item.id ? 'is-active' : ''} aria-pressed={panelOpen && tab === item.id} aria-expanded={panelOpen && tab === item.id} onClick={() => selectTab(item.id)}><Icon size={17}/><span>{item.label}</span></button> })}</nav>
-      <aside className="qr-preview-panel"><span className="eyebrow">LIVE PREVIEW</span><div className="qr-preview-frame" style={{ background: palette.background === 'transparent' ? '#fff' : palette.background }}><div className="qr-frame-label" style={{ color: frameColor, display: frameLabel ? 'block' : 'none' }}>{frameLabel}</div><div className="qr-preview-code" ref={mountRef} aria-label="Generated QR code preview"/>{shapes.length > 0 && <div className="qr-shapes-strip" style={{ containerType: 'inline-size' }}><DocShapeLayer shapes={shapes} baseCqw={9} selectedId={selectedShapeId} onSelect={setSelectedShapeId} onChange={next => setShapes(next.map(shape => ({ ...shape, y: 50 })))} /></div>}<small>Static QR · error correction {errorCorrection} · {size}×{size}px</small></div><p className="qr-scan-status" role="status"><ShieldCheck size={16}/>{scanMessage}</p></aside>
+      <aside className="qr-preview-panel"><span className="eyebrow">LIVE PREVIEW</span><div className="qr-preview-frame" style={{ background: palette.background === 'transparent' ? '#fff' : palette.background }}><div className="qr-frame-label" style={{ color: frameColor, display: frameLabel ? 'block' : 'none' }}>{frameLabel}</div><div className="qr-preview-code" ref={mountRef} aria-label="Generated QR code preview"/>{(shapes.length > 0 || texts.length > 0) && <div className="qr-shapes-strip" style={{ containerType: 'inline-size', position: 'relative' }}><DocShapeLayer shapes={shapes} baseCqw={9} selectedId={selectedShapeId} onSelect={setSelectedShapeId} onChange={next => setShapes(next.map(shape => ({ ...shape, y: 50 })))} /><TextPackOverlay texts={texts} selectedId={selectedTextId} onChange={(next, selected) => { setTexts(next.map(item => ({ ...item, y: 50 }))); setSelectedTextId(selected) }} /></div>}<small>Static QR · error correction {errorCorrection} · {size}×{size}px</small></div><p className="qr-scan-status" role="status"><ShieldCheck size={16}/>{scanMessage}</p></aside>
       <div className="qr-controls">
       <div className="studio-panel-head"><span>{tabs[appStepIndex].label}</span><div><button type="button" className="studio-panel-btn" aria-expanded={panelExpanded} onClick={() => setPanelExpanded(value => !value)}>{panelExpanded ? <Minimize2 size={14}/> : <Maximize2 size={14}/>} {panelExpanded ? 'Collapse' : 'Expand'}</button><button type="button" className="studio-panel-btn" aria-label="Close panel" onClick={() => { setPanelOpen(false); setPanelExpanded(false) }}><X size={15}/></button></div></div>
       {tab === 'content' && <div className="qr-panel qr-content-panel"><h3 className="qr-content-heading">What should the QR contain?</h3><p className="qr-content-hint">Pick a type — its input fields open right below.</p><div className="qr-kind-grid" ref={kindGridRef}>{contentKinds.map(item => { const Icon = kindIcons[item.value]; return <button type="button" key={item.value} className={kind === item.value ? 'is-active' : ''} aria-pressed={kind === item.value} onClick={() => changeKind(item.value)}><Icon size={18}/><span>{item.label}</span></button> })}</div><div className={`qr-input-section${inputFlash ? ' is-flash' : ''}`} ref={inputSectionRef}><h4><span className="qr-input-title">Input content <span>· {contentKinds.find(item => item.value === kind)?.label}</span></span><button type="button" className="qr-change-type" onClick={scrollToKindGrid}>Change type</button></h4><div className="qr-input-grid">{contentFields}</div>{payload.error && <p className="qr-error" role="alert">{payload.error}</p>}{payload.value && <button type="button" className="qr-copy" onClick={() => { void navigator.clipboard?.writeText(payload.value); setCopied(true); window.setTimeout(() => setCopied(false), 1600) }}>{copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? 'Copied' : 'Copy QR content'}</button>}</div></div>}
       {tab === 'design' && <div className="qr-panel"><h3>Choose a design</h3><div className="qr-preset-grid">{Object.entries(presets).map(([name, preset]) => <button type="button" key={name} className={template === name ? 'is-active' : ''} aria-pressed={template === name} onClick={() => chooseTemplate(name)}><span className="qr-swatch" style={{ background: preset.background }}><i style={{ background: preset.foreground }}/><i style={{ background: preset.corner }}/><i style={{ background: preset.foreground }}/></span><span>{name}</span></button>)}</div><div className="qr-input-grid"><label className="qr-field">Pattern<select value={palette.pattern} onChange={event => updatePalette({ pattern: event.target.value })}>{['square','rounded','dots','classy','classy-rounded','extra-rounded'].map(value => <option value={value} key={value}>{value.replace('-', ' ')}</option>)}</select></label><label className="qr-field">Foreground color<input type="color" value={palette.foreground} onChange={event => updatePalette({ foreground: event.target.value, gradient: false })}/></label><label className="qr-field">Background color<select value={palette.background} onChange={event => updatePalette({ background: event.target.value })}><option value="#ffffff">White</option><option value="#f3f5f7">Soft grey</option><option value="#fffaf0">Warm ivory</option><option value="transparent">Transparent</option></select></label><label className="qr-field">Corner color<input type="color" value={palette.corner} onChange={event => updatePalette({ corner: event.target.value })}/></label><label className="qr-field">Corner style<select value={palette.corners} onChange={event => updatePalette({ corners: event.target.value })}>{['square','dot','extra-rounded','classy-rounded'].map(value => <option value={value} key={value}>{value.replace('-', ' ')}</option>)}</select></label><label className="qr-field">Quiet zone <span>{margin}px</span><input type="range" min="24" max="80" value={margin} onChange={event => setMargin(Number(event.target.value))}/></label><label className="qr-field qr-checkbox"><input type="checkbox" checked={palette.gradient} onChange={event => updatePalette({ gradient: event.target.checked })}/> Gradient (foreground → corner)</label><label className="qr-field">Error correction<select value={errorCorrection} onChange={event => setErrorCorrection(event.target.value as ErrorLevel)}>{errorLevels.map(level => <option key={level.value} value={level.value}>{level.label}</option>)}</select></label></div><p className="qr-help">Higher error correction survives more damage, dirt and centre logos, but makes a denser code. Keep H when using a logo; L gives the simplest code for clean screens.{logo && (errorCorrection === 'L' || errorCorrection === 'M') ? ' Your logo may block too much of the code at this level — the scan check above will tell you.' : ''}</p></div>}
-      {tab === 'logo' && <div className="qr-panel"><h3>Optional logo and frame</h3><input ref={fileRef} className="qr-file-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload a logo" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) loadLogo(file); event.currentTarget.value = '' }}/><div className="qr-logo-controls"><button type="button" className="qr-upload" onClick={() => fileRef.current?.click()}><ImagePlus size={16}/> {logo ? 'Replace logo' : 'Add logo'}</button>{logo && <button type="button" className="qr-remove-logo" onClick={() => setLogo('')} aria-label="Remove logo"><X size={15}/></button>}<label className="qr-field">Logo size <span>{logoSize}%</span><input type="range" min="8" max="22" value={logoSize} onChange={event => setLogoSize(Number(event.target.value))} disabled={!logo}/></label></div><p className="qr-help">Logo stays below 22% of the code. Always scan-test before printing. Your design autosaves in this browser — the logo image and Wi-Fi password are never saved.</p><div className="qr-input-grid"><label className="qr-field">Frame label<select value={['','Scan me','Visit website','Follow us','Contact us','Connect with us'].includes(frameLabel) ? frameLabel : 'custom'} onChange={event => setFrameLabel(event.target.value === 'custom' ? 'Scan me' : event.target.value)}><option value="">No frame</option>{['Scan me','Visit website','Follow us','Contact us','Connect with us'].map(label => <option key={label}>{label}</option>)}<option value="custom">Custom text…</option></select></label><label className="qr-field">Frame color<input type="color" value={frameColor} onChange={event => setFrameColor(event.target.value)}/></label>{frameLabel && <label className="qr-field qr-field-wide">Custom frame text<input value={frameLabel} maxLength={40} onChange={event => setFrameLabel(event.target.value)}/></label>}</div>      <DocShapeControls shapes={shapes} onChange={next => setShapes(next.map(shape => ({ ...shape, y: 50 })))} selectedId={selectedShapeId} onSelect={setSelectedShapeId} accent={frameColor} help="Shapes sit in the strip below the QR code, outside the quiet zone, so they never affect scannability. Drag them sideways on the preview; handles resize, rotate, copy and delete. Included in PNG, JPG, SVG and PDF downloads." /></div>}
+      {tab === 'logo' && <div className="qr-panel"><h3>Optional logo and frame</h3><input ref={fileRef} className="qr-file-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload a logo" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) loadLogo(file); event.currentTarget.value = '' }}/><div className="qr-logo-controls"><button type="button" className="qr-upload" onClick={() => fileRef.current?.click()}><ImagePlus size={16}/> {logo ? 'Replace logo' : 'Add logo'}</button>{logo && <button type="button" className="qr-remove-logo" onClick={() => setLogo('')} aria-label="Remove logo"><X size={15}/></button>}<label className="qr-field">Logo size <span>{logoSize}%</span><input type="range" min="8" max="22" value={logoSize} onChange={event => setLogoSize(Number(event.target.value))} disabled={!logo}/></label></div><p className="qr-help">Logo stays below 22% of the code. Always scan-test before printing. Your design autosaves in this browser — the logo image and Wi-Fi password are never saved.</p><div className="qr-input-grid"><label className="qr-field">Frame label<select value={['','Scan me','Visit website','Follow us','Contact us','Connect with us'].includes(frameLabel) ? frameLabel : 'custom'} onChange={event => setFrameLabel(event.target.value === 'custom' ? 'Scan me' : event.target.value)}><option value="">No frame</option>{['Scan me','Visit website','Follow us','Contact us','Connect with us'].map(label => <option key={label}>{label}</option>)}<option value="custom">Custom text…</option></select></label><label className="qr-field">Frame color<input type="color" value={frameColor} onChange={event => setFrameColor(event.target.value)}/></label>{frameLabel && <label className="qr-field qr-field-wide">Custom frame text<input value={frameLabel} maxLength={40} onChange={event => setFrameLabel(event.target.value)}/></label>}</div>      <DocShapeControls shapes={shapes} onChange={next => setShapes(next.map(shape => ({ ...shape, y: 50 })))} selectedId={selectedShapeId} onSelect={setSelectedShapeId} accent={frameColor} help="Shapes sit in the strip below the QR code, outside the quiet zone, so they never affect scannability. Drag them sideways on the preview; handles resize, rotate, copy and delete. Included in PNG, JPG, SVG and PDF downloads." /><TextPackControls texts={texts} selectedId={selectedTextId} onChange={(next, selected) => { setTexts(next.map(item => ({ ...item, y: 50 }))); setSelectedTextId(selected) }} note="Text sits in the strip below the QR code, outside the quiet zone, so it never affects scannability — font, colour, size, bold/italic, drag sideways, resize and rotate. Included in preview, full preview and PNG/JPG/SVG/PDF downloads." /></div>}
       {tab === 'download' && <div className="qr-panel"><h3>Download</h3><label className="qr-field">Size<select value={size} onChange={event => setSize(Number(event.target.value))}><option value={512}>512 × 512 px — small / web</option><option value={720}>720 × 720 px — standard</option><option value={1024}>1024 × 1024 px — recommended</option><option value={2048}>2048 × 2048 px — print</option></select></label><div className="qr-format-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>{(['png','jpeg','svg','pdf'] as const).map(value => <button type="button" key={value} className={format === value ? 'is-active' : ''} aria-pressed={format === value} onClick={() => setFormat(value)}><strong>{value === 'jpeg' ? 'JPG' : value.toUpperCase()}</strong><span>{value === 'svg' ? 'Vector · print' : value === 'png' ? 'Best quality' : value === 'pdf' ? 'Print-ready' : 'Smaller file'}</span></button>)}</div><button type="button" className="qr-download" onClick={() => void download()} disabled={!payload.value || busy}>{busy ? <LoaderCircle className="qr-spinner"/> : <Download size={17}/>} Download QR</button><p className="qr-warning">Always scan the exported QR with a second device before printing or sharing, especially with a logo, gradient, or unusual background.</p></div>}
       {error && <p className="qr-error" role="alert">{error}</p>}
       </div>
@@ -515,7 +511,7 @@ export function QrCodeGenerator() {
         <div className="qr-full-preview-card" style={{ background: palette.background === 'transparent' ? '#fff' : palette.background }}>
           {frameLabel.trim() && <div className="qr-full-preview-label" style={{ color: frameColor }}>{frameLabel.trim()}</div>}
           <div className="qr-full-preview-code" ref={fullPreviewCodeRef} aria-label="Generated QR code"/>
-          {shapes.length > 0 && <div className="qr-full-preview-strip" aria-hidden="true" dangerouslySetInnerHTML={{ __html: `<svg viewBox="0 0 720 90" width="100%" role="presentation">${docShapesSvgMarkup(720, 90, shapes, { baseRatio: 0.09 })}</svg>` }}/>}
+          {(shapes.length > 0 || texts.length > 0) && <div className="qr-full-preview-strip" style={{ position: 'relative', containerType: 'inline-size' }} aria-hidden="true"><div dangerouslySetInnerHTML={{ __html: `<svg viewBox="0 0 720 90" width="100%" role="presentation">${docShapesSvgMarkup(720, 90, shapes, { baseRatio: 0.09 })}</svg>` }}/><TextPackOverlay texts={texts} interactive={false} /></div>}
         </div>
       </div>
       <p>Press Escape to return to the editor</p>

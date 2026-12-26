@@ -6,6 +6,8 @@ import { currencies } from '@/lib/tools'
 import { WatermarkControls, WatermarkOverlay, clearedWatermark, defaultWatermark, drawWatermarkCanvas, migrateWatermark, type WatermarkValue } from './watermark'
 import { useMobileAppShell } from './mobile-app-shell'
 import { DocShapeControls, DocShapeLayer, drawDocShapesCanvas, sanitizeDocShapes, type DocShape } from './document-shapes'
+import { TextPackControls, TextPackOverlay, type TextAnnotation } from '@/components/text-pack'
+import { drawTextsCanvas } from '@/lib/text-annotations'
 
 type Line = { id: string; description: string; quantity: string; price: string }
 type Tab = 'details' | 'items' | 'payment' | 'design' | 'export'
@@ -25,16 +27,9 @@ const statuses: Status[] = ['Paid', 'Partially paid', 'Pending']
 const locales: Record<string, string> = { USD: 'en-US', GBP: 'en-GB', EUR: 'de-DE', CAD: 'en-CA', AUD: 'en-AU', PKR: 'en-PK', INR: 'en-IN', AED: 'en-AE', SAR: 'en-SA', NZD: 'en-NZ', BDT: 'en-BD' }
 const STORAGE_KEY = 'digitalivez-receipt-draft-v1'
 
-// Exponential-shift rounding so half-cent values like 1.005 round up to 1.01
-// instead of down through binary floating-point error.
-const round2 = (value: number) => Number.isFinite(value) ? Number(Math.round(Number(value + 'e2')) + 'e-2') : 0
+const round2 = (value: number) => Math.round((Number.isFinite(value) ? value : 0) * 100) / 100
 const amount = (value: string) => {
-  // Accept both 1,234.56 and 1.234,56 (and a plain decimal comma like 12,5)
-  // so restored/pasted amounts never silently become 100x too large.
-  let text = String(value).trim().replace(/[\s\u00a0]/g, '')
-  if (text.includes(',') && text.includes('.')) text = text.lastIndexOf(',') > text.lastIndexOf('.') ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '')
-  else if (text.includes(',')) text = /^-?\d{1,3}(,\d{3})+$/.test(text) ? text.replace(/,/g, '') : text.replace(',', '.')
-  const parsed = Number(text)
+  const parsed = Number(String(value).replace(/,/g, ''))
   return Number.isFinite(parsed) ? Math.max(0, parsed) : 0
 }
 const percent = (value: string) => Math.min(100, amount(value))
@@ -52,7 +47,7 @@ type Draft = {
   business: string; businessEmail: string; businessAddress: string; client: string; clientEmail: string; clientAddress: string
   number: string; issued: string; paidOn: string; currency: string; lines: Line[]; tax: string; discount: string
   method: string; reference: string; status: Status; amountPaid: string; notes: string; receivedBy: string
-  template: string; accent: string; watermark: WatermarkValue; logo: string; shapes: DocShape[]
+  template: string; accent: string; watermark: WatermarkValue; logo: string; shapes: DocShape[]; texts: TextAnnotation[]
 }
 const defaultDraft = (): Draft => ({
   business: 'Your Business', businessEmail: '', businessAddress: '', client: 'Customer name', clientEmail: '', clientAddress: '',
@@ -60,7 +55,7 @@ const defaultDraft = (): Draft => ({
   lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '125' }],
   tax: '0', discount: '0', method: 'Cash', reference: '', status: 'Paid', amountPaid: '',
   notes: 'Thank you for your business.', receivedBy: '', template: 'Classic Navy', accent: '#243b59',
-  watermark: defaultWatermark({ opacity: 10, rotation: 0 }), logo: '', shapes: [],
+  watermark: defaultWatermark({ opacity: 10, rotation: 0 }), logo: '', shapes: [], texts: [],
 })
 
 function totalsFor(draft: Draft) {
@@ -90,6 +85,7 @@ export function ReceiptGenerator() {
   useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setPanelOpen(false); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null)
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelExpanded, setPanelExpanded] = useState(false)
   const [historyPast, setHistoryPast] = useState<Draft[]>([])
@@ -129,6 +125,7 @@ export function ReceiptGenerator() {
           watermark: migrateWatermark(parsed.watermark, (parsed as { watermarkOpacity?: unknown }).watermarkOpacity, base.watermark),
           logo: typeof parsed.logo === 'string' && parsed.logo.startsWith('data:image/') ? parsed.logo : '',
           shapes: sanitizeDocShapes(parsed.shapes),
+          texts: Array.isArray(parsed.texts) ? parsed.texts.filter((item: TextAnnotation) => item && typeof item.text === 'string').slice(0, 24) : [],
         })
         setMessage('Draft restored from this browser.')
       }
@@ -202,7 +199,6 @@ export function ReceiptGenerator() {
   const emailWarning = [draft.businessEmail, draft.clientEmail].some(value => value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))
   const percentWarning = amount(draft.discount) > 100 || amount(draft.tax) > 100
   const paidWarning = draft.status === 'Partially paid' && amount(draft.amountPaid) > totals.total && totals.total > 0
-  const dateWarning = Boolean(draft.paidOn && draft.issued && draft.paidOn < draft.issued)
 
   const updateLine = (id: string, patch: Partial<Line>) => setDraft(current => ({ ...current, lines: current.lines.map(line => line.id === id ? { ...line, ...patch } : line) }))
   const duplicateLine = (index: number) => {
@@ -313,6 +309,7 @@ export function ReceiptGenerator() {
     ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
     await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent, { textRatio: 0.09, imageRatio: 0.3 })
     drawDocShapesCanvas(ctx, width, height, draft.shapes)
+    drawTextsCanvas(ctx, draft.texts, width, height)
     return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
   }
 
@@ -350,6 +347,7 @@ export function ReceiptGenerator() {
     <article className="document-preview receipt-paper" dir="auto" style={{ '--receipt-accent': draft.accent || template.accent, '--receipt-soft': template.soft, '--receipt-ink': template.ink } as React.CSSProperties}>
       <WatermarkOverlay value={draft.watermark} interactive={interactive} allowCopy color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
       <DocShapeLayer shapes={draft.shapes} interactive={interactive} selectedId={selectedShapeId} onSelect={setSelectedShapeId} onChange={shapes => set('shapes', shapes)} />
+      <TextPackOverlay texts={draft.texts} interactive={interactive} selectedId={selectedTextId} onChange={(texts, selected) => { set('texts', texts); setSelectedTextId(selected) }} />
       <div className="receipt-paper-top">
         <div className="receipt-paper-brand">
           {draft.logo && <img className="receipt-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
@@ -493,7 +491,6 @@ export function ReceiptGenerator() {
             {field(`Amount paid (${draft.currency})`, 'amountPaid', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', placeholder: '0.00' })}
           </div>}
           {paidWarning && <p className="receipt-warning" role="alert">Amount paid is more than the total, so it is capped at {fmt(totals.total)}.</p>}
-          {dateWarning && <p className="receipt-warning" role="alert">The payment date is before the receipt date. Check both dates so the receipt reads correctly.</p>}
           <div className="receipt-summary-box">
             <span>Total</span><strong>{fmt(totals.total)}</strong>
             <span>Paid</span><strong>{fmt(totals.paid)}</strong>
@@ -526,6 +523,7 @@ export function ReceiptGenerator() {
           <p className="receipt-help">PNG, JPG or WebP up to 5 MB. The logo never leaves this browser.</p>
           <WatermarkControls value={draft.watermark} placeholder="e.g. PAID" onChange={value => set('watermark', value)} />
           <DocShapeControls shapes={draft.shapes} onChange={shapes => set('shapes', shapes)} selectedId={selectedShapeId} onSelect={setSelectedShapeId} accent={draft.accent || template.accent} help="Shapes land on the receipt ready to drag. Dotted guides snap to the centre/middle; handles resize, rotate, copy and delete. Shapes appear in Full Preview, print/PDF and the PNG download, without the editing handles." />
+          <TextPackControls texts={draft.texts} selectedId={selectedTextId} onChange={(texts, selected) => { set('texts', texts); setSelectedTextId(selected) }} note="Free text on the receipt — font, colour, size, bold/italic, drag/resize/rotate. Appears in preview, Full Preview, print/PDF and PNG download." />
         </div>}
 
         {tab === 'export' && <div className="receipt-panel">

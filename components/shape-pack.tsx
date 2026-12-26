@@ -231,7 +231,7 @@ export function ShapePackOverlay({ shapes, selectedId, onChange, interactive = t
                 key={handle}
                 type="button"
                 aria-label={`Resize shape ${handle}`}
-                className="shape-pack-resize-handle"
+                className="shape-pack-resize-handle" data-handle={handle}
                 style={handleStyle(handle)}
                 onPointerDown={event => begin(event, shape, 'resize', handle)}
                 onClick={event => event.stopPropagation()}
