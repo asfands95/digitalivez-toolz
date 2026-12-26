@@ -501,7 +501,7 @@ export function PdfEditor() {
       ]}
       activePanel={studioPanel}
       onPanelChange={setStudioPanel}
-      headerAction={<button type="button" className="img-gold-primary" onClick={() => void exportPdf()} disabled={!canExport}><Download size={15} /> {busy ? 'Preparing…' : 'Download PDF'}</button>}
+      headerAction={<><button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.length} onClick={undo}><Undo2 size={16} /></button><button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!future.length} onClick={redo}><Redo2 size={16} /></button><button type="button" className="img-gold-primary" onClick={() => void exportPdf()} disabled={!canExport}><Download size={15} /> {busy ? 'Preparing…' : 'Download PDF'}</button></>}
       stageLabel="Live preview"
       stageActions={<>
         {pages.length > 1 && <div className="img-chip-row" role="group" aria-label="Preview page">

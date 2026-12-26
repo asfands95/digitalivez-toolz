@@ -180,3 +180,36 @@
   .img-app-toggle,.img-preview-toggle,.img-step-nav,.img-rail,.img-full-preview-trigger{display:none!important}
   .img-studio.is-mobile-app{position:static!important;height:auto!important;min-height:0!important}
 }
+
+/* Panel window closable + expandable (owner 2026-12-26, like the card
+   makers) and header undo/redo for every image/PDF studio tool. Own
+   .img-panel-head styles so the head never depends on globals.css. */
+.img-panel-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-bottom:1px solid #e2e8f0;background:#f8fafc}
+.img-panel-head strong{font-size:13px;color:#172b3c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.img-panel-head-actions{display:flex;align-items:center;gap:6px;flex:none}
+.img-panel-btn{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:750;cursor:pointer}
+.img-panel-btn:hover{background:#fff8e9;border-color:#e4d3ad;color:#785316}
+.img-undo-btn{display:inline-grid;place-items:center;width:34px;height:34px;flex:none;padding:0;border:1px solid #ffffff33;border-radius:8px;background:#ffffff12;color:#fff;cursor:pointer}
+.img-undo-btn:hover:not(:disabled){background:#ffffff24}
+.img-undo-btn:disabled{opacity:.35;cursor:not-allowed}
+.img-studio.is-panel-closed .img-studio-workspace{grid-template-columns:76px minmax(0,1fr) 0}
+.img-studio.is-panel-closed .img-panel{display:none}
+.img-studio.is-panel-expanded .img-studio-workspace{grid-template-columns:76px minmax(0,1fr) min(560px,55%)}
+@media(max-width:900px){
+  .img-studio.is-panel-closed .img-studio-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  .img-studio.is-panel-expanded .img-studio-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,22%) minmax(0,1fr) auto}
+  /* Panel closed: the stage owns the screen even if the preview was
+     hidden, so the studio never shows an empty sheet; the bottom rail
+     reopens the panel (and the hidden-preview state resumes). */
+  .img-studio.is-panel-closed.is-preview-collapsed .img-stage-body{display:flex}
+  .img-studio.is-panel-closed.is-preview-collapsed .img-stage-caption{display:block}
+  .img-studio.is-panel-expanded.is-preview-collapsed .img-studio-workspace{grid-template-rows:auto minmax(0,1fr) auto}
+  .img-panel-btn{min-height:38px}
+}
+@media(max-width:560px){
+  .img-studio-header-actions{gap:5px}
+  .img-undo-btn{width:30px;height:32px}
+}
+@media print{
+  .img-panel-head,.img-undo-btn{display:none!important}
+}

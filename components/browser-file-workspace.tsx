@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, Clipboard, Download, FileArchive, FileText, ImagePlus, RotateCcw, RotateCw, Shapes, SlidersHorizontal, Stamp, Upload, X } from 'lucide-react'
+import { Check, Clipboard, Download, FileArchive, FileText, ImagePlus, Redo2, RotateCcw, RotateCw, Shapes, SlidersHorizontal, Stamp, Undo2, Upload, X } from 'lucide-react'
 import type { Tool } from '@/lib/tools'
 import { socialImagePresets } from '@/lib/image-presets'
 import { BrandedFilePicker, formatFileSize } from '@/components/branded-file-picker'
@@ -207,6 +207,144 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [faviconPadding, setFaviconPadding] = useState(0)
   const [faviconMask, setFaviconMask] = useState<'none' | 'circle' | 'rounded'>('none')
   const [base64Wrap, setBase64Wrap] = useState(false)
+
+  // Undo/redo for every studio tool (owner 2026-12-26): snapshot all
+  // user-editable settings/selection (never files, outputs or status),
+  // coalescing rapid changes (sliders, drags, typing) over ~600ms.
+  const settingsSnapshot = { selectedPages, pageRange, rotations, quality, compression, formats, outputFormat, pageSize, orientation, margin, scaling, resolution, pageNumberStart, numberPosition, numberAlign, numberSize, numberColor, numberFormat, numberOpacity, watermarkType, watermarkText, watermarkX, watermarkY, watermarkSize, watermarkColor, watermarkOpacity, watermarkRotation, watermarkPosition, rangeInput, compressionTargetMode, compressionReduction, compressionTargetKb, compressionMaxQuality, resizeWidth, resizeHeight, keepRatio, resizeMode, backgroundTolerance, backgroundEdge, backgroundReplacement, backgroundColor, jpegBackground, base64Mode, base64Input, base64Wrap, socialPreset, socialPlatform, socialFit, socialX, socialY, socialBackground, cropAspect, crop, studioWatermark, shapes, selectedShape, faviconSizes, faviconBackground, faviconPadding, faviconMask, splitMode, pdfImageFormat, compressGray, jpgBackground, adjust }
+  type SettingsSnapshot = typeof settingsSnapshot
+  const [undoPast, setUndoPast] = useState<SettingsSnapshot[]>([])
+  const [undoFuture, setUndoFuture] = useState<SettingsSnapshot[]>([])
+  const [settingsPending, setSettingsPending] = useState(false)
+  const committedSettings = useRef(settingsSnapshot)
+  const pendingRestore = useRef<SettingsSnapshot | null>(null)
+  const settingsTimer = useRef<number | null>(null)
+  useEffect(() => {
+    // Mount, a restore, or changing back to the committed settings:
+    // nothing new to record.
+    if ((Object.keys(committedSettings.current) as (keyof SettingsSnapshot)[]).every(key => Object.is(committedSettings.current[key], settingsSnapshot[key]))) { settingsTimer.current = null; setSettingsPending(false); return }
+    const target = pendingRestore.current
+    if (target && (Object.keys(target) as (keyof SettingsSnapshot)[]).every(key => Object.is(target[key], settingsSnapshot[key]))) {
+      pendingRestore.current = null
+      committedSettings.current = settingsSnapshot
+      return
+    }
+    setSettingsPending(true)
+    const timer = window.setTimeout(() => {
+      const previous = committedSettings.current
+      committedSettings.current = settingsSnapshot
+      settingsTimer.current = null
+      setSettingsPending(false)
+      setUndoPast(items => [...items.slice(-49), previous])
+      setUndoFuture([])
+    }, 600)
+    settingsTimer.current = timer
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPages, pageRange, rotations, quality, compression, formats, outputFormat, pageSize, orientation, margin, scaling, resolution, pageNumberStart, numberPosition, numberAlign, numberSize, numberColor, numberFormat, numberOpacity, watermarkType, watermarkText, watermarkX, watermarkY, watermarkSize, watermarkColor, watermarkOpacity, watermarkRotation, watermarkPosition, rangeInput, compressionTargetMode, compressionReduction, compressionTargetKb, compressionMaxQuality, resizeWidth, resizeHeight, keepRatio, resizeMode, backgroundTolerance, backgroundEdge, backgroundReplacement, backgroundColor, jpegBackground, base64Mode, base64Input, base64Wrap, socialPreset, socialPlatform, socialFit, socialX, socialY, socialBackground, cropAspect, crop, studioWatermark, shapes, selectedShape, faviconSizes, faviconBackground, faviconPadding, faviconMask, splitMode, pdfImageFormat, compressGray, jpgBackground, adjust])
+  const restoreSettings = (snapshot: SettingsSnapshot) => {
+    if (settingsTimer.current) window.clearTimeout(settingsTimer.current)
+    settingsTimer.current = null
+    setSettingsPending(false)
+    pendingRestore.current = snapshot
+    committedSettings.current = snapshot
+    // Backstop: if the restore changed nothing, the effect above may not
+    // run; never let a stale restore swallow the next genuine change.
+    window.setTimeout(() => { if (pendingRestore.current === snapshot) pendingRestore.current = null }, 1000)
+    setSelectedPages(snapshot.selectedPages)
+    setPageRange(snapshot.pageRange)
+    setRotations(snapshot.rotations)
+    setQuality(snapshot.quality)
+    setCompression(snapshot.compression)
+    setFormats(snapshot.formats)
+    setOutputFormat(snapshot.outputFormat)
+    setPageSize(snapshot.pageSize)
+    setOrientation(snapshot.orientation)
+    setMargin(snapshot.margin)
+    setScaling(snapshot.scaling)
+    setResolution(snapshot.resolution)
+    setPageNumberStart(snapshot.pageNumberStart)
+    setNumberPosition(snapshot.numberPosition)
+    setNumberAlign(snapshot.numberAlign)
+    setNumberSize(snapshot.numberSize)
+    setNumberColor(snapshot.numberColor)
+    setNumberFormat(snapshot.numberFormat)
+    setNumberOpacity(snapshot.numberOpacity)
+    setWatermarkType(snapshot.watermarkType)
+    setWatermarkText(snapshot.watermarkText)
+    setWatermarkX(snapshot.watermarkX)
+    setWatermarkY(snapshot.watermarkY)
+    setWatermarkSize(snapshot.watermarkSize)
+    setWatermarkColor(snapshot.watermarkColor)
+    setWatermarkOpacity(snapshot.watermarkOpacity)
+    setWatermarkRotation(snapshot.watermarkRotation)
+    setWatermarkPosition(snapshot.watermarkPosition)
+    setRangeInput(snapshot.rangeInput)
+    setCompressionTargetMode(snapshot.compressionTargetMode)
+    setCompressionReduction(snapshot.compressionReduction)
+    setCompressionTargetKb(snapshot.compressionTargetKb)
+    setCompressionMaxQuality(snapshot.compressionMaxQuality)
+    setResizeWidth(snapshot.resizeWidth)
+    setResizeHeight(snapshot.resizeHeight)
+    setKeepRatio(snapshot.keepRatio)
+    setResizeMode(snapshot.resizeMode)
+    setBackgroundTolerance(snapshot.backgroundTolerance)
+    setBackgroundEdge(snapshot.backgroundEdge)
+    setBackgroundReplacement(snapshot.backgroundReplacement)
+    setBackgroundColor(snapshot.backgroundColor)
+    setJpegBackground(snapshot.jpegBackground)
+    setBase64Mode(snapshot.base64Mode)
+    setBase64Input(snapshot.base64Input)
+    setBase64Wrap(snapshot.base64Wrap)
+    setSocialPreset(snapshot.socialPreset)
+    setSocialPlatform(snapshot.socialPlatform)
+    setSocialFit(snapshot.socialFit)
+    setSocialX(snapshot.socialX)
+    setSocialY(snapshot.socialY)
+    setSocialBackground(snapshot.socialBackground)
+    setCropAspect(snapshot.cropAspect)
+    setCrop(snapshot.crop)
+    setStudioWatermark(snapshot.studioWatermark)
+    setShapes(snapshot.shapes)
+    setSelectedShape(snapshot.selectedShape)
+    setFaviconSizes(snapshot.faviconSizes)
+    setFaviconBackground(snapshot.faviconBackground)
+    setFaviconPadding(snapshot.faviconPadding)
+    setFaviconMask(snapshot.faviconMask)
+    setSplitMode(snapshot.splitMode)
+    setPdfImageFormat(snapshot.pdfImageFormat)
+    setCompressGray(snapshot.compressGray)
+    setJpgBackground(snapshot.jpgBackground)
+    setAdjust(snapshot.adjust)
+  }
+  const undoSettings = () => {
+    if (settingsTimer.current) {
+      // A change is still coalescing: undo it straight back to the last
+      // committed settings, keeping the current state redoable.
+      window.clearTimeout(settingsTimer.current)
+      settingsTimer.current = null
+      setUndoFuture(items => [settingsSnapshot, ...items].slice(0, 50))
+      restoreSettings(committedSettings.current)
+      return
+    }
+    const target = undoPast.at(-1)
+    if (!target) return
+    setUndoPast(items => items.slice(0, -1))
+    setUndoFuture(items => [settingsSnapshot, ...items].slice(0, 50))
+    restoreSettings(target)
+  }
+  const redoSettings = () => {
+    if (settingsTimer.current) return
+    const target = undoFuture[0]
+    if (!target) return
+    setUndoFuture(items => items.slice(1))
+    setUndoPast(items => [...items.slice(-49), settingsSnapshot])
+    restoreSettings(target)
+  }
+  const undoRedoButtons = <>
+    <button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!undoPast.length && !settingsPending} onClick={undoSettings}><Undo2 size={16} /></button>
+    <button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!undoFuture.length || settingsPending} onClick={redoSettings}><Redo2 size={16} /></button>
+  </>
   const cropGesture = useRef<{ pointerId: number; mode: 'move' | 'resize'; handle?: string; startX: number; startY: number; initial: typeof crop; fresh?: boolean; moved?: boolean } | null>(null)
   const cropStage = useRef<HTMLDivElement>(null)
   const cropWindowHandlers = useRef<{ move: (event: PointerEvent) => void; end: (event: PointerEvent) => void } | null>(null)
@@ -875,7 +1013,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         panels={panels}
         activePanel={studioPanel}
         onPanelChange={setStudioPanel}
-        headerAction={<button type="button" className="img-gold-primary" onClick={() => void process()} disabled={!canProcess}><Download size={15} /> {busy ? 'Processing…' : processLabel}</button>}
+        headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => void process()} disabled={!canProcess}><Download size={15} /> {busy ? 'Processing…' : processLabel}</button></>}
         stageLabel={showingResult ? 'Result preview' : 'Live preview'}
         stageActions={<>
           {thumbnails.length > 1 && !showingResult && <div className="img-chip-row" role="group" aria-label="Preview page">
@@ -1092,7 +1230,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         panels={panels}
         activePanel={studioPanel}
         onPanelChange={setStudioPanel}
-        headerAction={<button type="button" className="img-gold-primary" onClick={() => void process()} disabled={!canProcess}><Download size={15} /> {busy ? 'Processing…' : processLabel}</button>}
+        headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => void process()} disabled={!canProcess}><Download size={15} /> {busy ? 'Processing…' : processLabel}</button></>}
         stageLabel={showingResult ? 'Result preview' : slug === 'image-cropper' ? 'Crop preview' : 'Live preview'}
         stageActions={<>
           {outputs.length > 0 && slug !== 'image-cropper' && <div className="img-chip-row" role="group" aria-label="Preview choice">

@@ -32,15 +32,24 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
 }) {
   const [appOpen, setAppOpen] = useState(false)
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
+  // Panel window (owner 2026-12-26, like the card makers): tapping the
+  // active rail button closes the panel, tapping another opens it; the
+  // panel head can expand/collapse and close it too.
+  const [panelOpen, setPanelOpen] = useState(true)
+  const [panelExpanded, setPanelExpanded] = useState(false)
   // Default App view on mobile only (owner); desktop is unchanged.
   useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) setAppOpen(true) }, [])
   useMobileAppShell(appOpen, activePanel, '.img-panel-scroll')
   const stepIndex = Math.max(0, panels.findIndex(panel => panel.id === activePanel))
   const goStep = (direction: number) => {
     const next = panels[Math.min(panels.length - 1, Math.max(0, stepIndex + direction))]
-    if (next) onPanelChange(next.id)
+    if (next) { onPanelChange(next.id); setPanelOpen(true) }
   }
-  return <section className={`img-studio img-studio-${slug}${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}`} aria-label={`${title} studio`} data-image-studio={studioKind === 'image' ? slug : undefined} data-pdf-studio={studioKind === 'pdf' ? slug : undefined} data-studio={slug}>
+  const handleRailPanel = (panelId: string) => {
+    if (panelOpen && panelId === activePanel) setPanelOpen(false)
+    else { onPanelChange(panelId); setPanelOpen(true) }
+  }
+  return <section className={`img-studio img-studio-${slug}${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}${panelOpen ? '' : ' is-panel-closed'}${panelOpen && panelExpanded ? ' is-panel-expanded' : ''}`} aria-label={`${title} studio`} data-image-studio={studioKind === 'image' ? slug : undefined} data-pdf-studio={studioKind === 'pdf' ? slug : undefined} data-studio={slug}>
     <header className="img-studio-header">
       <div className="img-studio-title">
         <span className="img-studio-mark" aria-hidden="true">{icon}</span>
@@ -54,7 +63,7 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
     </header>
     <div className="img-studio-workspace">
       <nav className="img-rail" aria-label={`${title} panels`}>
-        {panels.map(panel => <button key={panel.id} type="button" className={panel.id === activePanel ? 'is-active' : ''} aria-pressed={panel.id === activePanel} onClick={() => onPanelChange(panel.id)}>{panel.icon}<span>{panel.label}</span></button>)}
+        {panels.map(panel => <button key={panel.id} type="button" className={panelOpen && panel.id === activePanel ? 'is-active' : ''} aria-pressed={panelOpen && panel.id === activePanel} onClick={() => handleRailPanel(panel.id)}>{panel.icon}<span>{panel.label}</span></button>)}
       </nav>
       <main className="img-stage">
         <div className="img-stage-toolbar">
@@ -64,6 +73,13 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
         <div className="img-stage-body">{preview}</div>
       </main>
       <aside className="img-panel">
+        <div className="studio-panel-head img-panel-head">
+          <strong>{panels[stepIndex]?.label}</strong>
+          <div className="img-panel-head-actions">
+            <button type="button" className="studio-panel-btn img-panel-btn" aria-pressed={panelExpanded} aria-label={panelExpanded ? 'Collapse panel' : 'Expand panel'} onClick={() => setPanelExpanded(value => !value)}>{panelExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {panelExpanded ? 'Collapse' : 'Expand'}</button>
+            <button type="button" className="studio-panel-btn img-panel-btn" aria-label="Close panel" onClick={() => setPanelOpen(false)}><X size={15} /></button>
+          </div>
+        </div>
         <div className="img-panel-scroll">{children}</div>
         <div className="img-step-nav">
           <button type="button" disabled={stepIndex <= 0} onClick={() => goStep(-1)}><ChevronLeft size={15} /> Back</button>

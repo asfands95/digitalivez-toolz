@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Minimize2, ClipboardList, Copy, Download, Eye, ImagePlus, Minus, Palette, Plus, Printer, Receipt, RotateCcw, Share2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Minimize2, ClipboardList, Copy, Download, Eye, ImagePlus, Minus, Palette, Plus, Printer, Receipt, RotateCcw, Share2, ShieldCheck, Trash2, Undo2, Redo2, Wallet, X } from 'lucide-react'
 import { currencies } from '@/lib/tools'
 import { WatermarkControls, WatermarkOverlay, clearedWatermark, defaultWatermark, drawWatermarkCanvas, migrateWatermark, type WatermarkValue } from './watermark'
 import { useMobileAppShell } from './mobile-app-shell'
@@ -81,6 +81,13 @@ export function ReceiptGenerator() {
   useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null)
+  const [panelOpen, setPanelOpen] = useState(true)
+  const [panelExpanded, setPanelExpanded] = useState(false)
+  const [historyPast, setHistoryPast] = useState<Draft[]>([])
+  const [historyFuture, setHistoryFuture] = useState<Draft[]>([])
+  const [historyPending, setHistoryPending] = useState(false)
+  const committedDraftRef = useRef<Draft | null>(null)
+  const historySkipRef = useRef(false)
   const openFullPreview = () => { setPreviewBackground('contrast'); setPreviewZoom(100); setPreviewOpen(true) }
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -132,6 +139,53 @@ export function ReceiptGenerator() {
     return () => window.clearTimeout(timer)
   }, [draft, restored])
 
+  // Undo/redo snapshots the whole draft (details, items, payment, design, watermark, shapes, logo).
+  // Edits coalesce for 600ms; the restored draft is the baseline, so undo never returns to a pre-restore state.
+  useEffect(() => {
+    if (!restored) return
+    if (historySkipRef.current) { historySkipRef.current = false; committedDraftRef.current = draft; setHistoryPending(false); return }
+    if (!committedDraftRef.current) { committedDraftRef.current = draft; return }
+    if (committedDraftRef.current === draft) { setHistoryPending(false); return }
+    setHistoryPending(true)
+    setHistoryFuture(current => current.length ? [] : current)
+    const previous = committedDraftRef.current
+    const timer = window.setTimeout(() => {
+      committedDraftRef.current = draft
+      setHistoryPast(current => [...current, previous].slice(-50))
+      setHistoryPending(false)
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [draft, restored])
+
+  const undoHistory = () => {
+    const committed = committedDraftRef.current
+    if (committed && committed !== draft) {
+      historySkipRef.current = true
+      setHistoryFuture(current => [draft, ...current].slice(0, 50))
+      setDraft(committed)
+      return
+    }
+    if (!historyPast.length) return
+    historySkipRef.current = true
+    setHistoryPast(current => current.slice(0, -1))
+    setHistoryFuture(current => [draft, ...current].slice(0, 50))
+    setDraft(historyPast[historyPast.length - 1])
+  }
+  const redoHistory = () => {
+    if (!historyFuture.length) return
+    historySkipRef.current = true
+    setHistoryFuture(current => current.slice(1))
+    setHistoryPast(current => [...current, draft].slice(-50))
+    setDraft(historyFuture[0])
+  }
+  const selectTab = (next: Tab) => {
+    if (next === tab && panelOpen) { setPanelOpen(false); setPanelExpanded(false) }
+    else { setTab(next); setPanelOpen(true) }
+  }
+  const stepTab = (next: Tab) => { setTab(next); setPanelOpen(true) }
+  const closePanel = () => { setPanelOpen(false); setPanelExpanded(false) }
+  const toggleExpand = () => setPanelExpanded(value => !value)
+
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(current => ({ ...current, [key]: value }))
   const totals = useMemo(() => totalsFor(draft), [draft])
   const template = templates.find(item => item.name === draft.template) || templates[0]
@@ -155,7 +209,7 @@ export function ReceiptGenerator() {
   })
   const chooseTemplate = (item: Template) => setDraft(current => ({ ...current, template: item.name, accent: item.accent }))
   const reset = () => {
-    setDraft(defaultDraft()); setTab('details'); setSelectedShapeId(null); setMessage('Receipt reset. A fresh draft is ready.')
+    setDraft(defaultDraft()); setTab('details'); setPanelOpen(true); setPanelExpanded(false); setSelectedShapeId(null); setMessage('Receipt reset. A fresh draft is ready.')
     try { window.localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
   }
   const loadLogo = (file: File) => {
@@ -329,17 +383,19 @@ export function ReceiptGenerator() {
     </article>
   )
 
-  return <section className={`receipt-studio doc-mobile-studio${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}`} aria-label="Receipt generator studio">
+  return <section className={`receipt-studio doc-mobile-studio${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}${panelOpen ? '' : ' is-panel-closed'}${panelExpanded ? ' is-panel-expanded' : ''}`} aria-label="Receipt generator studio">
     <div className="receipt-studio-header">
       <div><h2>Receipt Generator</h2><p>Free · autosaves in this browser · no account</p></div>
       <div className="receipt-header-actions">
+        <button type="button" className="studio-history-btn" aria-label="Undo" title="Undo" disabled={!historyPast.length && !historyPending} onClick={undoHistory}><Undo2 size={15} /></button>
+        <button type="button" className="studio-history-btn" aria-label="Redo" title="Redo" disabled={!historyFuture.length} onClick={redoHistory}><Redo2 size={15} /></button>
         <button type="button" className="doc-app-toggle" onClick={() => setAppOpen(v => !v)} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={15} /> : <Maximize2 size={15} />} {appOpen ? 'Close app' : 'App view'}</button><button type="button" className="receipt-reset" onClick={reset}><RotateCcw size={15} /> Reset</button>
         <button type="button" className="receipt-header-print" onClick={() => window.print()}><Printer size={16} /> Print / PDF</button>
       </div>
     </div>
     <div className="receipt-workspace">
       <nav className="receipt-rail" aria-label="Receipt tools">
-        {tabs.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={tab === item.id ? 'is-active' : ''} aria-pressed={tab === item.id} onClick={() => setTab(item.id)}><Icon size={17} /><span>{item.label}</span></button> })}
+        {tabs.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={tab === item.id ? 'is-active' : ''} aria-pressed={panelOpen && tab === item.id} aria-expanded={panelOpen && tab === item.id} onClick={() => selectTab(item.id)}><Icon size={17} /><span>{item.label}</span></button> })}
       </nav>
 
       <aside className="receipt-stage" aria-label="Live receipt preview">
@@ -351,6 +407,7 @@ export function ReceiptGenerator() {
       </aside>
 
       <div className="receipt-controls">
+        <div className="studio-panel-head"><span>{tabs.find(item => item.id === tab)?.label}</span><div><button type="button" className="studio-panel-btn" aria-expanded={panelExpanded} onClick={toggleExpand}>{panelExpanded ? 'Collapse' : 'Expand'}</button><button type="button" className="studio-panel-btn" aria-label="Close panel" onClick={closePanel}><X size={15} /></button></div></div>
         {tab === 'details' && <div className="receipt-panel">
           <h3>Business &amp; customer</h3>
           <div className="receipt-input-grid">
@@ -475,9 +532,9 @@ export function ReceiptGenerator() {
           <p className="receipt-help">In the print dialog choose “Save as PDF” for a PDF file. Check names, dates and amounts against your records before sending — tax and recordkeeping rules vary by location.</p>
         </div>}
         <div className="doc-step-nav">
-          <button type="button" disabled={tabs.findIndex(t => t.id === tab) === 0} onClick={() => setTab(tabs[Math.max(0, tabs.findIndex(t => t.id === tab) - 1)].id)}><ChevronLeft size={16} /> Back</button>
+          <button type="button" disabled={tabs.findIndex(t => t.id === tab) === 0} onClick={() => stepTab(tabs[Math.max(0, tabs.findIndex(t => t.id === tab) - 1)].id)}><ChevronLeft size={16} /> Back</button>
           <span>{tabs.findIndex(t => t.id === tab) + 1} / {tabs.length} · {tabs.find(t => t.id === tab)?.label}</span>
-          <button type="button" disabled={tabs.findIndex(t => t.id === tab) === tabs.length - 1} onClick={() => setTab(tabs[Math.min(tabs.length - 1, tabs.findIndex(t => t.id === tab) + 1)].id)}>Next <ChevronRight size={16} /></button>
+          <button type="button" disabled={tabs.findIndex(t => t.id === tab) === tabs.length - 1} onClick={() => stepTab(tabs[Math.min(tabs.length - 1, tabs.findIndex(t => t.id === tab) + 1)].id)}>Next <ChevronRight size={16} /></button>
         </div>
       </div>
     </div>

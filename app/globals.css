@@ -817,3 +817,149 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 
 /* QR frame strip: shape copy handle stays inside the strip, like rotate/delete. */
 .qr-watermark-strip .doc-shape-positioner .watermark-positioner-copy{top:-2px;left:-2px}
+
+/* ==== Mobile tool fixes 2026-12-26 (owner directive) ====
+   Shared contract for the QR, Invoice, Quotation and Receipt studios:
+   closable + expandable bottom-rail panel window (.is-panel-closed /
+   .is-panel-expanded on the studio section), panel head row, undo/redo
+   history buttons, QR content order, QR shapes strip and QR Full Preview.
+   Appended last with compound selectors so these rules win over the
+   earlier is-mobile-app / is-preview-collapsed rules. */
+
+/* Panel window head: label left, Expand/Collapse + Close right.
+   Sticky at the top of the scrolling controls panel; negative margins
+   span the controls padding (14px desktop, adjusted on mobile below). */
+.studio-panel-head{position:sticky;top:0;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-14px -14px 12px;padding:10px 14px;background:#fff;border-bottom:1px solid #d8e0e9;font-family:Arial,Helvetica,sans-serif}
+.studio-panel-head>span{font-size:13px;font-weight:750;color:#142338;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-panel-head>div{display:flex;align-items:center;gap:6px;flex:none}
+.studio-panel-btn{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:6px 10px;border:1px solid #d8e0e9;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:700;cursor:pointer}
+.studio-panel-btn:hover{border-color:#c4a46c;background:#fff8e9;color:#142338}
+
+/* Undo/redo icon buttons (studio headers). */
+.studio-history-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;flex:none;border:1px solid #d8e0e9;border-radius:8px;background:#fff;color:#142338;cursor:pointer}
+.studio-history-btn:hover:not(:disabled){border-color:#c4a46c;background:#fff8e9}
+.studio-history-btn:disabled{opacity:.4;cursor:not-allowed}
+.qr-header-actions{align-items:center}
+
+/* QR content tab order (owner 2026-12-26): heading, then the QR type
+   buttons, then the labelled Input content section — guaranteed by
+   explicit flex order on mobile and desktop. */
+.qr-content-panel{display:flex;flex-direction:column}
+.qr-content-panel>.qr-content-heading{order:1}
+.qr-content-panel>.qr-kind-grid{order:2}
+.qr-content-panel>.qr-input-section{order:3;display:flex;flex-direction:column;gap:11px;padding-top:12px;border-top:1px solid #d8e0e9}
+.qr-input-section>h4{order:1;margin:0;font-size:13px;font-weight:750;color:#142338}
+.qr-input-section>h4 span{color:#73818c;font-weight:650}
+.qr-input-section>.qr-input-grid{order:2}
+.qr-input-section>.qr-error{order:3}
+.qr-input-section>.qr-copy{order:4;align-self:flex-start}
+
+/* QR shapes strip below the code (shapes stay; watermark removed). */
+.qr-shapes-strip{position:relative;width:100%;height:64px;margin-top:8px;overflow:hidden;border-top:1px dashed #d8e0e9}
+.qr-shapes-strip .watermark-positioner-rotate{top:-2px}
+.qr-shapes-strip .watermark-positioner-delete{top:-2px;right:-2px}
+.qr-shapes-strip .doc-shape-positioner .watermark-positioner-copy{top:-2px;left:-2px}
+
+/* QR Full Preview: header button + clean overlay dialog. */
+.qr-full-preview-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:7px 12px;border:1px solid #c4a46c;border-radius:8px;background:transparent;color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.qr-full-preview-btn:hover:not(:disabled){background:rgba(196,164,108,.18)}
+.qr-full-preview-btn:disabled{opacity:.45;cursor:not-allowed}
+.qr-full-preview{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(20,35,56,.72);font-family:Arial,Helvetica,sans-serif}
+.qr-full-preview-card{position:relative;width:min(560px,94vw);max-height:92dvh;overflow-y:auto;padding:46px 22px 22px;border:1px solid #d8e0e9;border-radius:16px;background:#fff;box-shadow:0 24px 60px rgba(20,35,56,.35);text-align:center}
+.qr-full-preview-close{position:absolute;top:10px;right:10px;display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:6px 11px;border:1px solid #d8e0e9;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:700;cursor:pointer}
+.qr-full-preview-close:hover{border-color:#c4a46c;background:#fff8e9;color:#142338}
+.qr-full-preview-label{margin-bottom:10px;font-size:clamp(20px,5vw,30px);font-weight:800;line-height:1.2;color:#142338}
+.qr-full-preview-code svg{display:block;width:100%;height:auto}
+.qr-full-preview-strip{margin-top:10px;padding-top:6px;border-top:1px dashed #d8e0e9}
+.qr-full-preview-strip svg{display:block;width:100%;height:auto}
+
+/* Panel closed: controls hidden at every width (also fine for print —
+   the preview still prints; see the print block below). */
+.qr-studio.is-panel-closed .qr-controls,
+.invoice-studio.is-panel-closed .invoice-controls,
+.quotation-studio.is-panel-closed .quotation-controls,
+.receipt-studio.is-panel-closed .receipt-controls{display:none}
+
+/* Desktop panel window: expanded widens the controls column, closed
+   gives the whole width to the preview. Closed rules come last (and
+   cover closed+expanded together) so closed always wins. */
+@media(min-width:901px){
+  .qr-studio.is-panel-expanded .qr-studio-workspace,
+  .invoice-studio.is-panel-expanded .invoice-workspace,
+  .quotation-studio.is-panel-expanded .quotation-workspace,
+  .receipt-studio.is-panel-expanded .receipt-workspace{grid-template-columns:76px minmax(0,1fr) min(560px,55%)}
+  .qr-studio.is-panel-closed .qr-studio-workspace,
+  .invoice-studio.is-panel-closed .invoice-workspace,
+  .quotation-studio.is-panel-closed .quotation-workspace,
+  .receipt-studio.is-panel-closed .receipt-workspace,
+  .qr-studio.is-panel-closed.is-panel-expanded .qr-studio-workspace,
+  .invoice-studio.is-panel-closed.is-panel-expanded .invoice-workspace,
+  .quotation-studio.is-panel-closed.is-panel-expanded .quotation-workspace,
+  .receipt-studio.is-panel-closed.is-panel-expanded .receipt-workspace{grid-template-columns:76px minmax(0,1fr) 0}
+}
+
+/* Mobile panel window: expanded = small preview, big panel, bottom rail;
+   closed = preview + bottom rail only. Compound is-mobile-app selectors
+   beat the earlier is-mobile-app / is-preview-collapsed row rules. */
+@media(max-width:900px){
+  .qr-controls .studio-panel-head{margin:-12px -12px 10px;padding:9px 12px}
+  .invoice-controls .studio-panel-head,
+  .quotation-controls .studio-panel-head,
+  .receipt-controls .studio-panel-head{margin:0 -12px 10px;padding:9px 12px}
+  /* The panel head is the sticky row now; panel titles scroll normally. */
+  .receipt-controls .receipt-panel>h3,
+  .quotation-controls .quotation-panel>h3,
+  .invoice-controls .invoice-panel>h3{position:static;margin:0 0 10px;padding:0;border-bottom:0}
+  .qr-studio.is-panel-expanded .qr-studio-workspace,
+  .qr-studio.is-mobile-app.is-panel-expanded .qr-studio-workspace,
+  .invoice-studio.is-panel-expanded .invoice-workspace,
+  .invoice-studio.is-mobile-app.is-panel-expanded .invoice-workspace,
+  .quotation-studio.is-panel-expanded .quotation-workspace,
+  .quotation-studio.is-mobile-app.is-panel-expanded .quotation-workspace,
+  .receipt-studio.is-panel-expanded .receipt-workspace,
+  .receipt-studio.is-mobile-app.is-panel-expanded .receipt-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,22%) minmax(0,1fr) auto}
+  .qr-studio.is-panel-closed .qr-studio-workspace,
+  .qr-studio.is-mobile-app.is-panel-closed .qr-studio-workspace,
+  .invoice-studio.is-panel-closed .invoice-workspace,
+  .invoice-studio.is-mobile-app.is-panel-closed .invoice-workspace,
+  .quotation-studio.is-panel-closed .quotation-workspace,
+  .quotation-studio.is-mobile-app.is-panel-closed .quotation-workspace,
+  .receipt-studio.is-panel-closed .receipt-workspace,
+  .receipt-studio.is-mobile-app.is-panel-closed .receipt-workspace,
+  .qr-studio.is-panel-closed.is-panel-expanded .qr-studio-workspace,
+  .invoice-studio.is-panel-closed.is-panel-expanded .invoice-workspace,
+  .quotation-studio.is-panel-closed.is-panel-expanded .quotation-workspace,
+  .receipt-studio.is-panel-closed.is-panel-expanded .receipt-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  .qr-studio.is-panel-closed .qr-preview-panel,
+  .invoice-studio.is-panel-closed .invoice-stage,
+  .quotation-studio.is-panel-closed .quotation-stage,
+  .receipt-studio.is-panel-closed .receipt-stage{grid-row:1;min-height:0}
+  .qr-studio.is-panel-closed .qr-rail,
+  .invoice-studio.is-panel-closed .invoice-rail,
+  .quotation-studio.is-panel-closed .quotation-rail,
+  .receipt-studio.is-panel-closed .receipt-rail{grid-row:2}
+  /* Expanded panel: shrink the QR preview into its small row. */
+  .qr-studio.is-panel-expanded .qr-preview-panel{padding:6px}
+  .qr-studio.is-panel-expanded .qr-preview-panel .eyebrow,
+  .qr-studio.is-panel-expanded .qr-scan-status{display:none}
+  .qr-studio.is-panel-expanded .qr-preview-frame{padding:8px}
+  .qr-studio.is-panel-expanded .qr-preview-code{width:min(13dvh,150px,52vw)}
+  .qr-studio.is-panel-expanded .qr-preview-frame small{display:none}
+  .qr-studio.is-panel-expanded .qr-shapes-strip{height:40px}
+  .invoice-studio.is-panel-expanded .invoice-stage,
+  .quotation-studio.is-panel-expanded .quotation-stage,
+  .receipt-studio.is-panel-expanded .receipt-stage{min-height:0;overflow:auto}
+}
+
+/* Print: editing chrome never prints; document workspaces stay
+   display:block (as in the earlier print rules) so a closed or
+   expanded panel cannot break printing of the preview. */
+@media print{
+  .studio-panel-head,.studio-history-btn,.qr-full-preview,.qr-full-preview-btn{display:none!important}
+  .invoice-studio.is-panel-closed .invoice-workspace,
+  .quotation-studio.is-panel-closed .quotation-workspace,
+  .receipt-studio.is-panel-closed .receipt-workspace,
+  .invoice-studio.is-panel-expanded .invoice-workspace,
+  .quotation-studio.is-panel-expanded .quotation-workspace,
+  .receipt-studio.is-panel-expanded .receipt-workspace{display:block}
+}
