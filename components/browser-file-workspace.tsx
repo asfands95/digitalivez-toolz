@@ -431,7 +431,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     files: files.map(fileKey), selectedPages, rotations, compression, compressGray,
     pageSize, orientation, margin, scaling, jpgBackground, resolution, quality,
     pdfImageFormat, pageNumberStart, numberPosition, numberAlign, numberSize,
-    numberColor, numberFormat, numberOpacity, splitMode, studioWatermark, shapes,
+    numberColor, numberFormat, numberOpacity, splitMode, studioWatermark: { ...studioWatermark, image: studioWatermark.image ? `image:${studioWatermark.image.length}` : '' }, shapes,
   }) : ''
   useEffect(() => {
     if (!outputs.length || !outputSettingsKeyRef.current || outputSettingsKeyRef.current === pdfSettingsKey) return

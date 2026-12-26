@@ -125,7 +125,7 @@ export function ShapePackOverlay({ shapes, selectedId, onChange, interactive = t
   }
 
   const begin = (event: ReactPointerEvent, shape: ShapeAnnotation, mode: 'move' | 'resize' | 'rotate', handle?: string) => {
-    if (!interactive || !onChange) return
+    if (!interactive || !onChange || gesture.current) return
     event.preventDefault()
     event.stopPropagation()
     const frame = rootRef.current?.getBoundingClientRect()
@@ -140,7 +140,7 @@ export function ShapePackOverlay({ shapes, selectedId, onChange, interactive = t
     const move = (pointer: PointerEvent) => {
       const active = gesture.current
       const rect = frameRect
-      if (!active || !rect || rect.width === 0 || rect.height === 0) return
+      if (!active || pointer.pointerId !== event.pointerId || !rect || rect.width === 0 || rect.height === 0) return
       const dx = (pointer.clientX - active.startX) / rect.width * 100
       const dy = (pointer.clientY - active.startY) / rect.height * 100
       const start = active.initial

@@ -384,7 +384,8 @@ export function LetterheadMaker() {
   const historyBaselineRef = useRef<string | null>(null)
   const historySuppressRef = useRef(false)
   const preBlankRef = useRef<LetterheadDesign | null>(null)
-  const svg = useMemo(() => makeSvg(design, design.mode === 'letter' ? design.body : '', qrPreview), [design, qrPreview])
+  const buildSvg = () => makeSvg(design, design.mode === 'letter' ? design.body : '', qrPreview)
+  const svg = useMemo(() => fullPreview ? buildSvg() : '', [design, qrPreview, fullPreview])
   const previewSvg = useMemo(() => makeSvg(design, design.mode === 'letter' ? design.body : '', qrPreview, false), [design, qrPreview])
   const filteredTemplates = useMemo(() => templates.filter(item => (category === 'All' || item.group === category) && `${item.name} ${item.group} ${item.company}`.toLowerCase().includes(search.toLowerCase())), [category, search])
 
@@ -576,13 +577,13 @@ export function LetterheadMaker() {
   }
 
   const fileBase = () => `${(design.company || 'company').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'company'}-letterhead`
-  function downloadSvg() { if (design.qr && !qrPreview) { setStatus('QR code is still rendering — try the download again in a moment.'); return } download(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${fileBase()}.svg`); setStatus('Editable vector letterhead downloaded.') }
+  function downloadSvg() { if (design.qr && !qrPreview) { setStatus('QR code is still rendering — try the download again in a moment.'); return } download(new Blob([buildSvg()], { type: 'image/svg+xml;charset=utf-8' }), `${fileBase()}.svg`); setStatus('Editable vector letterhead downloaded.') }
   function openFullscreenPreview() { setPreviewBackground('contrast'); setPreviewZoom(100); setFullPreview(true) }
     async function downloadPng() {
     if (design.qr && !qrPreview) { setStatus('QR code is still rendering — try the download again in a moment.'); return }
     try {
       await document.fonts.ready
-      const image = new Image(); image.crossOrigin = 'anonymous'; image.src = dataUrlFromSvg(svg); await image.decode()
+      const image = new Image(); image.crossOrigin = 'anonymous'; image.src = dataUrlFromSvg(buildSvg()); await image.decode()
       const canvas = document.createElement('canvas'); [canvas.width, canvas.height] = pagePixelSize(design, 300)
       const context = canvas.getContext('2d'); if (!context) throw new Error('Canvas export is unavailable.')
       context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height); context.drawImage(image, 0, 0, canvas.width, canvas.height)
@@ -594,7 +595,7 @@ export function LetterheadMaker() {
     if (design.qr && !qrPreview) { setStatus('QR code is still rendering — try the download again in a moment.'); return }
     try {
       await document.fonts.ready
-      const image = new Image(); image.crossOrigin = 'anonymous'; image.src = dataUrlFromSvg(svg); await image.decode()
+      const image = new Image(); image.crossOrigin = 'anonymous'; image.src = dataUrlFromSvg(buildSvg()); await image.decode()
       const canvas = document.createElement('canvas'); [canvas.width, canvas.height] = pagePixelSize(design, 220)
       const context = canvas.getContext('2d'); if (!context) throw new Error('Canvas export is unavailable.')
       context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height); context.drawImage(image, 0, 0, canvas.width, canvas.height)
