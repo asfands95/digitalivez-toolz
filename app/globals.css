@@ -1003,3 +1003,17 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 .inner-main>.breadcrumbs~:is(.calc-studio,.calculator-box,.website-generator,.document-layout,.video-trimmer,.upscale-workspace,.premium-greeting-studio,.stamp-studio,.letterhead-studio,.qr-studio,.receipt-studio,.quotation-studio,.invoice-studio,.img-studio,.pdf-studio,.file-tool-loading){margin-top:20px}
 .inner-main>.tool-page-head{margin-top:20px}
 }
+
+/* Mobile header overlap fix (owner 2026-12-27), audit of other studio
+   headers: invoice/quotation/receipt/QR titles were nowrap with no
+   truncation and actions could run over the name on narrow phones.
+   Same rule as image tools: title truncates, actions wrap, phones get
+   actions on their own row under the full name. */
+.receipt-studio-header>div:first-child,.quotation-studio-header>div:first-child,.invoice-studio-header>div:first-child,.qr-studio-header>div:first-child{min-width:0;flex:1 1 auto}
+.receipt-studio-header h2,.quotation-studio-header h2,.invoice-studio-header h2,.qr-studio-header h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.receipt-header-actions,.quotation-header-actions,.invoice-header-actions,.qr-header-actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:640px){
+  .receipt-studio-header,.quotation-studio-header,.invoice-studio-header,.qr-studio-header{flex-wrap:wrap;row-gap:6px}
+  .receipt-studio-header>div:first-child,.quotation-studio-header>div:first-child,.invoice-studio-header>div:first-child,.qr-studio-header>div:first-child{flex:1 1 100%}
+  .receipt-header-actions,.quotation-header-actions,.invoice-header-actions,.qr-header-actions{flex:1 1 100%;justify-content:flex-end}
+}

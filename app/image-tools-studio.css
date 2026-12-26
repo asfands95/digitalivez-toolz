@@ -213,3 +213,19 @@
 @media print{
   .img-panel-head,.img-undo-btn{display:none!important}
 }
+
+/* Mobile header overlap fix (owner 2026-12-27): long tool names ran
+   under Close app / undo / redo / download because the h2 was nowrap
+   with visible overflow and actions were flex:none. Title now truncates
+   safely, actions wrap, and on phones the actions take their own row
+   under the full tool name — nothing overlaps at any width. Applies to
+   image + PDF tools (shared shell). */
+.img-studio-title{flex:1 1 auto;overflow:hidden}
+.img-studio-title>div{min-width:0}
+.img-studio-title h2{overflow:hidden;text-overflow:ellipsis}
+.img-studio-header-actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:640px){
+  .img-studio-header{flex-wrap:wrap;row-gap:6px}
+  .img-studio-title{flex:1 1 100%}
+  .img-studio-header-actions{flex:1 1 100%;justify-content:flex-end}
+}
