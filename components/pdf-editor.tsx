@@ -55,8 +55,10 @@ export function PdfEditor() {
   const [history, setHistory] = useState<EditorState[]>([])
   const [future, setFuture] = useState<EditorState[]>([])
   const pageRef = useRef<HTMLDivElement>(null)
-  const dragRef = useRef<{ id: string; x: number; y: number; mark: Mark; base: EditorState; mode: 'move' | 'resize' | 'rotate'; handle?: string; startAngle?: number; startRotation?: number } | null>(null)
+  const dragRef = useRef<{ id: string; x: number; y: number; mark: Mark; base: EditorState; mode: 'move' | 'resize' | 'rotate'; handle?: string; startAngle?: number; startRotation?: number; moved?: boolean } | null>(null)
   const suppressClickRef = useRef(false)
+  const loadRunRef = useRef(0)
+  const patchCoalesceRef = useRef<{ key: string; at: number }>({ key: '', at: 0 })
   const currentPage = pages[page - 1]
   const hasMarkup = state.marks.length > 0
 
@@ -104,6 +106,7 @@ export function PdfEditor() {
   }, [file, page])
 
   const loadFile = async (nextFile: File) => {
+    const runId = ++loadRunRef.current
     setError('')
     if (nextFile.type !== 'application/pdf' && !nextFile.name.toLowerCase().endsWith('.pdf')) { setError('Choose a PDF document.'); return }
     if (nextFile.size > MAX_FILE_SIZE) { setError('This PDF is larger than the 50 MB browser-processing limit.'); return }
@@ -130,6 +133,7 @@ export function PdfEditor() {
         canvas.height = 0
       }
       await loading.destroy()
+      if (runId !== loadRunRef.current) return
       setFile(nextFile)
       setPages(rendered)
       setPage(1)
@@ -138,17 +142,19 @@ export function PdfEditor() {
       setFuture([])
       focusPanel('edit')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The PDF could not be opened. It may be damaged, encrypted, or unsupported.')
-    } finally { setBusy(false) }
+      if (runId !== loadRunRef.current) return
+      const message = cause instanceof Error ? cause.message : ''
+      setError(/password|encrypted/i.test(message) ? 'This PDF is password-protected. Remove the password first, then try again.' : message || 'The PDF could not be opened. It may be damaged, encrypted, or unsupported.')
+    } finally { if (runId === loadRunRef.current) setBusy(false) }
   }
 
-  const clear = () => { setStudioPanel('upload'); setFile(null); setPages([]); setPage(1); setState({ marks: [], selected: null }); setHistory([]); setFuture([]); setError(''); setImageSource('');  }
+  const clear = () => { loadRunRef.current += 1; setBusy(false); setStudioPanel('upload'); setFile(null); setPages([]); setPage(1); setState({ marks: [], selected: null }); setHistory([]); setFuture([]); setError(''); setImageSource('');  }
 
   const loadImage = async (imageFile: File) => {
     setError('')
     if (imageFile.size > 12 * 1024 * 1024 || !/\.(jpe?g|png|webp)$/i.test(imageFile.name)) { setError('Choose a JPG, PNG, or WebP image up to 12 MB.'); return }
     try {
-      const bitmap = await createImageBitmap(imageFile)
+      const bitmap = await createImageBitmap(imageFile, { imageOrientation: 'from-image' })
       if (bitmap.width * bitmap.height > 16_000_000) { bitmap.close(); setError('This image exceeds the 16-megapixel safety limit.'); return }
       const canvas = document.createElement('canvas')
       canvas.width = bitmap.width
@@ -176,8 +182,8 @@ export function PdfEditor() {
     const markKind = tool
     const markWidth = markKind === 'text' || markKind === 'signature' ? 0.34 : markKind === 'image' || markKind === 'shape' ? 0.28 : 0.22
     const markHeight = markKind === 'image' ? Math.min(0.5, markWidth * imageAspect * currentPage.width / currentPage.height) : markKind === 'shape' ? Math.min(0.6, markWidth * currentPage.width / currentPage.height) : markKind === 'text' || markKind === 'signature' ? 0.06 : 0.08
-    const x = Math.max(0, Math.min(1 - markWidth, pointerX))
-    const y = Math.max(0, Math.min(1 - markHeight, pointerY))
+    const x = Math.max(0, Math.min(1 - markWidth, pointerX - markWidth / 2))
+    const y = Math.max(0, Math.min(1 - markHeight, pointerY - markHeight / 2))
     const mark: Mark = { id: crypto.randomUUID(), page, kind: markKind as Mark['kind'], ...(markKind === 'shape' ? { shapeKind } : {}), x, y, w: markWidth, h: markHeight, text: tool === 'signature' ? (text || 'Your signature') : text, color: markKind === 'shape' ? shapeStroke : color, fillColor: markKind === 'shape' ? shapeFill : fillColor, fontFamily: tool === 'signature' ? signatureFontFamily : fontFamily, size: fontSize, opacity: tool === 'highlight' ? 0.32 : 1, weight: markKind === 'shape' ? Math.max(weight, 3) : weight, fill: markKind === 'shape' ? shapeFill !== 'none' : fill, textBackground, bold, italic, rotation: 0, ...(markKind === 'image' ? { src: imageSource } : {}) }
     if ((markKind === 'text' || markKind === 'signature') && !mark.text.trim()) { setError('Enter text before placing it on the page.'); return }
     if (markKind === 'image' && !imageSource) { setError('Upload a watermark image before placing it on the page.'); return }
@@ -214,7 +220,17 @@ export function PdfEditor() {
     marks.splice(target, 0, moved)
     update({ marks, selected: state.selected })
   }
-  const patchMark = (id: string, patch: Partial<Mark>) => update({ marks: state.marks.map(mark => mark.id === id ? { ...mark, ...patch } : mark), selected: id })
+  const patchMark = (id: string, patch: Partial<Mark>) => {
+    // Sliders and typing fire per tick/keystroke; coalesce a burst on the
+    // same field into one undo step instead of flooding the 40-step history.
+    const key = `${id}:${Object.keys(patch).sort().join(',')}`
+    const now = Date.now()
+    const coalesce = patchCoalesceRef.current.key === key && now - patchCoalesceRef.current.at < 900
+    patchCoalesceRef.current = { key, at: now }
+    const next = { marks: state.marks.map(mark => mark.id === id ? { ...mark, ...patch } : mark), selected: id }
+    if (coalesce) setState(next)
+    else update(next)
+  }
   const applySelected = (patch: Partial<Mark>) => { if (state.selected) patchMark(state.selected, patch) }
   const selectedMark = state.marks.find(mark => mark.id === state.selected)
   const editingKind = selectedMark?.kind ?? (tool === 'watermark' ? watermarkType : tool)
@@ -237,12 +253,14 @@ export function PdfEditor() {
       const centerX = bounds.left + (drag.mark.x + drag.mark.w / 2) * bounds.width
       const centerY = bounds.top + (drag.mark.y + drag.mark.h / 2) * bounds.height
       const angle = Math.atan2(event.clientY - centerY, event.clientX - centerX) * 180 / Math.PI
+      if (Math.abs(angle - (drag.startAngle || 0)) > 0.5) drag.moved = true
       const rotation = ((drag.startRotation || 0) + angle - (drag.startAngle || 0) + 360) % 360
       setState(current => ({ ...current, marks: current.marks.map(mark => mark.id === drag.id ? { ...mark, rotation: rotation > 180 ? rotation - 360 : rotation } : mark) }))
       return
     }
     const dx = (event.clientX - drag.x) / bounds.width
     const dy = (event.clientY - drag.y) / bounds.height
+    if (Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) > 3) drag.moved = true
     let { x, y, w, h } = drag.mark
     if (drag.mode === 'move') {
       x = Math.max(0, Math.min(1 - w, x + dx))
@@ -271,9 +289,13 @@ export function PdfEditor() {
   const endDrag = () => {
     const drag = dragRef.current
     if (!drag) return
-    setHistory(items => [...items.slice(-39), drag.base])
-    setFuture([])
-    suppressClickRef.current = true
+    // A plain click to select is not an edit: no history entry, and it
+    // must not swallow the next genuine click on the page.
+    if (drag.moved) {
+      setHistory(items => [...items.slice(-39), drag.base])
+      setFuture([])
+      suppressClickRef.current = true
+    }
     dragRef.current = null
   }
   const removeSelected = () => { if (state.selected) update({ marks: state.marks.filter(mark => mark.id !== state.selected), selected: null }) }
@@ -320,37 +342,91 @@ export function PdfEditor() {
         },
       }
       const pagesOut = pdfDocument.getPages()
-      if (pagesOut.some(outputPage => Math.abs(outputPage.getRotation().angle % 360) > 0)) throw new Error('This PDF contains rotated pages. To keep annotation placement accurate, rotate the pages upright in a PDF tool and upload the corrected copy before adding edits.')
+      // Mark coordinates are fractions of the page as the viewer shows
+      // it. placeOnRotatedPage maps them through /Rotate, so rotated
+      // pages export exactly where the preview shows the additions.
+      const renderTextImage = async (mark: Mark) => {
+        const fontSize = 160
+        const canvas = document.createElement('canvas')
+        const measure = canvas.getContext('2d')
+        if (!measure) throw new Error('Your browser could not render this text for export.')
+        const style = `${mark.italic ? 'italic ' : ''}${mark.bold ? '800' : '500'} ${fontSize}px ${mark.fontFamily === 'TimesRoman' ? 'Georgia, serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, sans-serif'}`
+        measure.font = style
+        canvas.width = Math.max(2, Math.ceil(measure.measureText(mark.text).width) + fontSize * 0.2)
+        canvas.height = Math.ceil(fontSize * 1.4)
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('Your browser could not render this text for export.')
+        context.font = style
+        context.fillStyle = mark.color
+        context.textAlign = 'center'
+        context.textBaseline = 'middle'
+        context.fillText(mark.text, canvas.width / 2, canvas.height / 2)
+        const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('Text export failed.')), 'image/png'))
+        canvas.width = 0; canvas.height = 0
+        return { image: await pdfDocument.embedPng(new Uint8Array(await blob.arrayBuffer())), aspect: canvas.height / Math.max(1, canvas.width) }
+      }
       for (const mark of state.marks) {
         const outputPage = pagesOut[mark.page - 1]
         const { width, height } = outputPage.getSize()
-        const x = mark.x * width
-        const y = height - mark.y * height
+        const pageRotation = ((outputPage.getRotation().angle % 360) + 360) % 360
+        const visualWidth = pageRotation === 90 || pageRotation === 270 ? height : width
+        const visualHeight = pageRotation === 90 || pageRotation === 270 ? width : height
+        const boxWidth = mark.w * visualWidth
+        const boxHeight = mark.h * visualHeight
+        const centreX = mark.x + mark.w / 2
+        const centreY = mark.y + mark.h / 2
         const ink = rgb(parseInt(mark.color.slice(1, 3), 16) / 255, parseInt(mark.color.slice(3, 5), 16) / 255, parseInt(mark.color.slice(5, 7), 16) / 255)
         if (mark.kind === 'image') {
           if (!mark.src) throw new Error('An inserted image could not be found. Remove it and try adding it again.')
           const encoded = mark.src.split(',')[1]
           const imageBytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0))
           const image = await pdfDocument.embedPng(imageBytes)
-          const placed = placeOnRotatedPage(outputPage, mark.x + mark.w / 2, mark.y + mark.h / 2, mark.w * width, mark.h * height, mark.rotation)
-          outputPage.drawImage(image, { x: placed.x, y: placed.y, width: mark.w * width, height: mark.h * height, opacity: mark.opacity, rotate: degrees(placed.rotation) })
+          const placed = placeOnRotatedPage(outputPage, centreX, centreY, boxWidth, boxHeight, mark.rotation)
+          outputPage.drawImage(image, { x: placed.x, y: placed.y, width: boxWidth, height: boxHeight, opacity: mark.opacity, rotate: degrees(placed.rotation) })
         } else if (mark.kind === 'text' || mark.kind === 'signature') {
           if (mark.textBackground) {
             const fillInk = rgb(parseInt(mark.fillColor.slice(1, 3), 16) / 255, parseInt(mark.fillColor.slice(3, 5), 16) / 255, parseInt(mark.fillColor.slice(5, 7), 16) / 255)
-            outputPage.drawRectangle({ x, y: y - mark.size * 1.25, width: mark.w * width, height: mark.size * 1.5, color: fillInk, borderWidth: 0 })
+            const placedBg = placeOnRotatedPage(outputPage, centreX, centreY, boxWidth, boxHeight, mark.rotation)
+            outputPage.drawRectangle({ x: placedBg.x, y: placedBg.y, width: boxWidth, height: boxHeight, color: fillInk, borderWidth: 0, opacity: mark.opacity, rotate: degrees(placedBg.rotation) })
           }
           const family = fonts[mark.fontFamily]
           const font = mark.bold && mark.italic ? family.boldItalic : mark.bold ? family.bold : mark.italic ? family.italic : family.regular
-          const placedText = placeOnRotatedPage(outputPage, mark.x + mark.w / 2, mark.y + mark.h / 2, Math.min(mark.w * width, font.widthOfTextAtSize(mark.text, mark.size)), mark.size, mark.rotation)
-          outputPage.drawText(mark.text, { x: placedText.x, y: placedText.y, size: mark.size, font, color: ink, maxWidth: mark.w * width, opacity: mark.opacity, rotate: degrees(placedText.rotation) })
+          let encodable = true
+          try { font.encodeText(mark.text) } catch { encodable = false }
+          // Preview text is left/top aligned inside its box; export the
+          // same anchor (rotated about the box centre), not box-centred.
+          const textCentreFor = (textWidth: number, textHeight: number) => {
+            const angle = mark.rotation * Math.PI / 180
+            const offsetX = -boxWidth / 2 + textWidth / 2
+            const offsetY = -boxHeight / 2 + textHeight / 2
+            return {
+              x: centreX + (offsetX * Math.cos(angle) - offsetY * Math.sin(angle)) / visualWidth,
+              y: centreY + (offsetX * Math.sin(angle) + offsetY * Math.cos(angle)) / visualHeight,
+            }
+          }
+          if (!encodable) {
+            // Urdu/emoji/etc: embed the text as a rendered image in the
+            // chosen colour/style instead of failing the whole export.
+            const rendered = await renderTextImage(mark)
+            const drawWidth = Math.min(boxWidth, mark.size / Math.max(0.05, rendered.aspect) * 0.9)
+            const drawHeight = drawWidth * rendered.aspect
+            const anchor = textCentreFor(drawWidth, drawHeight)
+            const placedImage = placeOnRotatedPage(outputPage, anchor.x, anchor.y, drawWidth, drawHeight, mark.rotation)
+            outputPage.drawImage(rendered.image, { x: placedImage.x, y: placedImage.y, width: drawWidth, height: drawHeight, opacity: mark.opacity, rotate: degrees(placedImage.rotation) })
+          } else {
+            const textWidth = Math.min(boxWidth, font.widthOfTextAtSize(mark.text, mark.size))
+            const anchor = textCentreFor(textWidth, mark.size * 1.15)
+            const placedText = placeOnRotatedPage(outputPage, anchor.x, anchor.y, textWidth, mark.size, mark.rotation)
+            outputPage.drawText(mark.text, { x: placedText.x, y: placedText.y, size: mark.size, font, color: ink, maxWidth: boxWidth, opacity: mark.opacity, rotate: degrees(placedText.rotation) })
+          }
         } else if (mark.kind === 'highlight') {
-          const placedHighlight = placeOnRotatedPage(outputPage, mark.x + mark.w / 2, mark.y + mark.h / 2, mark.w * width, mark.h * height, mark.rotation)
-          outputPage.drawRectangle({ x: placedHighlight.x, y: placedHighlight.y, width: mark.w * width, height: mark.h * height, color: ink, opacity: mark.opacity, borderWidth: 0, rotate: degrees(placedHighlight.rotation) })
+          const placedHighlight = placeOnRotatedPage(outputPage, centreX, centreY, boxWidth, boxHeight, mark.rotation)
+          outputPage.drawRectangle({ x: placedHighlight.x, y: placedHighlight.y, width: boxWidth, height: boxHeight, color: ink, opacity: mark.opacity, borderWidth: 0, rotate: degrees(placedHighlight.rotation) })
         } else if (mark.kind === 'shape' && mark.shapeKind) {
           const scale = 3
           const canvas = document.createElement('canvas')
-          canvas.width = Math.max(2, Math.ceil(mark.w * width * scale))
-          canvas.height = Math.max(2, Math.ceil(mark.h * height * scale))
+          canvas.width = Math.max(2, Math.ceil(boxWidth * scale))
+          canvas.height = Math.max(2, Math.ceil(boxHeight * scale))
           const context = canvas.getContext('2d')
           if (!context) throw new Error('Your browser could not render a shape for export.')
           context.translate(canvas.width / 2, canvas.height / 2)
@@ -358,25 +434,38 @@ export function PdfEditor() {
           const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('Shape export failed.')), 'image/png'))
           canvas.width = 0; canvas.height = 0
           const image = await pdfDocument.embedPng(new Uint8Array(await blob.arrayBuffer()))
-          const placedShape = placeOnRotatedPage(outputPage, mark.x + mark.w / 2, mark.y + mark.h / 2, mark.w * width, mark.h * height, mark.rotation)
-          outputPage.drawImage(image, { x: placedShape.x, y: placedShape.y, width: mark.w * width, height: mark.h * height, opacity: mark.opacity, rotate: degrees(placedShape.rotation) })
+          const placedShape = placeOnRotatedPage(outputPage, centreX, centreY, boxWidth, boxHeight, mark.rotation)
+          outputPage.drawImage(image, { x: placedShape.x, y: placedShape.y, width: boxWidth, height: boxHeight, opacity: mark.opacity, rotate: degrees(placedShape.rotation) })
         } else if (mark.kind === 'rectangle') {
           const fillInk = rgb(parseInt(mark.fillColor.slice(1, 3), 16) / 255, parseInt(mark.fillColor.slice(3, 5), 16) / 255, parseInt(mark.fillColor.slice(5, 7), 16) / 255)
-          const placedRect = placeOnRotatedPage(outputPage, mark.x + mark.w / 2, mark.y + mark.h / 2, mark.w * width, mark.h * height, mark.rotation)
-          outputPage.drawRectangle({ x: placedRect.x, y: placedRect.y, width: mark.w * width, height: mark.h * height, ...(mark.fill ? { color: fillInk } : {}), borderColor: ink, borderWidth: mark.weight, opacity: mark.opacity, rotate: degrees(placedRect.rotation) })
+          const placedRect = placeOnRotatedPage(outputPage, centreX, centreY, boxWidth, boxHeight, mark.rotation)
+          outputPage.drawRectangle({ x: placedRect.x, y: placedRect.y, width: boxWidth, height: boxHeight, ...(mark.fill ? { color: fillInk } : {}), borderColor: ink, borderWidth: mark.weight, opacity: mark.opacity, rotate: degrees(placedRect.rotation) })
         } else {
-          outputPage.drawLine({ start: { x, y }, end: { x: x + mark.w * width, y: y - mark.h * height }, thickness: mark.weight, color: ink, opacity: mark.opacity })
+          // The preview draws a horizontal rule across the top of the
+          // box (border-top in a short box); export the same segment,
+          // rotated about the box centre like every other mark.
+          const angle = mark.rotation * Math.PI / 180
+          // Segment centre is the box's top edge, rotated about the centre.
+          const segCentreX = centreX + Math.sin(angle) * boxHeight / 2 / visualWidth
+          const segCentreY = centreY - Math.cos(angle) * boxHeight / 2 / visualHeight
+          const halfX = Math.cos(angle) * boxWidth / 2 / visualWidth
+          const halfY = Math.sin(angle) * boxWidth / 2 / visualHeight
+          const from = placeOnRotatedPage(outputPage, segCentreX - halfX, segCentreY - halfY, 0, 0, 0)
+          const to = placeOnRotatedPage(outputPage, segCentreX + halfX, segCentreY + halfY, 0, 0, 0)
+          outputPage.drawLine({ start: { x: from.x, y: from.y }, end: { x: to.x, y: to.y }, thickness: mark.weight, color: ink, opacity: mark.opacity })
         }
       }
-      const bytes = await pdfDocument.save({ useObjectStreams: true }).catch((cause: unknown) => { throw new Error(cause instanceof Error && /encode|WinAnsi/i.test(cause.message) ? 'Some text uses characters the PDF standard fonts cannot encode. Use the Watermark tool for text in other scripts, which embeds it as an image.' : cause instanceof Error ? cause.message : 'The PDF could not be exported.') })
+      const bytes = await pdfDocument.save({ useObjectStreams: true }).catch((cause: unknown) => { throw new Error(cause instanceof Error && /encode|WinAnsi/i.test(cause.message) ? 'Some text could not be encoded into this PDF. Remove that text addition and try again.' : cause instanceof Error ? cause.message : 'The PDF could not be exported.') })
       const exported = await PDFDocument.load(bytes)
       if (exported.getPageCount() !== pagesOut.length) throw new Error('The exported PDF did not preserve its original page count.')
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
       const anchor = document.createElement('a')
       anchor.href = url
       anchor.download = `${file.name.replace(/\.pdf$/i, '')}-edited.pdf`
+      document.body.append(anchor)
       anchor.click()
-      URL.revokeObjectURL(url)
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The PDF could not be exported. The original document is unchanged.')
     } finally { setBusy(false); setExporting(false) }
@@ -385,12 +474,12 @@ export function PdfEditor() {
   const selectedCentreX = selectedMark ? selectedMark.x + selectedMark.w / 2 : null
   const selectedCentreY = selectedMark ? selectedMark.y + selectedMark.h / 2 : null
   const guides = selectedMark ? { x: Math.abs((selectedCentreX ?? 0) - 0.5) < 0.02, y: Math.abs((selectedCentreY ?? 0) - 0.5) < 0.02 } : undefined
-  const canExport = Boolean(file) && hasMarkup && !busy && !pages.some(item => Math.abs(item.rotation % 360) > 0)
+  const canExport = Boolean(file) && hasMarkup && !busy
   const preview = currentPage
     ? <><StudioFrame width={currentPage.width} height={currentPage.height} guides={guides}>
         <div ref={pageRef} className="pdf-editor-page" onClick={addMark} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={{ position: 'absolute', inset: 0, cursor: tool === 'select' || tool === 'watermark' ? 'default' : 'crosshair' }}>
           <img src={viewerSrc || currentPage.src} alt={`PDF page ${page}`} draggable={false} />
-          <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}${state.selected === mark.id ? ' is-selected' : ''}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${Math.max(8, mark.size)}px`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, opacity: mark.opacity }} onPointerDown={event => { if (tool !== 'eraser') startGesture(event, mark, 'move') }} onClick={event => { event.stopPropagation(); if (tool === 'eraser') update({ marks: state.marks.filter(item => item.id !== mark.id), selected: state.selected === mark.id ? null : state.selected }); else setState(current => ({ ...current, selected: mark.id })) }} onDoubleClick={event => { event.stopPropagation(); if (mark.kind === 'text' || mark.kind === 'signature') { const revised = window.prompt('Edit annotation text', mark.text); if (revised !== null) patchMark(mark.id, { text: revised }) } }} title="Select annotation; double-click text to edit">
+          <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}${state.selected === mark.id ? ' is-selected' : ''}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${mark.size / Math.max(1, currentPage.width) * 100}cqw`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, opacity: mark.opacity }} onPointerDown={event => { if (tool !== 'eraser') startGesture(event, mark, 'move') }} onClick={event => { event.stopPropagation(); if (tool === 'eraser') update({ marks: state.marks.filter(item => item.id !== mark.id), selected: state.selected === mark.id ? null : state.selected }); else setState(current => ({ ...current, selected: mark.id })) }} onDoubleClick={event => { event.stopPropagation(); if (mark.kind === 'text' || mark.kind === 'signature') { const revised = window.prompt('Edit annotation text', mark.text); if (revised !== null) patchMark(mark.id, { text: revised }) } }} title="Select annotation; double-click text to edit">
             {mark.kind === 'text' || mark.kind === 'signature' ? <span className="pdf-editor-mark-content">{mark.text}</span> : mark.kind === 'image' && mark.src ? <img src={mark.src} alt="Inserted PDF image" draggable={false} /> : mark.kind === 'shape' && mark.shapeKind ? <ShapeGlyph kind={mark.shapeKind} fill={mark.fill ? mark.fillColor : 'none'} stroke={mark.color} strokeWidth={mark.weight * 2.2} stretch style={{ width: '100%', height: '100%' }} /> : null}
             {state.selected === mark.id && ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(handle => <button key={handle} type="button" className={`pdf-editor-resize-handle is-${handle}`} aria-label={`Resize ${mark.kind} ${handle}`} onPointerDown={event => startGesture(event, mark, 'resize', handle)} onClick={event => event.stopPropagation()} />)}
             {state.selected === mark.id && <>
@@ -406,7 +495,7 @@ export function PdfEditor() {
     <h3>Upload</h3>
     <BrandedFilePicker files={file ? [file] : []} onAdd={incoming => { if (incoming[0]) void loadFile(incoming[0]) }} onRemove={clear} accept="application/pdf,.pdf" label="Choose PDF File" helper="PDF · up to 50 MB · max 200 pages" maxBytes={MAX_FILE_SIZE} error={error && !file ? error : undefined} />
     {file && <dl className="img-stats"><div><dt>{file.name}</dt><dd>{pages.length} pages · {formatFileSize(file.size)}</dd></div></dl>}
-    {pages.some(item => Math.abs(item.rotation % 360) > 0) && <p className="file-error" role="alert">This PDF contains rotated pages. Annotation export is disabled until you rotate the pages upright (Rotate PDF tool) and upload the corrected copy.</p>}
+    {pages.some(item => Math.abs(item.rotation % 360) > 0) && <p className="img-note">This PDF contains rotated pages — additions are placed on the page exactly as you see them.</p>}
     <p className="img-note">Your PDF and edits are processed locally in your browser and are not uploaded to Digitalivez servers.</p>
     <div className="img-action-row"><button type="button" className="img-primary" disabled={!file} onClick={() => focusPanel('edit')}>Start editing</button></div>
   </>
@@ -514,7 +603,7 @@ export function PdfEditor() {
       hideStepNav
       panelFooter={file ? <>
         <button type="button" className="img-primary" onClick={() => void exportPdf()} disabled={!canExport}>{busy ? 'Preparing…' : 'Step 3 · Download edited PDF'}</button>
-        <small>{canExport ? 'Your additions will be embedded in the downloaded copy.' : hasMarkup ? 'Rotated pages must be fixed before download.' : 'Add text, a shape, signature, image or watermark in Step 2 first.'}</small>
+        <small>{canExport ? 'Your additions will be embedded in the downloaded copy.' : hasMarkup ? 'Your additions will be embedded in the downloaded copy.' : 'Add text, a shape, signature, image or watermark in Step 2 first.'}</small>
       </> : undefined}
       headerAction={<><button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.length} onClick={undo}><Undo2 size={16} /></button><button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!future.length} onClick={redo}><Redo2 size={16} /></button><button type="button" className="img-gold-primary" onClick={() => focusPanel(file ? 'export' : 'upload')}><Download size={15} /> {file ? 'Download' : 'Upload PDF'}</button></>}
       stageLabel="Live preview"
@@ -535,7 +624,7 @@ export function PdfEditor() {
     {fullPreviewOpen && currentPage && <ImageFullPreview title="Edit PDF Online — full preview" caption={`Page ${page} with watermark and additions, complete and unstretched. Editing handles are not shown here or in downloads.`} onClose={() => setFullPreviewOpen(false)}>
       <FullPreviewFrame width={currentPage.width} height={currentPage.height} className="img-full-frame-pdf">
         <img src={viewerSrc || currentPage.src} alt={`PDF page ${page} full preview`} />
-        <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${Math.max(8, mark.size)}px`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, opacity: mark.opacity, pointerEvents: 'none' }}>
+        <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${mark.size / Math.max(1, currentPage.width) * 100}cqw`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, opacity: mark.opacity, pointerEvents: 'none' }}>
           {mark.kind === 'text' || mark.kind === 'signature' ? <span className="pdf-editor-mark-content">{mark.text}</span> : mark.kind === 'image' && mark.src ? <img src={mark.src} alt="" draggable={false} /> : mark.kind === 'shape' && mark.shapeKind ? <ShapeGlyph kind={mark.shapeKind} fill={mark.fill ? mark.fillColor : 'none'} stroke={mark.color} strokeWidth={mark.weight * 2.2} stretch style={{ width: '100%', height: '100%' }} /> : null}
         </div>)}</div>
       </FullPreviewFrame>

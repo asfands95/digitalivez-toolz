@@ -100,6 +100,7 @@ export function VideoUpscalerWorkspace() {
   const [snapshotUrl, setSnapshotUrl] = useState('')
   const stageVideoRef = useRef<HTMLVideoElement>(null)
   const snapshotUrlRef = useRef('')
+  const loadRunRef = useRef(0)
 
   useEffect(() => {
     const isMobile = isMobileOrTablet()
@@ -207,15 +208,15 @@ export function VideoUpscalerWorkspace() {
         ])
         if (!alive) return
         const available: OutputFormat[] = []
-        if (mp4Video && mp4Audio) available.push('mp4')
-        if (webmVideo && webmAudio) available.push('webm')
+        if (mp4Video && (mp4Audio || audioMode === 'remove')) available.push('mp4')
+        if (webmVideo && (webmAudio || audioMode === 'remove')) available.push('webm')
         setFormats(available)
         setFormat(current => available.includes(current) ? current : (available[0] ?? current))
       } catch { /* start-of-processing probe remains authoritative */ }
     })()
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [factor, mode, metadata, quality])
+  }, [factor, mode, metadata, quality, audioMode])
 
   const history = useStudioHistory(
     { factor, format, quality, audioMode, volume, mode },
@@ -242,6 +243,10 @@ export function VideoUpscalerWorkspace() {
 
   const loadVideo = async (nextFile: File) => {
     if (processing) return
+    const runId = ++loadRunRef.current
+    if (snapshotUrlRef.current) URL.revokeObjectURL(snapshotUrlRef.current)
+    snapshotUrlRef.current = ''
+    setSnapshotUrl('')
     setError('')
     releaseResult()
     if (nextFile.size > MAX_FILE_SIZE) {
@@ -308,9 +313,18 @@ export function VideoUpscalerWorkspace() {
         audioTrack ? canEncodeAudio('opus') : Promise.resolve(true),
       ])
       const available: OutputFormat[] = []
-      if (mp4Video && mp4Audio) available.push('mp4')
-      if (webmVideo && webmAudio) available.push('webm')
-      if (!available.length) throw new Error(`This browser cannot encode ${probeWidth} × ${probeHeight} output while preserving the detected audio track — this device's encoder may cap below that size. Try a smaller source clip or current Chrome or Edge.`)
+      if (mp4Video && (mp4Audio || audioMode === 'remove')) available.push('mp4')
+      if (webmVideo && (webmAudio || audioMode === 'remove')) available.push('webm')
+      // No audio encoder here is not a dead end: offer the silent export
+      // (Remove audio) instead of refusing the whole video.
+      const silentOnly = !available.length && Boolean(audioTrack) && (mp4Video || webmVideo)
+      if (silentOnly) {
+        if (mp4Video) available.push('mp4')
+        if (webmVideo) available.push('webm')
+        setAudioMode('remove')
+      }
+      if (!available.length) throw new Error(`This browser cannot encode ${probeWidth} × ${probeHeight} output — this device's encoder may cap below that size. Try a smaller source clip or current Chrome or Edge.`)
+      if (runId !== loadRunRef.current) return
 
       setMetadata(details)
       setFormats(available)
@@ -326,8 +340,11 @@ export function VideoUpscalerWorkspace() {
       history.reset({ factor: initialFactor, format: available.includes('mp4') ? 'mp4' : 'webm', quality, audioMode, volume, mode: effectiveMode })
       setPreviewChoice('source')
       focusPanel('enhance')
-      setStatus(effectiveMode === 'ai' ? 'Video ready. AI Quality enhances every frame on your GPU.' : 'Video ready. Fast Enhance upscales and sharpens every frame in seconds.')
+      setStatus(silentOnly
+        ? 'Video ready. This browser cannot encode the audio track, so the enhanced clip will be silent (Remove audio is selected in the Audio panel).'
+        : effectiveMode === 'ai' ? 'Video ready. AI Quality enhances every frame on your GPU.' : 'Video ready. Fast Enhance upscales and sharpens every frame in seconds.')
     } catch (cause) {
+      if (runId !== loadRunRef.current) return
       const message = cause instanceof Error ? cause.message : 'This video could not be prepared for local processing.'
       setError(message)
       setStatus('Video compatibility checks did not pass.')
@@ -337,6 +354,7 @@ export function VideoUpscalerWorkspace() {
   }
 
   const clearVideo = async () => {
+    loadRunRef.current += 1
     cancelRef.current = true
     if (currentJobRef.current) cancelUpscale(workerRef.current, currentJobRef.current)
     await conversionRef.current?.cancel().catch(() => undefined)
@@ -594,7 +612,8 @@ export function VideoUpscalerWorkspace() {
       setPreviewChoice('result')
       setStatus(`Video enhancement complete. ${processedFramesRef.current} frames were processed with ${mode === 'ai' ? 'AI Quality' : 'Fast Enhance'} and the file is ready.`)
     } catch (cause) {
-      if (cause instanceof DOMException && cause.name === 'AbortError') {
+      await writable?.abort().catch(() => undefined)
+      if (cause instanceof DOMException && cause.name === 'AbortError' && !cancelRef.current) {
         setStatus('Save dialog cancelled. No video was processed.')
       } else if (cancelRef.current || (cause instanceof Error && cause.message.toLowerCase().includes('cancel'))) {
         setStatus('Processing cancelled. The original video is unchanged.')
@@ -602,7 +621,6 @@ export function VideoUpscalerWorkspace() {
         const message = cause instanceof Error ? cause.message : 'The video could not be enhanced on this device.'
         setError(message)
         setStatus('Video upscaling could not be completed.')
-        await writable?.abort().catch(() => undefined)
       }
     } finally {
       conversionRef.current = null
@@ -626,13 +644,15 @@ export function VideoUpscalerWorkspace() {
     const anchor = document.createElement('a')
     anchor.href = resultUrl
     anchor.download = resultName
+    document.body.append(anchor)
     anchor.click()
+    anchor.remove()
   }
 
   const progressValue = modelProgress?.total ? Math.min(100, (modelProgress.loaded / modelProgress.total) * 100) : null
   const showingResult = previewChoice === 'result' && Boolean(resultUrl)
   const progressRef = useProgressAutoScroll(processing)
-  const canProcess = Boolean(file && metadata && !processing && supportedFactor(factor))
+  const canProcess = Boolean(file && metadata && !processing && supportedFactor(factor) && formats.includes(format))
   const panels = [
     { id: 'upload', label: '1 Upload', icon: <Upload size={18} /> },
     { id: 'enhance', label: '2 Enhance', icon: <SlidersHorizontal size={18} /> },
