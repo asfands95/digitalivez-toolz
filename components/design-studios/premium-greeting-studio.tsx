@@ -18,7 +18,7 @@ import { WatermarkControls, WatermarkOverlay, clearedWatermark, hasWatermark, ty
 import { useMobileAppShell } from '@/components/mobile-app-shell'
 
 export type StudioFonts = Record<string, string>
-type Occasion = 'christmas' | 'ramzan' | 'eid'
+type Occasion = 'christmas' | 'ramzan' | 'eid' | 'new-year'
 type FaceKey = 'front' | 'back' | 'flap' | 'insideLeft' | 'insideCenter' | 'insideRight'
 type StudioMode = 'card' | 'trifold'
 type LayerKind = 'photo' | 'sticker' | 'text'
@@ -163,6 +163,12 @@ const OCCASION_THEME: Record<Occasion, { name: string; eyebrow: string; headline
     sender: 'With love and duas', backgroundA: '#0b5143', backgroundB: '#071e2b',
     accent: '#d7b76f', headlineColor: '#fff0c7', textColor: '#f6f0e3', key: 'eid'
   },
+  'new-year': {
+    name: 'New Year', eyebrow: 'THE 2027 EDITION', headline: 'Happy New Year 2027',
+    message: 'Wishing you health, peace and new beginnings in 2027.',
+    sender: 'With warm wishes', backgroundA: '#16263f', backgroundB: '#090f1c',
+    accent: '#d8b66e', headlineColor: '#fff0c9', textColor: '#f1e9db', key: 'new-year'
+  },
 }
 const TEMPLATE_PRESETS: { id: string; name: string; note: string; a: string; b: string; accent: string; title: string; text: string; pattern: string; occasions?: Occasion[] }[] = [
   { id: 'nocturne', name: 'Nocturne Luxe', note: 'Deep tones · warm gold', a: '#102a32', b: '#07151e', accent: '#d8b96f', title: '#fff0c9', text: '#f1e9db', pattern: 'glow' },
@@ -186,6 +192,14 @@ const TEMPLATE_PRESETS: { id: string; name: string; note: string; a: string; b: 
   { id: 'victorian-noel', name: 'Victorian Christmas', note: 'Engraved border · gold detail', a: '#172e39', b: '#091a25', accent: '#d9b777', title: '#fff0cd', text: '#e9e4d9', pattern: 'victorian', occasions: ['christmas'] },
   { id: 'heirloom-ornaments', name: 'Heirloom Ornaments', note: 'Hanging baubles · ribbon detail', a: '#183a38', b: '#0a1b25', accent: '#e0b967', title: '#fff0d2', text: '#eee6da', pattern: 'ornaments', occasions: ['christmas'] },
   { id: 'winter-holly', name: 'Winter Holly & Pine', note: 'Botanical corners · pearl frost', a: '#dbe5df', b: '#aebfb7', accent: '#557464', title: '#203b35', text: '#43564e', pattern: 'holly', occasions: ['christmas'] },
+  { id: 'midnight-gold-2027', name: 'Midnight Gold 2027', note: 'Navy · gold numerals · premium', a: '#16263f', b: '#090f1c', accent: '#d8b66e', title: '#fff0c9', text: '#f1e9db', pattern: 'ny-midnight', occasions: ['new-year'] },
+  { id: 'fireworks-navy', name: 'Fireworks Navy', note: 'Midnight sky · gold bursts', a: '#10294a', b: '#071525', accent: '#e7c476', title: '#ffedc4', text: '#e5eaf2', pattern: 'ny-fireworks', occasions: ['new-year'] },
+  { id: 'minimal-pearl-ny', name: 'Minimal Pearl', note: 'Ivory · restrained · refined', a: '#f8f1e4', b: '#e9dfce', accent: '#9c7842', title: '#24344d', text: '#4c514b', pattern: 'ny-pearl', occasions: ['new-year'] },
+  { id: 'emerald-confetti', name: 'Emerald Confetti', note: 'Emerald · gold confetti', a: '#0d4b3c', b: '#05251f', accent: '#dfbd72', title: '#fff0cb', text: '#f4e9d4', pattern: 'ny-confetti', occasions: ['new-year'] },
+  { id: 'black-champagne', name: 'Black & Champagne', note: 'Black · champagne gold', a: '#1a1a1a', b: '#050505', accent: '#d9c08a', title: '#f7ead0', text: '#ece5d8', pattern: 'ny-champagne', occasions: ['new-year'] },
+  { id: 'soft-sunrise', name: 'Soft Sunrise', note: 'Warm dawn · hopeful', a: '#f7d9b8', b: '#e0a173', accent: '#9c5a2e', title: '#4a2c1a', text: '#5c4033', pattern: 'ny-sunrise', occasions: ['new-year'] },
+  { id: 'client-thank-you', name: 'Client Thank-You', note: 'Business · navy · gratitude', a: '#1d2f47', b: '#101c2c', accent: '#c4a46c', title: '#f8e8bf', text: '#e9e9ee', pattern: 'ny-client', occasions: ['new-year'] },
+  { id: 'urdu-calligraphy-pearl', name: 'Urdu Calligraphy Pearl', note: 'Pearl · arch · Nastaliq-ready', a: '#f6efe0', b: '#e7dbc2', accent: '#8d6637', title: '#24473d', text: '#415348', pattern: 'ny-calligraphy', occasions: ['new-year'] },
   { id: 'blank', name: 'Blank Canvas', note: 'Your palette · your rules', a: '#f9f8f4', b: '#e9e7e1', accent: '#b59a65', title: '#253b36', text: '#40504c', pattern: 'minimal' },
 ]
 function templateGlyph(pattern: string) {
@@ -193,6 +207,7 @@ function templateGlyph(pattern: string) {
     arch: '⌂', arabesque: '❀', lanterns: '🏮', crescent: '☾', 'moon-garden': '✦',
     wreath: '❧', poinsettia: '✿', victorian: '❖', ornaments: '◉', holly: '❦',
     geometry: '✥', ornate: '❖', bloom: '✿', botanical: '❀', stars: '✧', confetti: '✦', glow: '✧', pearl: '❋', minimal: '○',
+    'ny-midnight': '2027', 'ny-fireworks': '✺', 'ny-pearl': '❋', 'ny-confetti': '✦', 'ny-champagne': '✧', 'ny-sunrise': '☀', 'ny-client': '❖', 'ny-calligraphy': '⌂',
   }
   return glyphs[pattern] || '✧'
 }
@@ -208,6 +223,9 @@ const EMOJI_STICKERS: { name: string; cat: string; emoji: string }[] = [
   { name: 'Bell', cat: 'Christmas', emoji: '🔔' }, { name: 'Candy cane', cat: 'Christmas', emoji: '🍬' },
   { name: 'Ornament', cat: 'Christmas', emoji: '🪩' }, { name: 'Ribbon', cat: 'Celebration', emoji: '🎀' },
   { name: 'Heart', cat: 'Sentiment', emoji: '♥' }, { name: 'Butterfly', cat: 'Botanical', emoji: '🦋' },
+  { name: 'Fireworks', cat: 'New Year', emoji: '🎆' }, { name: 'Sparkler', cat: 'New Year', emoji: '🎇' },
+  { name: 'Balloon', cat: 'New Year', emoji: '🎈' }, { name: 'Midnight clock', cat: 'New Year', emoji: '🕛' },
+  { name: 'Calendar', cat: 'New Year', emoji: '📅' }, { name: 'Party popper', cat: 'New Year', emoji: '🎉' },
 ]
 const GREETINGS: Record<Occasion, { category: string; text: string; kind?: 'fitr' | 'adha' }[]> = {
   christmas: [
@@ -246,6 +264,18 @@ const GREETINGS: Record<Occasion, { category: string; text: string; kind?: 'fitr
     { category: 'Family', text: 'Wishing you a celebration full of warm embraces, joyful reunions and beautiful memories.' },
     { category: 'Short', text: 'May your Eid be peaceful, generous and full of joy.' },
   ],
+  'new-year': [
+    { category: 'English', text: 'Wishing you health, peace and new beginnings in 2027.' },
+    { category: 'English', text: 'Thank you for being part of our journey. Happy New Year 2027!' },
+    { category: 'English', text: 'May 2027 bring you success in everything you start.' },
+    { category: 'English', text: 'New year, new goals, same gratitude. Happy 2027!' },
+    { category: 'Roman Urdu', text: 'Naya saal mubarak! Allah kare 2027 aap ke liye khushiyan aur kamyabi laye.' },
+    { category: 'Roman Urdu', text: 'Dil se shukriya is saal ke saath ke liye. Happy New Year 2027!' },
+    { category: 'Urdu', text: 'نیا سال مبارک! اللہ کرے 2027 آپ کے لیے خوشیوں اور کامیابی کا سال ہو۔' },
+    { category: 'Urdu', text: 'آپ کے تعاون کا شکریہ۔ نیا سال مبارک ہو!' },
+    { category: 'Business', text: 'Thank you for trusting us in 2026. Wishing you a prosperous 2027.' },
+    { category: 'Business', text: 'Grateful for every client, every project. Happy New Year 2027!' },
+  ],
 }
 const uid = () => Math.random().toString(36).slice(2, 10)
 const isRTL = (s: string) => /[\u0600-\u06ff\u0750-\u077f]/.test(s)
@@ -259,13 +289,15 @@ function defaultDesign(occasion: Occasion, face: FaceKey): Design {
     ? 'May the wonder of the season stay with you in every small moment and every new beginning.'
     : occasion === 'ramzan'
       ? 'A month of reflection. A month of mercy. A chance to renew the heart and give more generously.'
-      : 'May the spirit of Eid bring your loved ones closer and leave your home brighter than before.'
+      : occasion === 'new-year'
+        ? 'Thank you for the year behind us. Here is to health, gratitude and everything 2027 brings.'
+        : 'May the spirit of Eid bring your loved ones closer and leave your home brighter than before.'
   const front = face === 'front'
   const inside = face.startsWith('inside')
   const flap = face === 'flap'
   const back = face === 'back'
   return {
-    template: 'nocturne',
+    template: occasion === 'new-year' ? 'midnight-gold-2027' : 'nocturne',
     recipient: front ? 'A special wish for you' : '',
     headline: front ? theme.headline : flap ? 'A moment to remember' : back ? 'With warm wishes' : face === 'insideCenter' ? theme.headline : face === 'insideRight' ? 'Stay connected' : 'A heartfelt wish',
     message: front ? theme.message : flap ? 'A little note to say you are thought of, appreciated and wished every happiness.' : back ? 'Created with care and shared with love.' : inside ? insideText : 'With gratitude for the moments we share.',
@@ -424,7 +456,7 @@ function drawThemeDecor(ctx: CanvasRenderingContext2D, w: number, h: number, occ
   glow.addColorStop(0, 'rgba(255,255,255,.13)'); glow.addColorStop(0.5, 'rgba(255,255,255,.035)'); glow.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h)
   ctx.save()
-  const lightArtwork = ['pearl', 'minimal', 'botanical', 'winter-holly', 'mughal-arch'].includes(template)
+  const lightArtwork = ['pearl', 'minimal', 'botanical', 'winter-holly', 'mughal-arch', 'minimal-pearl-ny', 'soft-sunrise', 'urdu-calligraphy-pearl'].includes(template)
   ctx.globalAlpha = lightArtwork ? 0.54 : 0.72
   ctx.strokeStyle = accent
   ctx.fillStyle = accent
@@ -554,6 +586,66 @@ function drawThemeDecor(ctx: CanvasRenderingContext2D, w: number, h: number, occ
       }
       drawEightPointStar(ctx, x, y, unit * 0.025); ctx.fill()
     }
+  } else if (pattern.startsWith('ny-')) {
+    // New Year 2027: restrained original canvas decor + big year numerals.
+    ctx.globalAlpha = 0.6
+    if (pattern === 'ny-fireworks') {
+      for (const burst of [{ x: 0.16, y: 0.14, r: 0.085 }, { x: 0.84, y: 0.12, r: 0.07 }, { x: 0.78, y: 0.88, r: 0.055 }]) {
+        for (let i = 0; i < 14; i++) {
+          const angle = i * Math.PI / 7
+          const inner = unit * burst.r * 0.35, outer = unit * burst.r * (i % 2 ? 0.78 : 1)
+          ctx.beginPath()
+          ctx.moveTo(w * burst.x + Math.cos(angle) * inner, h * burst.y + Math.sin(angle) * inner)
+          ctx.lineTo(w * burst.x + Math.cos(angle) * outer, h * burst.y + Math.sin(angle) * outer)
+          ctx.stroke()
+          ctx.beginPath(); ctx.arc(w * burst.x + Math.cos(angle) * outer, h * burst.y + Math.sin(angle) * outer, unit * 0.004, 0, Math.PI * 2); ctx.fill()
+        }
+      }
+    } else if (pattern === 'ny-confetti') {
+      for (let i = 0; i < 26; i++) {
+        const x = w * (0.07 + ((i * 0.173) % 0.86)), y = h * (0.08 + ((i * 0.211) % 0.84))
+        ctx.save(); ctx.translate(x, y); ctx.rotate(i * 0.7)
+        if (i % 3 === 0) { ctx.beginPath(); ctx.arc(0, 0, unit * 0.005, 0, Math.PI * 2); ctx.fill() }
+        else ctx.fillRect(-unit * 0.011, -unit * 0.0035, unit * 0.022, unit * 0.007)
+        ctx.restore()
+      }
+    } else if (pattern === 'ny-sunrise') {
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath(); ctx.arc(w * 0.5, h * 1.02, unit * (0.34 + i * 0.11), Math.PI, Math.PI * 2); ctx.stroke()
+      }
+      for (let i = 0; i < 9; i++) {
+        const angle = Math.PI + i * Math.PI / 8
+        ctx.beginPath()
+        ctx.moveTo(w * 0.5 + Math.cos(angle) * unit * 0.4, h * 1.02 + Math.sin(angle) * unit * 0.4)
+        ctx.lineTo(w * 0.5 + Math.cos(angle) * unit * 0.47, h * 1.02 + Math.sin(angle) * unit * 0.47)
+        ctx.stroke()
+      }
+    } else if (pattern === 'ny-calligraphy') {
+      ctx.globalAlpha = 0.42
+      for (let i = 0; i < 3; i++) {
+        ctx.lineWidth = unit * (0.0035 - i * 0.0006)
+        drawPointedArch(ctx, w * 0.5, h * 0.97 - i * unit * 0.008, w * (0.88 - i * 0.035), h * (0.94 - i * 0.045))
+        ctx.stroke()
+      }
+      ctx.globalAlpha = 0.65
+      drawFlower(ctx, w * 0.13, h * 0.14, unit * 0.045, accent, '#f2d8a0')
+      drawFlower(ctx, w * 0.87, h * 0.14, unit * 0.045, accent, '#f2d8a0')
+    } else if (pattern === 'ny-client') {
+      ctx.globalAlpha = 0.5
+      ctx.beginPath(); ctx.moveTo(w * 0.14, h * 0.09); ctx.lineTo(w * 0.86, h * 0.09); ctx.moveTo(w * 0.14, h * 0.91); ctx.lineTo(w * 0.86, h * 0.91); ctx.stroke()
+      drawEightPointStar(ctx, w * 0.5, h * 0.09, unit * 0.016); ctx.fill()
+      drawEightPointStar(ctx, w * 0.5, h * 0.91, unit * 0.016); ctx.fill()
+    } else {
+      for (let i = 0; i < 18; i++) {
+        const x = w * (0.08 + ((i * 0.137) % 0.84)), y = h * (0.1 + ((i * 0.177) % 0.8))
+        drawEightPointStar(ctx, x, y, unit * (0.008 + (i % 3) * 0.004)); ctx.fill()
+      }
+    }
+    ctx.globalAlpha = 0.95
+    ctx.fillStyle = accent
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.font = '700 ' + (unit * 0.115) + 'px Georgia, "Times New Roman", serif'
+    ctx.fillText('2027', w * 0.5, h * 0.155)
   } else if (pattern === 'stars' || pattern === 'confetti' || pattern === 'glow') {
     ctx.globalAlpha = pattern === 'stars' ? 0.52 : 0.3
     for (let i = 0; i < 16; i++) {
@@ -1014,7 +1106,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     }
   }, [activePanel])
   const design = project.faces[project.activeFace]
-  const availableTemplates = TEMPLATE_PRESETS.filter(item => !item.occasions || item.occasions.includes(occasion)).sort((a, b) => isAppStudio ? Number(b.id === 'blank') - Number(a.id === 'blank') : 0)
+  const availableTemplates = TEMPLATE_PRESETS.filter(item => occasion === 'new-year' ? item.id === 'blank' || Boolean(item.occasions?.includes(occasion)) : !item.occasions || item.occasions.includes(occasion)).sort((a, b) => isAppStudio ? Number(b.id === 'blank') - Number(a.id === 'blank') : 0)
   const currentSize = CARD_SIZES[project.size]
   const selectedPaper = PRINT_SIZES[project.print.paper]
   const triFoldAspect = isLandscapePaper(project.print.paper) ? selectedPaper.w / selectedPaper.h : selectedPaper.h / selectedPaper.w
@@ -1033,7 +1125,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   }, [occasion, design.headline])
   const filteredGreetings = availableGreetings.filter(item => greetingCategory === 'All' || item.category === greetingCategory)
   const isAdha = occasion === 'eid' && design.headline.toLowerCase().includes('adha')
-  const occasionEmoji = EMOJI_STICKERS.filter(s => s.cat !== 'Christmas' || occasion === 'christmas').filter(s => s.cat !== 'Ramzan' || occasion !== 'christmas')
+  const occasionEmoji = EMOJI_STICKERS.filter(s => s.cat !== 'Christmas' || occasion === 'christmas').filter(s => s.cat !== 'Ramzan' || occasion === 'ramzan' || occasion === 'eid').filter(s => s.cat !== 'New Year' || occasion === 'new-year')
   const stickerCategories = ['All', ...Array.from(new Set([...occasionEmoji.map(s => s.cat), ...stickerList.map(s => s.cat)]))]
   const filteredStickers = [
     ...stickerList.filter(s => stickerCategory === 'All' || stickerCategory === s.cat).filter(s => !stickerSearch || s.name.toLowerCase().includes(stickerSearch.toLowerCase())).map(s => ({ id: s.id, name: s.name, cat: s.cat, emoji: '', src: s.src, ar: (s as any).ar as number | undefined })),
@@ -1071,7 +1163,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const applyTemplate = (id: string) => {
     const preset = TEMPLATE_PRESETS.find(t => t.id === id)
     if (!preset) return
-    patchDesign({ template: id, backgroundA: preset.a, backgroundB: preset.b, accent: preset.accent, headlineColor: preset.title, textColor: preset.text, border: ['pearl', 'minimal', 'botanical'].includes(id) ? 'thin' : 'double' }, true)
+    patchDesign({ template: id, backgroundA: preset.a, backgroundB: preset.b, accent: preset.accent, headlineColor: preset.title, textColor: preset.text, border: ['pearl', 'minimal', 'botanical', 'minimal-pearl-ny', 'soft-sunrise', 'urdu-calligraphy-pearl'].includes(id) ? 'thin' : 'double' }, true)
     setStatus(preset.name + ' applied to ' + faceName(project.activeFace, project.mode).toLowerCase() + '.')
   }
   const patchEveryFace = (key: keyof Design, value: string) => {
@@ -1169,6 +1261,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           if (live) setStickerList((m as any).STICKER_DEFS || [])
         } else if (occasion === 'ramzan') {
           const m = await import('./ramzan-assets')
+          if (live) setStickerList((m as any).STICKER_DEFS || [])
+        } else if (occasion === 'new-year') {
+          const m = await import('./new-year-assets')
           if (live) setStickerList((m as any).STICKER_DEFS || [])
         } else {
           const m = await import('./eid-assets')
@@ -1736,7 +1831,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <span className="text-white/45">{theme.eyebrow}</span>
             </div>
             <h2 className="font-serif text-2xl font-medium tracking-tight text-[#fff5df] sm:text-3xl">{isAppStudio ? theme.name + " Card Maker" : theme.name + " Card & Print Studio"}</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">{occasion === "christmas" ? "Create a personalised Christmas card, customise every detail and export a polished design for sharing or print." : occasion === "ramzan" ? "Create a personalised Ramzan card in English, Urdu or Roman Urdu, customise every detail and export a polished design for sharing or print." : "Create a personalised Eid card in English, Urdu or Roman Urdu, customise every detail and export a polished design for sharing or print."}</p>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#e3e8dd]/65 sm:text-sm">{occasion === "christmas" ? "Create a personalised Christmas card, customise every detail and export a polished design for sharing or print." : occasion === "ramzan" ? "Create a personalised Ramzan card in English, Urdu or Roman Urdu, customise every detail and export a polished design for sharing or print." : occasion === "new-year" ? "Create a Happy New Year 2027 card with your name and photo in English, Urdu or Roman Urdu, then export a polished design for WhatsApp, social media or print." : "Create a personalised Eid card in English, Urdu or Roman Urdu, customise every detail and export a polished design for sharing or print."}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {isAppStudio ? <>
@@ -1961,6 +2056,10 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 <div><p className="text-xs font-bold text-[#2d4138]">{faceName(project.activeFace, project.mode)}</p><p className="mt-1 text-[10px] text-[#879188]">{FACE_META[project.activeFace].sub}</p></div>
                 <span className="rounded-full bg-[#edf2ec] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#527060]">Editing this side</span>
               </div>
+              {occasion === 'new-year' && <div className="rounded-xl border border-[#e4e1d7] bg-[#f1eee5] p-3">
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#7f765f]">Headline presets</p>
+                <div className="flex flex-wrap gap-1.5">{['Happy New Year 2027', 'نیا سال مبارک', 'Naya Saal Mubarak', 'Happy 2027!', 'Welcome 2027'].map(preset => <button key={preset} type="button" dir="auto" aria-pressed={design.headline === preset} onClick={() => patchDesign({ headline: preset }, true)} className={'min-h-10 rounded-lg px-3 text-xs font-semibold ' + (design.headline === preset ? 'bg-[#284b40] text-white' : 'bg-white text-[#68766d]')}>{preset}</button>)}</div>
+              </div>}
               <div><label className={labelClass} htmlFor="studio-recipient">Recipient / opening line</label><input id="studio-recipient" dir="auto" className={inputClass} value={design.recipient} onChange={e => patchDesign({ recipient: e.target.value })} placeholder="Dear friends, / پیارے..." /></div>
               <div><label className={labelClass} htmlFor="studio-headline">Main headline</label><input id="studio-headline" dir="auto" className={inputClass} value={design.headline} onChange={e => patchDesign({ headline: e.target.value })} placeholder="Your headline" /></div>
               <div><label className={labelClass} htmlFor="studio-message">Message</label><textarea id="studio-message" dir="auto" rows={5} className={inputClass + ' resize-y'} value={design.message} onChange={e => patchDesign({ message: e.target.value })} placeholder="Write a personal note or business message…" /><p className="mt-1 text-[10px] leading-relaxed text-[#89938b]">English, Urdu, Arabic and Roman Urdu supported. Text is fitted to the composition to reduce collisions.</p></div>
