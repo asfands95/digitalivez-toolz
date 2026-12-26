@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Expand, Maximize2, Minimize2, FileImage, FileJson, FileText, ImagePlus, Mail, MapPin, Minus, Palette, Phone, Plus, Save, Search, Trash2, Upload, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Copy, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Expand, Maximize2, Minimize2, FileImage, FileJson, FileText, ImagePlus, Mail, MapPin, Minus, Palette, Phone, Plus, Redo2, Save, Search, Trash2, Undo2, Upload, X } from 'lucide-react'
 import { PDFDocument, rgb } from 'pdf-lib'
 import JSZip from 'jszip'
 import { WatermarkPositioner } from '@/components/watermark-positioner'
@@ -374,6 +374,14 @@ export function LetterheadMaker() {
   const fileRef = useRef<HTMLInputElement>(null)
   const logoRef = useRef<HTMLInputElement>(null)
   const watermarkRef = useRef<HTMLInputElement>(null)
+  // Undo/redo history (snapshot-by-effect with debounce, see below) and the
+  // pre-blank design stashed so Blank -> template restores the content.
+  const [historyPast, setHistoryPast] = useState<LetterheadDesign[]>([])
+  const [historyFuture, setHistoryFuture] = useState<LetterheadDesign[]>([])
+  const [historyPending, setHistoryPending] = useState(false)
+  const historyBaselineRef = useRef<string | null>(null)
+  const historySuppressRef = useRef(false)
+  const preBlankRef = useRef<LetterheadDesign | null>(null)
   const svg = useMemo(() => makeSvg(design, design.mode === 'letter' ? design.body : '', qrPreview), [design, qrPreview])
   const previewSvg = useMemo(() => makeSvg(design, design.mode === 'letter' ? design.body : '', qrPreview, false), [design, qrPreview])
   const filteredTemplates = useMemo(() => templates.filter(item => (category === 'All' || item.group === category) && `${item.name} ${item.group} ${item.company}`.toLowerCase().includes(search.toLowerCase())), [category, search])
@@ -409,7 +417,7 @@ export function LetterheadMaker() {
     void Promise.all([listProjects('letterhead'), listBrands<BrandKit>()]).then(([savedProjects, savedBrands]) => {
       setProjects(savedProjects); setBrands(savedBrands)
       const draft = savedProjects.find(item => item.id === 'letterhead-autosave')
-      if (draft) { const saved = draft.payload as Partial<LetterheadDesign>; setDesign({ ...initialLetterhead, ...saved, shapes: sanitizeShapes(saved.shapes), logo: safeStoredLogo(saved.logo), watermarkImage: safeStoredLogo(saved.watermarkImage) }) }
+      if (draft) { const saved = draft.payload as Partial<LetterheadDesign>; const restored = { ...initialLetterhead, ...saved, shapes: sanitizeShapes(saved.shapes), logo: safeStoredLogo(saved.logo), watermarkImage: safeStoredLogo(saved.watermarkImage) }; historyBaselineRef.current = JSON.stringify(restored); setHistoryPast([]); setHistoryFuture([]); setHistoryPending(false); setDesign(restored) }
     }).catch(() => setStatus('Browser storage is unavailable; download a project file to keep a copy.'))
   }, [])
 
@@ -418,6 +426,51 @@ export function LetterheadMaker() {
     const timer = window.setTimeout(() => { void saveProject({ id: 'letterhead-autosave', name: 'Letterhead auto-save', tool: 'letterhead', updatedAt: new Date().toISOString(), payload: design }).then(() => setSaved('Saved on this device')).catch(() => setSaved('Auto-save unavailable')) }, 500)
     return () => window.clearTimeout(timer)
   }, [design, hydrated])
+
+  // Undo/redo: every design change (update()/setDesign() in many places) is
+  // snapshotted by effect, coalesced with a 600ms debounce so typing and
+  // dragging become one step. The baseline is the last committed snapshot;
+  // it is set on first run and reset when the autosaved draft is restored,
+  // so undo never goes back to the pre-restore empty design. Restoring via
+  // undo/redo sets the suppress flag so it does not record itself.
+  useEffect(() => {
+    if (!hydrated) return
+    const serialized = JSON.stringify(design)
+    if (historySuppressRef.current) { historySuppressRef.current = false; historyBaselineRef.current = serialized; setHistoryPending(false); return }
+    if (historyBaselineRef.current === null) { historyBaselineRef.current = serialized; return }
+    if (serialized === historyBaselineRef.current) { setHistoryPending(false); return }
+    const previous = historyBaselineRef.current
+    setHistoryPending(true)
+    setHistoryFuture(current => current.length ? [] : current)
+    const timer = window.setTimeout(() => {
+      historyBaselineRef.current = serialized
+      setHistoryPast(current => [...current.slice(-49), JSON.parse(previous) as LetterheadDesign])
+      setHistoryPending(false)
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [design, hydrated])
+
+  function undoDesign() {
+    // Flush a not-yet-committed edit first: undo then steps back to the
+    // last committed snapshot instead of skipping over it.
+    const baseline = historyBaselineRef.current
+    const target = historyPending && baseline ? JSON.parse(baseline) as LetterheadDesign : historyPast.at(-1)
+    if (!target) return
+    if (!(historyPending && baseline)) setHistoryPast(current => current.slice(0, -1))
+    setHistoryFuture(current => [design, ...current].slice(0, 50))
+    historySuppressRef.current = true
+    setDesign(target)
+    setStatus('Undone.')
+  }
+  function redoDesign() {
+    const target = historyFuture[0]
+    if (!target) return
+    setHistoryPast(current => [...current.slice(-49), design])
+    setHistoryFuture(current => current.slice(1))
+    historySuppressRef.current = true
+    setDesign(target)
+    setStatus('Redone.')
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -459,7 +512,41 @@ export function LetterheadMaker() {
     if (selectedOverlay === id) setSelectedOverlay(null)
     setStatus('Shape deleted.')
   }
+  function letterheadHasContent(value: LetterheadDesign) {
+    return Boolean(value.company.trim() || value.tagline.trim() || value.person.trim() || value.title.trim() || value.email.trim() || value.phone.trim() || value.website.trim() || value.address.trim() || value.footer.trim() || value.logo || value.watermark.trim() || value.watermarkImage || value.shapes.length || value.body.trim() || value.recipient.trim() || value.subject.trim() || value.signature.trim())
+  }
+  function startBlankLetterhead() {
+    // Stash the pre-blank design (never an already-blank one) so choosing
+    // a template next restores identity/contacts/footer/logo/shapes/
+    // watermark instead of only applying the template styling.
+    if (letterheadHasContent(design)) preBlankRef.current = { ...design, shapes: [...design.shapes] }
+    update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' })
+    setActivePanel(null)
+    setStatus('Blank letterhead ready.')
+  }
   function selectTemplate(template: LetterheadTemplate) {
+    const identityBlank = design.template === 'blank' && !design.company.trim() && !design.tagline.trim() && !design.person.trim() && !design.title.trim() && !design.email.trim() && !design.phone.trim() && !design.website.trim() && !design.address.trim() && !design.footer.trim()
+    if (identityBlank) {
+      const stash = preBlankRef.current
+      preBlankRef.current = null
+      if (stash) {
+        // Blank does not clear logo/shapes/watermark, so keep any the user
+        // added or replaced while blank and restore the rest from the stash.
+        const logoSource = design.logo ? design : stash
+        const watermarkSource = design.watermark.trim() || design.watermarkImage ? design : stash
+        const shapes = [...stash.shapes, ...design.shapes.filter(shape => !stash.shapes.some(saved => saved.id === shape.id))]
+        update({ template: template.id, primary: template.primary, accent: template.accent, ink: template.ink, layout: template.layout, company: stash.company.trim() ? stash.company : template.company, tagline: stash.tagline.trim() ? stash.tagline : template.tagline, person: stash.person, title: stash.title, email: stash.email, phone: stash.phone, website: stash.website, address: stash.address, footer: stash.footer.trim() ? stash.footer : template.footer, logo: logoSource.logo, logoX: logoSource.logoX, logoY: logoSource.logoY, logoRotation: logoSource.logoRotation, logoScale: logoSource.logoScale, watermark: watermarkSource.watermark, watermarkImage: watermarkSource.watermarkImage, watermarkType: watermarkSource.watermarkType, watermarkOpacity: watermarkSource.watermarkOpacity, watermarkX: watermarkSource.watermarkX, watermarkY: watermarkSource.watermarkY, watermarkRotation: watermarkSource.watermarkRotation, watermarkScale: watermarkSource.watermarkScale, shapes })
+        setStatus(`${template.name} selected and your previous details and elements were restored.`)
+        return
+      }
+      // No stash (blank from a fresh load): seed the default contact
+      // details with the template identity; logo/shapes/watermark already
+      // on the blank page are kept.
+      update({ template: template.id, primary: template.primary, accent: template.accent, ink: template.ink, layout: template.layout, company: template.company, tagline: template.tagline, footer: template.footer, email: initialLetterhead.email, phone: initialLetterhead.phone, website: initialLetterhead.website, address: initialLetterhead.address })
+      setStatus(`${template.name} selected with the default contact details.`)
+      return
+    }
+    preBlankRef.current = null
     const current = templates.find(item => item.id === design.template)
     const keep = (value: string, dummy?: string) => value.trim() && value !== dummy ? value : undefined
     update({ template: template.id, primary: template.primary, accent: template.accent, ink: template.ink, layout: template.layout, company: keep(design.company, current?.company) ?? template.company, tagline: keep(design.tagline, current?.tagline) ?? template.tagline, footer: keep(design.footer, current?.footer) ?? template.footer })
@@ -517,7 +604,7 @@ export function LetterheadMaker() {
   }
   async function downloadDocx() { try { download(await createDocx(design), `${fileBase()}.docx`); setStatus('Editable Word document downloaded. Word may reflow text and spacing.') } catch { setStatus('Word document could not be created.') } }
   function downloadProject() { download(new Blob([JSON.stringify({ schemaVersion: 1, tool: 'letterhead', design }, null, 2)], { type: 'application/json' }), 'letterhead-project.json'); setStatus('Editable project JSON downloaded.') }
-  async function importProject(event: React.ChangeEvent<HTMLInputElement>) { const input = event.currentTarget; const file = input.files?.[0]; if (!file) return; try { const project = JSON.parse(await file.text()); if (project.tool !== 'letterhead' || !project.design || typeof project.design !== 'object') throw new Error('Choose a Letterhead Maker project JSON file.'); const imported = { ...initialLetterhead, ...project.design } as LetterheadDesign; const textValues = [imported.company, imported.tagline, imported.person, imported.title, imported.email, imported.phone, imported.website, imported.address, imported.footer, imported.date, imported.recipient, imported.recipientAddress, imported.subject, imported.greeting, imported.body, imported.closing, imported.signature, imported.qrData]; if (!textValues.every(value => typeof value === 'string' && value.length <= 12000) || !letterFonts.includes(imported.font) || !['topline','band','sidebar','centered','split','monogram','minimal'].includes(imported.layout) || !['A4','Letter','Legal','A5'].includes(imported.page) || !['blank','letter'].includes(imported.mode) || !['text','image'].includes(imported.watermarkType) || typeof imported.template !== 'string' || imported.template.length > 40 || !['primary','accent','ink'].every(key => /^#[\da-f]{6}$/i.test(imported[key as 'primary' | 'accent' | 'ink']))) throw new Error('This letterhead project contains invalid design settings.'); setDesign({ ...initialLetterhead, ...imported, snapToGrid: typeof imported.snapToGrid === 'boolean' ? imported.snapToGrid : false, landscape: typeof imported.landscape === 'boolean' ? imported.landscape : false, qr: typeof imported.qr === 'boolean' ? imported.qr : false, watermarkType: imported.watermarkType === 'image' ? 'image' : 'text', watermark: typeof imported.watermark === 'string' ? imported.watermark.slice(0, 200) : '', logo: safeLogoData(imported.logo), watermarkImage: safeLogoData(imported.watermarkImage), logoX: Number.isFinite(imported.logoX) ? Math.max(0, Math.min(100, imported.logoX)) : 14, logoY: Number.isFinite(imported.logoY) ? Math.max(0, Math.min(100, imported.logoY)) : 9.5, logoRotation: Number.isFinite(imported.logoRotation) ? imported.logoRotation : 0, logoScale: Number.isFinite(imported.logoScale) ? Math.max(0.25, Math.min(4, imported.logoScale)) : 1, watermarkOpacity: Number.isFinite(imported.watermarkOpacity) ? Math.max(5, Math.min(50, imported.watermarkOpacity)) : 10, watermarkX: Number.isFinite(imported.watermarkX) ? Math.max(0, Math.min(100, imported.watermarkX)) : 50, watermarkY: Number.isFinite(imported.watermarkY) ? Math.max(0, Math.min(100, imported.watermarkY)) : 50, watermarkRotation: Number.isFinite(imported.watermarkRotation) ? imported.watermarkRotation : 0, watermarkScale: Number.isFinite(imported.watermarkScale) ? Math.max(0.25, Math.min(4, imported.watermarkScale)) : 1, shapes: sanitizeShapes(imported.shapes) }); setStatus('Letterhead project opened.') } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not open this project.') }; input.value = '' }
+  async function importProject(event: React.ChangeEvent<HTMLInputElement>) { const input = event.currentTarget; const file = input.files?.[0]; if (!file) return; try { const project = JSON.parse(await file.text()); if (project.tool !== 'letterhead' || !project.design || typeof project.design !== 'object') throw new Error('Choose a Letterhead Maker project JSON file.'); const imported = { ...initialLetterhead, ...project.design } as LetterheadDesign; const textValues = [imported.company, imported.tagline, imported.person, imported.title, imported.email, imported.phone, imported.website, imported.address, imported.footer, imported.date, imported.recipient, imported.recipientAddress, imported.subject, imported.greeting, imported.body, imported.closing, imported.signature, imported.qrData]; if (!textValues.every(value => typeof value === 'string' && value.length <= 12000) || !letterFonts.includes(imported.font) || !['topline','band','sidebar','centered','split','monogram','minimal'].includes(imported.layout) || !['A4','Letter','Legal','A5'].includes(imported.page) || !['blank','letter'].includes(imported.mode) || !['text','image'].includes(imported.watermarkType) || typeof imported.template !== 'string' || imported.template.length > 40 || !['primary','accent','ink'].every(key => /^#[\da-f]{6}$/i.test(imported[key as 'primary' | 'accent' | 'ink']))) throw new Error('This letterhead project contains invalid design settings.'); setDesign({ ...initialLetterhead, ...imported, snapToGrid: typeof imported.snapToGrid === 'boolean' ? imported.snapToGrid : false, landscape: typeof imported.landscape === 'boolean' ? imported.landscape : false, qr: typeof imported.qr === 'boolean' ? imported.qr : false, watermarkType: imported.watermarkType === 'image' ? 'image' : 'text', watermark: typeof imported.watermark === 'string' ? imported.watermark.slice(0, 200) : '', logo: safeLogoData(imported.logo), watermarkImage: safeLogoData(imported.watermarkImage), logoX: Number.isFinite(imported.logoX) ? Math.max(0, Math.min(100, imported.logoX)) : 14, logoY: Number.isFinite(imported.logoY) ? Math.max(0, Math.min(100, imported.logoY)) : 9.5, logoRotation: Number.isFinite(imported.logoRotation) ? imported.logoRotation : 0, logoScale: Number.isFinite(imported.logoScale) ? Math.max(0.25, Math.min(4, imported.logoScale)) : 1, watermarkOpacity: Number.isFinite(imported.watermarkOpacity) ? Math.max(5, Math.min(50, imported.watermarkOpacity)) : 10, watermarkX: Number.isFinite(imported.watermarkX) ? Math.max(0, Math.min(100, imported.watermarkX)) : 50, watermarkY: Number.isFinite(imported.watermarkY) ? Math.max(0, Math.min(100, imported.watermarkY)) : 50, watermarkRotation: Number.isFinite(imported.watermarkRotation) ? imported.watermarkRotation : 0, watermarkScale: Number.isFinite(imported.watermarkScale) ? Math.max(0.25, Math.min(4, imported.watermarkScale)) : 1, shapes: sanitizeShapes(imported.shapes) }); preBlankRef.current = null; setStatus('Letterhead project opened.') } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not open this project.') }; input.value = '' }
   async function saveNamedProject() { try { await saveProject({ id: makeId(), name: projectName.trim() || 'Untitled letterhead', tool: 'letterhead', updatedAt: new Date().toISOString(), payload: design }); setProjects(await listProjects('letterhead')); setStatus(`“${projectName}” saved in this browser.`) } catch { setStatus('Could not save to browser storage. Download the project JSON instead.') } }
   async function saveBrandKit() { try { const brand = { id: makeId(), name: brandName.trim() || design.company || 'My brand', company: design.company, tagline: design.tagline, email: design.email, phone: design.phone, website: design.website, address: design.address, primary: design.primary, accent: design.accent, logo: design.logo, updatedAt: new Date().toISOString() }; await saveBrand(brand); setBrands(await listBrands<BrandKit>()); setStatus(`Brand profile “${brand.name}” saved for both design tools.`) } catch { setStatus('Could not save this brand profile in browser storage.') } }
   function applyBrand(brand: BrandKit) { update({ company: brand.company, tagline: brand.tagline, email: brand.email, phone: brand.phone, website: brand.website, address: brand.address, primary: brand.primary, accent: brand.accent, logo: safeStoredLogo(brand.logo) }); setStatus(`Brand profile “${brand.name}” applied.`) }
@@ -530,6 +617,8 @@ export function LetterheadMaker() {
         <div><strong>Letterhead studio</strong><span>{saved || status}</span></div>
       </div>
       <div className="studio-top-actions">
+        <button type="button" className="studio-icon-button" aria-label="Undo" title="Undo" disabled={!historyPast.length && !historyPending} onClick={undoDesign}><Undo2/></button>
+        <button type="button" className="studio-icon-button" aria-label="Redo" title="Redo" disabled={!historyFuture.length} onClick={redoDesign}><Redo2/></button>
         <label className="studio-name-input"><span className="sr-only">Project name</span><input value={projectName} onChange={event => setProjectName(event.target.value)} aria-label="Project name" /></label>
         {appOpen && <button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-pressed={previewCollapsed}>{previewCollapsed ? <ChevronDown size={14}/> : <ChevronUp size={14}/>} {previewCollapsed ? 'Show preview' : 'Hide preview'}</button>}<button type="button" className="doc-app-toggle" onClick={() => { if (!appOpen && !activePanel) setActivePanel('templates'); setAppOpen(v => !v) }} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={14}/> : <Maximize2 size={14}/>} {appOpen ? 'Close app' : 'App view'}</button><button type="button" className="studio-secondary" onClick={() => void saveNamedProject()}><Save size={15}/> Save</button>
         <button type="button" className="studio-primary" onClick={() => { setMobilePanelExpanded(false); setActivePanel('export') }} aria-label="Open export and saved work options"><Download size={15}/> Export</button>
@@ -548,7 +637,7 @@ export function LetterheadMaker() {
       </div>
 
       <div className="letterhead-tool-launchers" role="toolbar" aria-label="Letterhead controls">
-        <button type="button" className="letterhead-blank-launcher" onClick={() => { update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' }); setActivePanel(null); setStatus('Blank letterhead ready.') }}><Plus size={15}/> Blank letter</button>
+        <button type="button" className="letterhead-blank-launcher" onClick={startBlankLetterhead}><Plus size={15}/> Blank letter</button>
         <button type="button" className={activePanel === 'templates' ? 'is-active' : ''} aria-expanded={activePanel === 'templates'} onClick={() => setActivePanel(value => value === 'templates' ? null : 'templates')}><FileText size={15}/> Templates</button>
         <button type="button" className={activePanel === 'identity' ? 'is-active' : ''} aria-expanded={activePanel === 'identity'} onClick={() => setActivePanel(value => value === 'identity' ? null : 'identity')}><Phone size={15}/> Identity & contacts</button>
         <button type="button" className={activePanel === 'assets' ? 'is-active' : ''} aria-expanded={activePanel === 'assets'} onClick={() => setActivePanel(value => value === 'assets' ? null : 'assets')}><ImagePlus size={15}/> Logo, shapes & watermark</button>
@@ -573,7 +662,7 @@ export function LetterheadMaker() {
               <label className="studio-search"><Search size={15}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search templates" aria-label="Search letterhead templates" /></label>
               <div className="studio-filter-row">{['All','Corporate','Minimal','Professional','Creative'].map(group => <button type="button" key={group} className={category === group ? 'is-active' : ''} onClick={() => setCategory(group)}>{group}</button>)}</div>
               <div className="letter-template-list">{filteredTemplates.map(template => <button key={template.id} type="button" className={design.template === template.id ? 'letter-template-card is-selected' : 'letter-template-card'} onClick={() => selectTemplate(template)}><span className={'letter-template-thumb layout-' + template.layout} style={{ '--template-primary': template.primary, '--template-accent': template.accent } as React.CSSProperties}><i/><b/><small/></span><span className="letter-template-copy"><strong>{template.name}</strong><small>{template.group}</small></span></button>)}</div>
-              <button type="button" className="studio-text-button studio-blank-template" onClick={() => { update({ template: 'blank', layout: 'minimal', company: '', tagline: '', person: '', title: '', email: '', phone: '', website: '', address: '', footer: '' }); setActivePanel(null); setStatus('Blank letterhead ready.') }}><Plus size={14}/> Start with a blank page</button>
+              <button type="button" className="studio-text-button studio-blank-template" onClick={startBlankLetterhead}><Plus size={14}/> Start with a blank page</button>
             </div>}
 
             {activePanel === 'identity' && <>
@@ -645,7 +734,7 @@ export function LetterheadMaker() {
             {activePanel === 'export' && <>
               <section className="studio-control-group"><div className="studio-control-title"><span>Download files</span><Download size={15}/></div><div className="studio-export-grid"><button type="button" onClick={downloadSvg}><FileText/>SVG <small>Vector art</small></button><button type="button" onClick={() => void downloadPng()}><FileImage/>PNG <small>High resolution</small></button><button type="button" onClick={() => void downloadPdf()}><FileText/>PDF <small>Print-size</small></button><button type="button" onClick={() => void downloadDocx()}><FileText/>Word <small>Editable DOCX</small></button></div><button type="button" className="studio-text-button studio-import-button" onClick={downloadProject}><FileJson size={14}/> Download editable project</button><input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" onChange={event => void importProject(event)}/><button type="button" className="studio-text-button studio-import-button" onClick={() => fileRef.current?.click()}><Upload size={14}/> Open project file</button></section>
               <section className="studio-control-group"><div className="studio-control-title"><span>Shared brand kits</span><small>Available in both tools</small></div><label className="studio-field"><span>Profile name</span><input value={brandName} onChange={event => setBrandName(event.target.value)}/></label><button type="button" className="studio-secondary studio-wide-button" onClick={() => void saveBrandKit()}><Save size={14}/> Save brand profile</button><div className="studio-brand-list">{brands.map(brand => <button type="button" key={brand.id} onClick={() => { applyBrand(brand); setActivePanel(null) }}><span className="brand-swatch" style={{ background: brand.primary }}/><span>{brand.name}</span><ChevronRight size={14}/></button>)}{brands.length === 0 && <p className="studio-help">Save a profile once to reuse its colors and details in either studio.</p>}</div></section>
-              <section className="studio-control-group"><div className="studio-control-title"><span>Saved projects</span><small>On this device</small></div><div className="studio-saved-project-list">{projects.filter(project => project.id !== 'letterhead-autosave').map(project => <div className="studio-saved-project" key={project.id}><button type="button" onClick={() => { setDesign({ ...initialLetterhead, ...(project.payload as Partial<LetterheadDesign>), shapes: sanitizeShapes((project.payload as Partial<LetterheadDesign>).shapes), logo: safeStoredLogo((project.payload as Partial<LetterheadDesign>).logo), watermarkImage: safeStoredLogo((project.payload as Partial<LetterheadDesign>).watermarkImage) }); setProjectName(project.name); setStatus('Opened “' + project.name + '”.'); setActivePanel(null) }}>{project.name}</button><button type="button" aria-label={'Delete ' + project.name} onClick={() => void deleteSaved(project)}><Trash2 size={14}/></button></div>)}</div></section>
+              <section className="studio-control-group"><div className="studio-control-title"><span>Saved projects</span><small>On this device</small></div><div className="studio-saved-project-list">{projects.filter(project => project.id !== 'letterhead-autosave').map(project => <div className="studio-saved-project" key={project.id}><button type="button" onClick={() => { setDesign({ ...initialLetterhead, ...(project.payload as Partial<LetterheadDesign>), shapes: sanitizeShapes((project.payload as Partial<LetterheadDesign>).shapes), logo: safeStoredLogo((project.payload as Partial<LetterheadDesign>).logo), watermarkImage: safeStoredLogo((project.payload as Partial<LetterheadDesign>).watermarkImage) }); preBlankRef.current = null; setProjectName(project.name); setStatus('Opened “' + project.name + '”.'); setActivePanel(null) }}>{project.name}</button><button type="button" aria-label={'Delete ' + project.name} onClick={() => void deleteSaved(project)}><Trash2 size={14}/></button></div>)}</div></section>
             </>}
           </div>
         </aside>}

@@ -1090,6 +1090,9 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     requestAnimationFrame(() => requestAnimationFrame(() => drawPreviewRef.current()))
   }, [])
   const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] })
+  // Pre-blank design, stashed when Blank is applied so choosing a theme
+  // afterwards restores the text/elements instead of only the theme.
+  const preBlankRef = useRef<Project | null>(null)
   const dragRef = useRef<{ face: FaceKey; id: string; mode: 'move' | 'resize' | 'rotate'; x: number; y: number; w: number; h: number; startX: number; startY: number; project: Project } | null>(null)
   useEffect(() => {
     const wrap = canvasWrapRef.current
@@ -1193,16 +1196,45 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     historyRef.current.past.push(snapshot())
     try { setProject(JSON.parse(next)) } catch { setStatus('Could not restore that edit.') }
   }
+  const projectHasContent = (value: Project) =>
+    (['front', 'back', 'flap', 'insideLeft', 'insideCenter', 'insideRight'] as FaceKey[]).some(k => {
+      const face = value.faces[k]
+      return Boolean(face && (face.recipient.trim() || face.headline.trim() || face.message.trim() || face.sender.trim() || face.layers.length || face.watermark.trim() || face.watermarkImage))
+    }) || Boolean(value.brand.enabled && (value.brand.name.trim() || value.brand.logo))
+  const stashBeforeBlank = () => {
+    // Never overwrite the stash with an already-blank design.
+    if (projectHasContent(project)) preBlankRef.current = JSON.parse(snapshot()) as Project
+  }
   const applyTemplate = (id: string) => {
     const preset = TEMPLATE_PRESETS.find(t => t.id === id)
     if (!preset) return
     if (id === 'blank') {
+      stashBeforeBlank()
       historyRef.current.past.push(snapshot()); historyRef.current.future = []
       setProject(old => blankProject(old)); setSelectedLayer(null)
       setStatus('Blank canvas ready on every side and panel. Add your text in Content, colours in Design, and stickers or a photo in Stickers. Undo restores your previous design.')
       return
     }
-    patchDesign({ template: id, backgroundA: preset.a, backgroundB: preset.b, accent: preset.accent, headlineColor: preset.title, textColor: preset.text, border: ['pearl', 'minimal', 'botanical', 'minimal-pearl-ny', 'soft-sunrise', 'urdu-calligraphy-pearl'].includes(id) ? 'thin' : 'double' }, true)
+    const themePatch: Partial<Design> = { template: id, backgroundA: preset.a, backgroundB: preset.b, accent: preset.accent, headlineColor: preset.title, textColor: preset.text, border: ['pearl', 'minimal', 'botanical', 'minimal-pearl-ny', 'soft-sunrise', 'urdu-calligraphy-pearl'].includes(id) ? 'thin' : 'double' }
+    if (!projectHasContent(project)) {
+      // Blank -> theme: bring back the stashed text/elements on every face
+      // (or the default content when there is no stash, e.g. a fresh load
+      // restored as blank), with the newly chosen theme applied throughout,
+      // since Blank cleared every face. Mode/size/print/active face and,
+      // in the no-stash case, brand details stay as they are now.
+      const stash = preBlankRef.current
+      preBlankRef.current = null
+      const base = stash ?? createProject(occasion)
+      const faces = {} as Record<FaceKey, Design>
+      ;(['front', 'back', 'flap', 'insideLeft', 'insideCenter', 'insideRight'] as FaceKey[]).forEach(k => { faces[k] = { ...(base.faces[k] ?? defaultDesign(occasion, k)), ...themePatch } })
+      historyRef.current.past.push(snapshot()); historyRef.current.future = []
+      setProject(old => ({ ...old, faces, brand: stash ? stash.brand : old.brand }))
+      setSelectedLayer(null); redrawPreview()
+      setStatus(preset.name + (stash ? ' applied and your previous text and elements were restored.' : ' applied with the default greeting content.'))
+      return
+    }
+    preBlankRef.current = null
+    patchDesign(themePatch, true)
     setStatus(preset.name + ' applied to ' + faceName(project.activeFace, project.mode).toLowerCase() + '.')
   }
   const patchEveryFace = (key: keyof Design, value: string) => {
@@ -1846,6 +1878,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const clearProject = () => {
     if (!window.confirm('Start a new project? Your current design will be replaced.')) return
     historyRef.current = { past: [], future: [] }
+    preBlankRef.current = null
     const blank = createProject(occasion)
     setProject(blank); setSelectedLayer(null); setStatus('A fresh studio project is ready.')
   }
@@ -1934,7 +1967,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
 
       <div className="greeting-navigation-row flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e5de] bg-[#f7f6f1] px-3 py-3 sm:px-5">
         <div className="greeting-tool-launchers flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
-          {isAppStudio && <button type="button" onClick={() => { historyRef.current.past.push(snapshot()); historyRef.current.future = []; setProject(old => blankProject(old)); setSelectedLayer(null); setPanelExpanded(false); setActivePanel(null); setStatus('A blank ' + theme.name + ' canvas is ready on every side and panel. Add your text in Content. Undo restores your previous design.') }} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d9bd7b]/60 bg-[#fff8e9] px-3.5 text-sm font-semibold text-[#785316] transition hover:bg-white"><Plus size={16}/> Start with Blank</button>}
+          {isAppStudio && <button type="button" onClick={() => { stashBeforeBlank(); historyRef.current.past.push(snapshot()); historyRef.current.future = []; setProject(old => blankProject(old)); setSelectedLayer(null); setPanelExpanded(false); setActivePanel(null); setStatus('A blank ' + theme.name + ' canvas is ready on every side and panel. Add your text in Content. Undo restores your previous design.') }} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d9bd7b]/60 bg-[#fff8e9] px-3.5 text-sm font-semibold text-[#785316] transition hover:bg-white"><Plus size={16}/> Start with Blank</button>}
           <button type="button" onClick={() => setActivePanel(current => current === 'templates' ? null : 'templates')} aria-expanded={activePanel === 'templates'} aria-pressed={activePanel === 'templates'} className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (activePanel === 'templates' ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}><LayoutTemplate size={16}/> Templates</button>
 
           {tabButton('design', 'Design', Palette)}
