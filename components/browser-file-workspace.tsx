@@ -197,8 +197,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [cropAspect, setCropAspect] = useState('free')
   const [cropSelected, setCropSelected] = useState(true)
   const [studioPanel, setStudioPanel] = useState('upload')
-  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number } | undefined>()
-  const focusPanel = (panelId: string) => { setStudioPanel(panelId); setFocusRequest({ panelId, nonce: Date.now() }) }
+  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number; expand?: boolean } | undefined>()
+  const focusPanel = (panelId: string, expand?: boolean) => { setStudioPanel(panelId); setFocusRequest({ panelId, nonce: Date.now(), expand }) }
   const [studioWatermark, setStudioWatermark] = useState<WatermarkValue>(() => slug === 'pdf-watermark' ? defaultWatermark({ text: 'CONFIDENTIAL', opacity: 20 }) : defaultWatermark({ opacity: 35 }))
   const [previewPage, setPreviewPage] = useState(1)
   const [sharpPreview, setSharpPreview] = useState<{ key: string; src: string } | null>(null)
@@ -377,6 +377,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const cropGesture = useRef<{ pointerId: number; mode: 'move' | 'resize'; handle?: string; startX: number; startY: number; initial: typeof crop; fresh?: boolean; moved?: boolean } | null>(null)
   const cropStage = useRef<HTMLDivElement>(null)
   const cropWindowHandlers = useRef<{ move: (event: PointerEvent) => void; end: (event: PointerEvent) => void } | null>(null)
+  const cropFrame = useRef<number | null>(null)
+  const pendingCrop = useRef<typeof crop | null>(null)
   useEffect(() => () => {
     const handlers = cropWindowHandlers.current
     if (!handlers) return
@@ -445,7 +447,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const resetOutput = () => { outputSettingsKeyRef.current = ''; processedSettings.current = null; setOutputsStale(false); setOutputs([]); setError(''); setFaviconTags('') }
   const changeShapes = (next: ShapeAnnotation[], selected: string | null) => {
     setShapes(next); setSelectedShape(selected)
-    if (outputs.length) { setPreviewChoice('source'); setStatus('Shapes changed — run the tool again to update the download.') }
+    if (outputs.length) { setPreviewChoice('source'); setStatus(current => current.startsWith('Shapes changed') ? current : 'Shapes changed — run the tool again to update the download.') }
   }
   const shapeGuides = (() => {
     const shape = shapes.find(item => item.id === selectedShape)
@@ -514,7 +516,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       // Step 2 auto-opens (mobile window too). Base64 has no settings
       // panel, so open its Task window — otherwise the sticky Encode
       // button stays hidden inside the closed mobile panel.
-      focusPanel(slug === 'image-to-base64' ? 'upload' : 'settings')
+      focusPanel(slug === 'image-to-base64' ? 'upload' : 'settings', slug === 'image-cropper' ? false : undefined)
       setStatus('File ready. Check the settings, then tap the big button pinned below.')
       setProgress(null)
     } catch (cause) {
@@ -805,11 +807,28 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   }
 
   function updateCropSelection(next: typeof crop) {
-    setCrop(next)
+    // Coalesce pointermove bursts to one render per animation frame:
+    // this workspace is large, and setState per raw pointer event made
+    // crop/shape/watermark drags lag behind the finger on phones.
+    pendingCrop.current = next
+    if (cropFrame.current !== null) return
+    cropFrame.current = window.requestAnimationFrame(() => {
+      cropFrame.current = null
+      const pending = pendingCrop.current
+      pendingCrop.current = null
+      if (pending) setCrop(pending)
+    })
     if (outputs.length) { setOutputs([]); setStatus('') }
+  }
+  function flushCropSelection() {
+    if (cropFrame.current !== null) { window.cancelAnimationFrame(cropFrame.current); cropFrame.current = null }
+    if (pendingCrop.current) { setCrop(pendingCrop.current); pendingCrop.current = null }
   }
 
   function beginCropGesture(event: ReactPointerEvent<HTMLDivElement>) {
+    // Shapes/watermark have their own gestures (they stopPropagation,
+    // but guard anyway so a crop drag never starts under them).
+    if ((event.target as HTMLElement).closest('[data-shape-pack], .watermark-positioner')) return
     if (!cropStage.current) return
     const rect = cropStage.current.getBoundingClientRect()
     const startX = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
@@ -852,7 +871,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     cropWindowHandlers.current?.move && window.removeEventListener('pointermove', cropWindowHandlers.current.move)
     cropWindowHandlers.current?.end && window.removeEventListener('pointerup', cropWindowHandlers.current.end)
     cropWindowHandlers.current?.end && window.removeEventListener('pointercancel', cropWindowHandlers.current.end)
-    cropGesture.current = { pointerId: event.pointerId, mode: handle ? 'resize' : 'move', handle, startX, startY, initial: crop }
+    cropGesture.current = { pointerId: event.pointerId, mode: handle ? 'resize' : 'move', handle, startX, startY, initial: pendingCrop.current || crop }
     const move = (pointerEvent: PointerEvent) => moveCropGesture(pointerEvent)
     const end = (pointerEvent: PointerEvent) => endCropGesture(pointerEvent)
     cropWindowHandlers.current = { move, end }
@@ -933,6 +952,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
 
   function endCropGesture(event: Pick<PointerEvent, 'pointerId'>) {
     if (cropGesture.current?.pointerId !== event.pointerId) return
+    flushCropSelection()
     // A plain click outside the selection deselects it (handles hide);
     // dragging outside instead drew a fresh selection.
     if (cropGesture.current.fresh && !cropGesture.current.moved) setCropSelected(false)
@@ -1224,7 +1244,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const preview = slug === 'favicon-generator' && previewChoice === 'result' && outputs.length > 0
       ? <><div className="img-favicon-grid" aria-label="Generated favicon sizes">{outputs.map(output => <FaviconCell key={output.name} output={output} />)}</div><p className="img-stage-caption">Generated sizes at actual pixels (large sizes scaled to fit) · ICO contains 16–64 px</p></>
       : slug === 'image-cropper' && sourceUrl
-        ? <><StudioFrame width={imageMeta?.width || 4} height={imageMeta?.height || 3} onPointerDown={beginCropGesture} guides={{ x: centerGuides?.x || shapeGuides?.x || Math.abs(crop.x + crop.width / 2 - 0.5) < 0.02, y: centerGuides?.y || shapeGuides?.y || Math.abs(crop.y + crop.height / 2 - 0.5) < 0.02 }}>
+        ? <><StudioFrame width={imageMeta?.width || 4} height={imageMeta?.height || 3} frameRef={cropStage} onPointerDown={beginCropGesture} guides={{ x: centerGuides?.x || shapeGuides?.x || Math.abs(crop.x + crop.width / 2 - 0.5) < 0.02, y: centerGuides?.y || shapeGuides?.y || Math.abs(crop.y + crop.height / 2 - 0.5) < 0.02 }}>
             <img src={sourceUrl} alt="Image being cropped" draggable={false} style={adjustmentsActive ? { filter: adjustFilter } : undefined} />
             <div data-crop-selection="true" className={`img-crop-selection${cropSelected ? '' : ' is-deselected'}`} style={{ left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.width * 100}%`, height: `${crop.height * 100}%` }}>
               {['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(handle => <button key={handle} type="button" data-crop-handle={handle} className={`crop-handle crop-handle-${handle}`} aria-label={`Resize crop ${handle}`} />)}

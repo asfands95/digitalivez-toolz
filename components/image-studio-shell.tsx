@@ -90,7 +90,7 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
     focusNonceRef.current = focusRequest.nonce
     if (focusRequest.panelId !== activePanel) onPanelChange(focusRequest.panelId)
     setPanelOpen(true)
-    if (focusRequest.expand !== false && window.matchMedia('(max-width: 900px)').matches) setPanelExpanded(true)
+    if (window.matchMedia('(max-width: 900px)').matches) setPanelExpanded(focusRequest.expand !== false)
     requestAnimationFrame(() => panelScrollRef.current?.scrollTo({ top: 0 }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequest])
@@ -167,7 +167,7 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
   }
   const handleRailPanel = (panelId: string) => {
     if (panelOpen && panelId === activePanel) setPanelOpen(false)
-    else { onPanelChange(panelId); setPanelOpen(true) }
+    else { onPanelChange(panelId); setPanelOpen(true); if (panelId === 'watermark' || panelId === 'shapes') setPanelExpanded(false) }
   }
   return <section className={`img-studio img-studio-${slug}${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}${panelOpen ? '' : ' is-panel-closed'}${panelOpen && panelExpanded ? ' is-panel-expanded' : ''}`} aria-label={`${title} studio`} data-image-studio={studioKind === 'image' ? slug : undefined} data-pdf-studio={studioKind === 'pdf' ? slug : undefined} data-video-studio={studioKind === 'video' ? slug : undefined} data-studio={slug}>
     <header className="img-studio-header">
@@ -244,18 +244,20 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
  * from the stage box with container-query units, so portrait and landscape
  * images both fit completely on desktop and in the mobile App view.
  */
-export function StudioFrame({ width, height, guides, className = '', children, onPointerDown }: {
+export function StudioFrame({ width, height, guides, className = '', children, onPointerDown, frameRef }: {
   width: number
   height: number
   guides?: { x?: boolean; y?: boolean }
   className?: string
   children: ReactNode
   onPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void
+  frameRef?: React.Ref<HTMLDivElement>
 }) {
   const safeWidth = Math.max(1, width || 4)
   const safeHeight = Math.max(1, height || 3)
   return <div className="img-frame-wrap">
     <div
+      ref={frameRef}
       className={`img-frame ${className}`}
       style={{ '--img-ar': safeWidth / safeHeight, aspectRatio: `${safeWidth} / ${safeHeight}` } as CSSProperties}
       onPointerDown={onPointerDown}
