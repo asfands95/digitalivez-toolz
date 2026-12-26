@@ -82,12 +82,6 @@ function PageGrid({ pages, selected, onToggle, rotations, onRotate, showSelectio
   </article>)}</div>
 }
 
-function BeforeAfterPreview({ file, output }: { file: File; output: LocalOutput }) {
-  const originalUrl = useObjectUrl(file)
-  const outputUrl = useObjectUrl(output.blob)
-  return <section className="before-after-preview"><div><span>Original</span>{originalUrl && <img src={originalUrl} alt={`Original image: ${file.name}`}/>}<small>{formatFileSize(file.size)}</small></div><div><span>Compressed preview</span>{outputUrl && <img src={outputUrl} alt={`Compressed image: ${output.name}`}/>}<small>{formatFileSize(output.blob.size)}</small></div></section>
-}
-
 function ResultPanel({ outputs, busy, onZip, zipBusy }: { outputs: LocalOutput[]; busy: boolean; onZip: () => void; zipBusy: boolean }) {
   if (!outputs.length && !busy) return null
   return <section className="file-result-section" aria-live="polite"><div className="file-result-header"><div><span className="eyebrow">PROCESSED LOCALLY</span><h3>Preview your result</h3><p>Review the generated output before downloading.</p></div>{outputs.length > 1 && <button type="button" className="secondary-button" disabled={zipBusy} onClick={onZip}><FileArchive size={16}/>{zipBusy ? 'Preparing ZIP…' : 'Download all as ZIP'}</button>}</div>{busy && <div className="file-skeleton" aria-hidden="true"><span/><span/><span/></div>}{outputs.map(output => <OutputCard key={output.name} output={output}/>)}</section>
@@ -336,6 +330,10 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setAdjust(snapshot.adjust)
   }
   const undoSettings = () => {
+    // Undo/redo is an editing action: leave any result-only preview and
+    // show the source/selection again (cropper requirement). If the
+    // restore lands back on the processed settings, View result returns.
+    setPreviewChoice('source')
     if (settingsTimer.current) {
       // A change is still coalescing: undo it straight back to the last
       // committed settings, keeping the current state redoable.
@@ -352,6 +350,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     restoreSettings(target)
   }
   const redoSettings = () => {
+    setPreviewChoice('source')
     if (settingsTimer.current) return
     const target = undoFuture[0]
     if (!target) return
@@ -371,6 +370,12 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       setOutputsStale(true)
       setPreviewChoice('source')
       setStatus('Settings changed — tap the big button below to update the result before downloading.')
+    } else if (!changed && outputsStale) {
+      // Undone/redone back to the exact processed settings: the result
+      // matches again, so its download is valid once more. Stay on the
+      // editing preview; View result is offered in the stage toolbar.
+      setOutputsStale(false)
+      setStatus('Settings match the result again. View result or download it in Step 3.')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsSnapshot, outputs.length])
@@ -447,7 +452,9 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const resetOutput = () => { outputSettingsKeyRef.current = ''; processedSettings.current = null; setOutputsStale(false); setOutputs([]); setError(''); setFaviconTags('') }
   const changeShapes = (next: ShapeAnnotation[], selected: string | null) => {
     setShapes(next); setSelectedShape(selected)
-    if (outputs.length) { setPreviewChoice('source'); setStatus(current => current.startsWith('Shapes changed') ? current : 'Shapes changed — run the tool again to update the download.') }
+    // Selection-only calls pass the same array: not an edit, so the
+    // result/download stay valid and the preview does not flip.
+    if (outputs.length && next !== shapes) { setPreviewChoice('source'); setStatus(current => current.startsWith('Shapes changed') ? current : 'Shapes changed — run the tool again to update the download.') }
   }
   const shapeGuides = (() => {
     const shape = shapes.find(item => item.id === selectedShape)
@@ -1020,6 +1027,10 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const swapped = rotation === 90 || rotation === 270
     const totalMergePages = files.reduce((sum, file) => sum + (dimensions[fileKey(file)]?.pages || 0), 0)
     const showingResult = previewChoice === 'result' && outputs.length > 0 && Boolean(firstOutputUrl)
+    // Result-only after processing; Edit again is the way back to the
+    // source page/selection, View result returns without re-processing
+    // while settings are unchanged. No Original/Result compare here.
+    const editAgain = () => { setPreviewChoice('source'); focusPanel('settings') }
     const pageSizeDims = pageSize === 'a4' ? [595.28, 841.89] : pageSize === 'letter' ? [612, 792] : [imageMeta?.width || 4, imageMeta?.height || 3]
     const sheetWidth = pageSize !== 'fit' && orientation === 'landscape' ? pageSizeDims[1] : pageSizeDims[0]
     const sheetHeight = pageSize !== 'fit' && orientation === 'landscape' ? pageSizeDims[0] : pageSizeDims[1]
@@ -1151,10 +1162,12 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       <div className="img-action-row">
         <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button>
         {files.length > 0 && <button type="button" className="img-secondary" disabled={busy} onClick={() => { void updateFiles([]); setPageRange(''); setOutputs([]); setStatus(''); setError(''); setShapes([]); setSelectedShape(null); setPreviewChoice('source'); setStudioPanel('upload') }}><X size={15} /> Reset</button>}
-        {outputs.length > 1 && <button type="button" className="img-secondary" disabled={zipBusy} onClick={() => void downloadZip()}><FileArchive size={15} />{zipBusy ? 'Preparing ZIP…' : 'Download all as ZIP'}</button>}
+        {outputs.length > 1 && !outputsStale && <button type="button" className="img-secondary" disabled={zipBusy} onClick={() => void downloadZip()}><FileArchive size={15} />{zipBusy ? 'Preparing ZIP…' : 'Download all as ZIP'}</button>}
+        {outputs.length > 0 && !outputsStale && <button type="button" className="img-secondary" disabled={busy} onClick={editAgain}>Edit again</button>}
       </div>
-      {slug === 'compress-pdf' && outputs.length > 0 && files[0] && <dl className="img-stats"><div><dt>Original</dt><dd>{formatFileSize(files[0].size)}</dd></div><div><dt>Compressed</dt><dd>{formatFileSize(outputs[0].blob.size)}</dd></div><div><dt>Change</dt><dd>{outputs[0].blob.size < files[0].size ? `${formatFileSize(files[0].size - outputs[0].blob.size)} smaller` : 'No size reduction'}</dd></div></dl>}
-      {outputs.length > 0 && <div className="img-output-list">{outputs.map(output => <StudioOutputCard key={output.name} output={output} />)}</div>}
+      {slug === 'compress-pdf' && outputs.length > 0 && !outputsStale && files[0] && <dl className="img-stats"><div><dt>Original</dt><dd>{formatFileSize(files[0].size)}</dd></div><div><dt>Compressed</dt><dd>{formatFileSize(outputs[0].blob.size)}</dd></div><div><dt>Change</dt><dd>{outputs[0].blob.size < files[0].size ? `${formatFileSize(files[0].size - outputs[0].blob.size)} smaller` : 'No size reduction'}</dd></div></dl>}
+      {outputs.length > 0 && !outputsStale && <div className="img-output-list">{outputs.map(output => <StudioOutputCard key={output.name} output={output} />)}</div>}
+      {outputsStale && !busy && <p className="img-note">Settings changed since this result was made, so its download is withdrawn. Tap {processLabel} again to update it.</p>}
       {outputs.length === 0 && !busy && <p className="img-note">{canProcess ? `Run ${processLabel.toLowerCase()} to preview the actual output here before downloading. Nothing is uploaded.` : slug === 'merge-pdf' ? 'Choose at least two PDF files in Upload to merge.' : slug === 'rotate-pdf' ? 'Rotate at least one page in Rotate settings first.' : pageTool && files.length ? 'Select at least one page in settings first.' : 'Choose a file in Upload to begin. Nothing is uploaded.'}</p>}
     </>
     return <>
@@ -1187,10 +1200,9 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
             <span className="pdf-stage-page-label">Page {Math.min(previewPage, thumbnails.length)}/{thumbnails.length}</span>
             <button type="button" className="img-chip" disabled={previewPage >= thumbnails.length} onClick={() => setPreviewPage(page => Math.min(thumbnails.length, page + 1))} aria-label="Next page">›</button>
           </div>}
-          {outputs.length > 0 && <div className="img-chip-row" role="group" aria-label="Preview choice">
-            <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
-            <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Result</button>
-          </div>}
+          {outputs.length > 0 && !outputsStale && (showingResult
+            ? <button type="button" className="img-chip" onClick={editAgain}>Edit again</button>
+            : <button type="button" className="img-chip" onClick={() => setPreviewChoice('result')}>View result</button>)}
           {(thumb || sourceUrl || firstOutputUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
         </>}
         preview={preview}
@@ -1232,18 +1244,33 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const shapesOverlay = shapes.length > 0 && <ShapePackOverlay shapes={shapes} selectedId={selectedShape} onChange={changeShapes} />
     const centerGuides = hasWatermark(studioWatermark) ? { x: Math.abs(studioWatermark.x - 50) < 2, y: Math.abs(studioWatermark.y - 50) < 2 } : undefined
     const fullShapes = slug === 'image-cropper' ? shapes.map(shape => ({ ...shape, x: (crop.x + shape.x / 100 * crop.width) * 100, y: (crop.y + shape.y / 100 * crop.height) * 100, w: shape.w * crop.width, h: shape.h * crop.height })) : shapes
-    const fullWatermark = slug === 'image-cropper' && !resultUrl ? { ...studioWatermark, x: (crop.x + studioWatermark.x / 100 * crop.width) * 100, y: (crop.y + studioWatermark.y / 100 * crop.height) * 100, scale: studioWatermark.scale * crop.width, copies: studioWatermark.copies?.map(copy => ({ ...copy, x: (crop.x + copy.x / 100 * crop.width) * 100, y: (crop.y + copy.y / 100 * crop.height) * 100, scale: copy.scale * crop.width })) } : studioWatermark
-    const showingResult = previewChoice === 'result' && Boolean(resultUrl) && slug !== 'image-cropper' && slug !== 'favicon-generator'
+    const fullWatermark = slug === 'image-cropper' && previewChoice !== 'result' ? { ...studioWatermark, x: (crop.x + studioWatermark.x / 100 * crop.width) * 100, y: (crop.y + studioWatermark.y / 100 * crop.height) * 100, scale: studioWatermark.scale * crop.width, copies: studioWatermark.copies?.map(copy => ({ ...copy, x: (crop.x + copy.x / 100 * crop.width) * 100, y: (crop.y + copy.y / 100 * crop.height) * 100, scale: copy.scale * crop.width })) } : studioWatermark
+    // After processing the stage shows ONLY the processed result for
+    // every image tool — cropper included (no full original with the
+    // selection around it). Favicon shows its generated-size grid and
+    // Base64 encode its text; both are result-only too. Background
+    // remover keeps an intentional Original/Result compare; the rest
+    // get Edit again / View result instead of a compare toggle.
+    const showingResult = previewChoice === 'result' && Boolean(resultUrl) && slug !== 'favicon-generator'
+    const showingFaviconResult = slug === 'favicon-generator' && previewChoice === 'result' && outputs.length > 0
+    const showingTextResult = slug === 'image-to-base64' && base64Mode === 'encode' && previewChoice === 'result' && outputs.length > 0
+    const showingAnyResult = showingResult || showingFaviconResult || showingTextResult
+    const editAgain = () => { setPreviewChoice('source'); focusPanel(slug === 'image-to-base64' ? 'upload' : 'settings', slug === 'image-cropper' ? false : undefined) }
     const stageImageUrl = showingResult ? resultUrl : sourceUrl
     const targetWidth = slug === 'social-media-resizer' ? activePreset.width : resizeMode === 'percentage' && imageMeta ? Math.max(1, Math.round(imageMeta.width * percentageValue / 100)) : resizeWidth
     const targetHeight = slug === 'social-media-resizer' ? activePreset.height : resizeMode === 'percentage' && imageMeta ? Math.max(1, Math.round(imageMeta.height * percentageValue / 100)) : resizeHeight
-    const frameWidth = slug === 'favicon-generator' ? 512 : slug === 'social-media-resizer' || slug === 'image-resizer' ? targetWidth : slug === 'image-to-base64' && base64Mode === 'decode' ? decodedMeta?.width || 4 : imageMeta?.width || 4
-    const frameHeight = slug === 'favicon-generator' ? 512 : slug === 'social-media-resizer' || slug === 'image-resizer' ? targetHeight : slug === 'image-to-base64' && base64Mode === 'decode' ? decodedMeta?.height || 3 : imageMeta?.height || 3
-    const fullPreviewUrl = slug === 'favicon-generator' ? (previewChoice === 'result' ? largestFaviconUrl || sourceUrl : sourceUrl) : showingResult ? resultUrl : slug === 'image-cropper' ? resultUrl || sourceUrl : slug === 'image-to-base64' && base64Mode === 'decode' ? resultUrl : sourceUrl
+    const cropResultWidth = imageMeta ? Math.max(1, Math.round(crop.width * imageMeta.width)) : 4
+    const cropResultHeight = imageMeta ? Math.max(1, Math.round(crop.height * imageMeta.height)) : 3
+    const frameWidth = slug === 'favicon-generator' ? 512 : slug === 'image-cropper' && showingResult ? cropResultWidth : slug === 'social-media-resizer' || slug === 'image-resizer' ? targetWidth : slug === 'image-to-base64' && base64Mode === 'decode' ? decodedMeta?.width || 4 : imageMeta?.width || 4
+    const frameHeight = slug === 'favicon-generator' ? 512 : slug === 'image-cropper' && showingResult ? cropResultHeight : slug === 'social-media-resizer' || slug === 'image-resizer' ? targetHeight : slug === 'image-to-base64' && base64Mode === 'decode' ? decodedMeta?.height || 3 : imageMeta?.height || 3
+    const resultDims = slug === 'image-cropper' ? `${cropResultWidth} × ${cropResultHeight} px` : slug === 'social-media-resizer' ? `${activePreset.width} × ${activePreset.height} px` : slug === 'image-resizer' ? `${targetWidth} × ${targetHeight} px` : slug === 'image-to-base64' && base64Mode === 'decode' && decodedMeta ? `${decodedMeta.width} × ${decodedMeta.height} px` : imageMeta ? `${imageMeta.width} × ${imageMeta.height} px` : ''
+    const fullPreviewUrl = showingTextResult ? '' : slug === 'favicon-generator' ? (previewChoice === 'result' ? largestFaviconUrl || sourceUrl : sourceUrl) : showingResult ? resultUrl : slug === 'image-to-base64' && base64Mode === 'decode' ? resultUrl : sourceUrl
     const emptyPreview = <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.333, aspectRatio: '4 / 3' } as CSSProperties}><ImagePlus size={30} /><strong>{slug === 'image-to-base64' && base64Mode === 'decode' ? 'Paste Base64 to preview' : 'Choose an image to begin'}</strong><span>{slug === 'image-to-base64' && base64Mode === 'decode' ? 'The decoded image preview appears here, complete and unstretched.' : 'Your image preview appears here complete at its true proportions. Files stay on this device.'}</span></div></div>
-    const preview = slug === 'favicon-generator' && previewChoice === 'result' && outputs.length > 0
+    const preview = showingFaviconResult
       ? <><div className="img-favicon-grid" aria-label="Generated favicon sizes">{outputs.map(output => <FaviconCell key={output.name} output={output} />)}</div><p className="img-stage-caption">Generated sizes at actual pixels (large sizes scaled to fit) · ICO contains 16–64 px</p></>
-      : slug === 'image-cropper' && sourceUrl
+      : showingTextResult
+        ? <><div className="img-base64-text" aria-label="Base64 result preview" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>{base64OutputText.slice(0, 4000)}{base64OutputText.length > 4000 ? '…' : ''}</div><p className="img-stage-caption">{outputs[0].name} · {formatFileSize(outputs[0].blob.size)} · copy or download it in Step 3 · Edit again returns to the image</p></>
+      : slug === 'image-cropper' && sourceUrl && !showingResult
         ? <><StudioFrame width={imageMeta?.width || 4} height={imageMeta?.height || 3} frameRef={cropStage} onPointerDown={beginCropGesture} guides={{ x: centerGuides?.x || shapeGuides?.x || Math.abs(crop.x + crop.width / 2 - 0.5) < 0.02, y: centerGuides?.y || shapeGuides?.y || Math.abs(crop.y + crop.height / 2 - 0.5) < 0.02 }}>
             <img src={sourceUrl} alt="Image being cropped" draggable={false} style={adjustmentsActive ? { filter: adjustFilter } : undefined} />
             <div data-crop-selection="true" className={`img-crop-selection${cropSelected ? '' : ' is-deselected'}`} style={{ left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.width * 100}%`, height: `${crop.height * 100}%` }}>
@@ -1253,17 +1280,17 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
             </div>
           </StudioFrame><p className="img-stage-caption">Drag inside to move · drag a handle to resize · drag outside for a new selection · Esc or click outside hides handles{imageMeta ? ` · Selection ${Math.round(crop.width * imageMeta.width)} × ${Math.round(crop.height * imageMeta.height)} px` : ''}</p></>
         : stageImageUrl || (slug === 'image-to-base64' && base64Mode === 'decode' && resultUrl)
-          ? <><StudioFrame width={frameWidth} height={frameHeight} guides={{ x: centerGuides?.x || shapeGuides?.x, y: centerGuides?.y || shapeGuides?.y }} className={slug === 'image-resizer' && !showingResult ? 'img-frame-fill' : ''}>
+          ? <><StudioFrame width={frameWidth} height={frameHeight} guides={showingResult ? undefined : { x: centerGuides?.x || shapeGuides?.x, y: centerGuides?.y || shapeGuides?.y }} className={slug === 'image-resizer' && !showingResult ? 'img-frame-fill' : ''}>
               <img src={slug === 'image-to-base64' && base64Mode === 'decode' ? resultUrl : stageImageUrl} alt={showingResult ? 'Processed result preview' : 'Source image preview'} draggable={false} style={{ ...(slug === 'social-media-resizer' && !showingResult ? { objectFit: socialFit === 'fill' ? 'cover' as const : 'contain' as const, objectPosition: `${socialX}% ${socialY}%`, background: socialBackground } : {}), ...(adjustmentsActive && !showingResult && slug !== 'favicon-generator' && slug !== 'image-to-base64' ? { filter: adjustFilter } : {}), ...(slug === 'favicon-generator' && !showingResult ? { background: faviconBackground === 'transparent' ? undefined : faviconBackground, borderRadius: faviconMask === 'circle' ? '50%' : faviconMask === 'rounded' ? '22%' : undefined, padding: `${faviconPadding}%`, boxSizing: 'border-box' as const } : {}) }} />
               {!showingResult && watermarkOverlay}
               {!showingResult && shapesOverlay}
-            </StudioFrame><p className="img-stage-caption">{files[0] ? `${files[0].name} · ${imageMeta ? `${imageMeta.width} × ${imageMeta.height} px · ` : ''}${formatFileSize(files[0].size)}` : decodedMeta ? `Decoded image · ${decodedMeta.width} × ${decodedMeta.height} px` : ''}{files.length > 1 ? ` · +${files.length - 1} more` : ''}{slug === 'social-media-resizer' ? ` · Output ${activePreset.width} × ${activePreset.height} px` : slug === 'image-resizer' ? ` · Output ${targetWidth} × ${targetHeight} px` : ''}</p></>
+            </StudioFrame><p className="img-stage-caption">{showingResult && outputs[0] ? `${outputs[0].name}${resultDims ? ` · ${resultDims}` : ''} · ${formatFileSize(outputs[0].blob.size)}${outputs.length > 1 ? ` · +${outputs.length - 1} more in Export` : ''}` : files[0] ? `${files[0].name} · ${imageMeta ? `${imageMeta.width} × ${imageMeta.height} px · ` : ''}${formatFileSize(files[0].size)}` : decodedMeta ? `Decoded image · ${decodedMeta.width} × ${decodedMeta.height} px` : ''}{!showingResult && files.length > 1 ? ` · +${files.length - 1} more` : ''}{!showingResult && slug === 'social-media-resizer' ? ` · Output ${activePreset.width} × ${activePreset.height} px` : !showingResult && slug === 'image-resizer' ? ` · Output ${targetWidth} × ${targetHeight} px` : ''}</p></>
           : emptyPreview
     const uploadPanel = <>
       <h3>{slug === 'image-to-base64' ? 'Choose a task' : 'Upload'}</h3>
       {slug === 'image-to-base64' && <ChipGroup label="Task" value={base64Mode} onChange={value => { setBase64Mode(value as typeof base64Mode); setOutputs([]); setPreviewChoice('source') }} options={[{ value: 'encode', label: 'Image to Base64' }, { value: 'decode', label: 'Decode Base64' }]} />}
       {!(slug === 'image-to-base64' && base64Mode === 'decode') && <BrandedFilePicker files={files} onAdd={incoming => { addFiles(incoming); setPreviewChoice('source') }} onRemove={removeFile} onMove={isMulti && files.length > 1 ? moveFile : undefined} multiple={isMulti} accept={accept} label={uploadLabel} helper={uploadHelper} error={error && !files.length ? error : undefined} />}
-      {slug === 'image-to-base64' && base64Mode === 'decode' && <label className="file-field"><span>Paste an image data URL or Base64 string</span><textarea rows={6} value={base64Input} onChange={event => { setBase64Input(event.target.value); setError('') }} placeholder="data:image/png;base64,…" spellCheck={false} /><small>Supported: PNG, JPG, WebP, and AVIF where this browser can decode it. Raw Base64 without a prefix is detected from the image bytes.</small></label>}
+      {slug === 'image-to-base64' && base64Mode === 'decode' && <label className="file-field"><span>Paste an image data URL or Base64 string</span><textarea rows={6} value={base64Input} onChange={event => { setBase64Input(event.target.value); setError(''); if (outputs.length) { resetOutput(); setDecodedMeta(null); setPreviewChoice('source') } }} placeholder="data:image/png;base64,…" spellCheck={false} /><small>Supported: PNG, JPG, WebP, and AVIF where this browser can decode it. Raw Base64 without a prefix is detected from the image bytes.</small></label>}
       {selectedMeta.length > 0 && <dl className="img-stats">{selectedMeta.map(({ file, detail }) => <div key={fileKey(file)}><dt>{file.name}</dt><dd>{detail?.width ? `${detail.width} × ${detail.height} px · ` : ''}{formatFileSize(file.size)}</dd></div>)}</dl>}
       {slug === 'image-to-base64' && base64Mode === 'encode' && <ChipGroup label="Line wrapping" value={base64Wrap ? 'wrap' : 'single'} onChange={value => setBase64Wrap(value === 'wrap')} options={[{ value: 'single', label: 'Single line', detail: 'For HTML/CSS' }, { value: 'wrap', label: 'Wrap at 76 chars', detail: 'For email/MIME' }]} />}
       {slug === 'image-to-base64' && base64Mode === 'encode' && files[0] && <p className="img-note">Base64 output is approximately 33% larger than the source image{hasWatermark(studioWatermark) || shapes.length ? '; with a watermark or shapes the image is first re-encoded as PNG' : ''}.</p>}
@@ -1400,17 +1427,18 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       <div className="img-action-row">
         <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button>
         {(files.length > 0 || base64Input) && <button type="button" className="img-secondary" disabled={busy} onClick={() => { void updateFiles([]); setBase64Input(''); setBase64OutputText(''); setDecodedMeta(null); setOutputs([]); setStatus(''); setError(''); setShapes([]); setSelectedShape(null); setPreviewChoice('source'); setStudioPanel('upload') }}><X size={15} /> Reset</button>}
-        {outputs.length > 1 && <button type="button" className="img-secondary" disabled={zipBusy} onClick={() => void downloadZip()}><FileArchive size={15} />{zipBusy ? 'Preparing ZIP…' : 'Download all as ZIP'}</button>}
+        {outputs.length > 1 && !outputsStale && <button type="button" className="img-secondary" disabled={zipBusy} onClick={() => void downloadZip()}><FileArchive size={15} />{zipBusy ? 'Preparing ZIP…' : 'Download all as ZIP'}</button>}
+        {outputs.length > 0 && !outputsStale && <button type="button" className="img-secondary" disabled={busy} onClick={editAgain}>Edit again</button>}
       </div>
-      {slug === 'image-compressor' && compressionStats.length > 0 && <dl className="img-stats">{compressionStats.map(({ output, original, saved, reduction, size, format, compressionStatus }) => <div key={output.name}><dt>{original?.name || output.name}</dt><dd>{formatFileSize(original?.size || 0)} → {formatFileSize(output.blob.size)}{saved > 0 ? ` · saved ${formatFileSize(saved)} (${reduction.toFixed(1)}%)` : ''} · {format}{size ? ` · ${size.width} × ${size.height}` : ''}{compressionStatus ? ` · ${compressionStatus}` : ''}</dd></div>)}</dl>}
-      {slug === 'image-to-base64' && base64Mode === 'encode' && outputs.length > 0 && <>
+      {slug === 'image-compressor' && !outputsStale && compressionStats.length > 0 && <dl className="img-stats">{compressionStats.map(({ output, original, saved, reduction, size, format, compressionStatus }) => <div key={output.name}><dt>{original?.name || output.name}</dt><dd>{formatFileSize(original?.size || 0)} → {formatFileSize(output.blob.size)}{saved > 0 ? ` · saved ${formatFileSize(saved)} (${reduction.toFixed(1)}%)` : ''} · {format}{size ? ` · ${size.width} × ${size.height}` : ''}{compressionStatus ? ` · ${compressionStatus}` : ''}</dd></div>)}</dl>}
+      {slug === 'image-to-base64' && base64Mode === 'encode' && outputs.length > 0 && !outputsStale && <>
         <dl className="img-stats"><div><dt>Image</dt><dd>{files[0] ? formatFileSize(files[0].size) : '—'}</dd></div><div><dt>Base64 text</dt><dd>{formatFileSize(outputs[0].blob.size)}</dd></div></dl>
         <div className="img-action-row"><button type="button" className="img-secondary" onClick={async () => { try { await navigator.clipboard.writeText(base64OutputText); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setError('Clipboard access was unavailable. Select and copy the text preview instead.') } }}>{copied ? <Check size={15} /> : <Clipboard size={15} />} {copied ? 'Copied' : 'Copy data URL'}</button><button type="button" className="img-secondary" onClick={async () => { try { await navigator.clipboard.writeText(base64OutputText.replace(/^data:[^,]+,/, '')); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setError('Clipboard access was unavailable. Select and copy the text preview instead.') } }}><Clipboard size={15} /> Copy raw Base64</button></div>
         <div className="img-base64-text" aria-label="Base64 output preview">{base64OutputText.slice(0, 4000)}{base64OutputText.length > 4000 ? '…' : ''}</div>
       </>}
-      {outputs.length > 0 && <div className="img-output-list">{outputs.map(output => <StudioOutputCard key={output.name} output={output} />)}</div>}
-      {slug === 'favicon-generator' && faviconTags && <div className="file-field favicon-tags"><span>HTML favicon tags</span><textarea rows={6} readOnly value={faviconTags} /><button type="button" className="img-secondary" onClick={async () => { try { await navigator.clipboard.writeText(faviconTags); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setError('Clipboard access was unavailable. Select and copy the tags instead.') } }}><Clipboard size={15} /> {copied ? 'Copied' : 'Copy tags'}</button></div>}
-      {outputsStale && !busy && <p className="img-note">Settings changed since this result was made, so the download below is out of date. Tap {processLabel} again to update it.</p>}
+      {outputs.length > 0 && !outputsStale && <div className="img-output-list">{outputs.map(output => <StudioOutputCard key={output.name} output={output} />)}</div>}
+      {slug === 'favicon-generator' && faviconTags && !outputsStale && <div className="file-field favicon-tags"><span>HTML favicon tags</span><textarea rows={6} readOnly value={faviconTags} /><button type="button" className="img-secondary" onClick={async () => { try { await navigator.clipboard.writeText(faviconTags); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setError('Clipboard access was unavailable. Select and copy the tags instead.') } }}><Clipboard size={15} /> {copied ? 'Copied' : 'Copy tags'}</button></div>}
+      {outputsStale && !busy && <p className="img-note">Settings changed since this result was made, so its download is withdrawn. Tap {processLabel} again to update it.</p>}
       {outputs.length === 0 && !busy && <p className="img-note">Run {processLabel.toLowerCase()} to preview the actual output here before downloading. Nothing is uploaded.</p>}
     </>
     return <>
@@ -1435,12 +1463,16 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           <small>{busy ? 'Keep this tab open.' : outputsStale ? 'Settings changed since the last result. Re-run so the download matches.' : outputs.length > 0 ? 'Result ready in Step 3.' : 'Settings are preselected. Change only what you need, then tap this button.'}</small>
         </> : undefined}
         headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => focusPanel(outputs.length > 0 && !outputsStale ? 'export' : files.length > 0 && slug !== 'image-to-base64' ? 'settings' : 'upload')}><Download size={15} /> {outputs.length > 0 && !outputsStale ? 'Download' : files.length > 0 ? 'Options' : 'Upload'}</button></>}
-        stageLabel={showingResult ? 'Result preview' : slug === 'image-cropper' ? 'Crop preview' : 'Live preview'}
+        stageLabel={showingAnyResult ? 'Result preview' : slug === 'image-cropper' ? 'Crop preview' : 'Live preview'}
         stageActions={<>
-          {outputs.length > 0 && slug !== 'image-cropper' && <div className="img-chip-row" role="group" aria-label="Preview choice">
-            <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
-            <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Result</button>
-          </div>}
+          {outputs.length > 0 && !outputsStale && (slug === 'background-remover'
+            ? <div className="img-chip-row" role="group" aria-label="Compare original and result">
+                <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
+                <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Result</button>
+              </div>
+            : showingAnyResult
+              ? <button type="button" className="img-chip" onClick={editAgain}>Edit again</button>
+              : <button type="button" className="img-chip" onClick={() => setPreviewChoice('result')}>View result</button>)}
           {fullPreviewUrl && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
         </>}
         preview={preview}
@@ -1448,11 +1480,11 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       >
         {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : studioPanel === 'shapes' ? shapesPanel : exportPanel}
       </ImageStudioShell>
-      {fullPreviewOpen && fullPreviewUrl && <ImageFullPreview title={`${tool.name} — full preview`} caption={slug === 'favicon-generator' && previewChoice === 'result' ? `Largest generated icon (${largestFavicon?.name || 'source'}) with watermark.` : showingResult || (slug === 'image-cropper' && resultUrl) || (slug === 'image-to-base64' && base64Mode === 'decode') ? 'Processed result with watermark at its true proportions.' : 'Source image with watermark at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
-        <FullPreviewFrame width={slug === 'image-cropper' ? (imageMeta?.width || frameWidth) * (resultUrl ? crop.width : 1) : frameWidth} height={slug === 'image-cropper' ? (imageMeta?.height || frameHeight) * (resultUrl ? crop.height : 1) : frameHeight} className={slug === 'image-resizer' && !showingResult ? 'img-full-frame-fill' : ''}>
+      {fullPreviewOpen && fullPreviewUrl && <ImageFullPreview title={`${tool.name} — full preview`} caption={showingFaviconResult ? `Largest generated icon (${largestFavicon?.name || 'source'}) at its true proportions.` : showingResult || (slug === 'image-to-base64' && base64Mode === 'decode' && previewChoice === 'result') ? 'Processed result at its true proportions.' : 'Source image with watermark at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
+        <FullPreviewFrame width={frameWidth} height={frameHeight} className={slug === 'image-resizer' && !showingResult ? 'img-full-frame-fill' : ''}>
           <img src={fullPreviewUrl} alt={`${tool.name} full preview`} style={slug === 'social-media-resizer' && !showingResult ? { objectFit: socialFit === 'fill' ? 'cover' : 'contain', objectPosition: `${socialX}% ${socialY}%`, background: socialFit === 'fit' ? socialBackground : undefined } : undefined} />
-          {!showingResult && !(slug === 'image-cropper' && resultUrl) && !(slug === 'image-to-base64' && base64Mode === 'decode') && !(slug === 'favicon-generator' && previewChoice === 'result') && hasWatermark(studioWatermark) && <WatermarkOverlay value={fullWatermark} onChange={changeWatermark} interactive={false} color="#ffffff" />}
-          {!showingResult && !(slug === 'image-cropper' && resultUrl) && !(slug === 'image-to-base64' && base64Mode === 'decode') && !(slug === 'favicon-generator' && previewChoice === 'result') && shapes.length > 0 && <ShapePackOverlay shapes={fullShapes} interactive={false} />}
+          {!showingAnyResult && !(slug === 'image-to-base64' && base64Mode === 'decode') && hasWatermark(studioWatermark) && <WatermarkOverlay value={fullWatermark} onChange={changeWatermark} interactive={false} color="#ffffff" />}
+          {!showingAnyResult && !(slug === 'image-to-base64' && base64Mode === 'decode') && shapes.length > 0 && <ShapePackOverlay shapes={fullShapes} interactive={false} />}
         </FullPreviewFrame>
       </ImageFullPreview>}
     </>
@@ -1495,13 +1527,12 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     {status && !busy && <p className="processing-complete" role="status"><Check size={16}/>{status}</p>}
     <div className="file-tool-actions"><button type="button" className="primary-button" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : slug === 'image-compressor' ? 'Compress image' : slug === 'image-cropper' ? 'Crop image' : 'Preview result'}</button>{(files.length > 0 || base64Input) && <button type="button" className="secondary-button" onClick={() => { void updateFiles([]); setWatermarkFile([]); setBase64Input(''); setBase64OutputText(''); setDecodedMeta(null); setPageRange(''); setOutputs([]); setStatus(''); setError('') }} disabled={busy}><X size={15}/> Reset</button>}</div>
 
-    {slug === 'compress-pdf' && outputs.length > 0 && files[0] && <div className="file-size-comparison"><span>Original<strong>{formatFileSize(files[0].size)}</strong></span><span>Compressed<strong>{formatFileSize(outputs[0].blob.size)}</strong></span><span>Change<strong>{outputs[0].blob.size < files[0].size ? `${formatFileSize(files[0].size - outputs[0].blob.size)} smaller` : 'No size reduction'}</strong></span></div>}
-    {slug === 'image-to-base64' && base64Mode === 'encode' && outputs.length > 0 && files[0] && <div className="file-size-comparison"><span>Image<strong>{formatFileSize(files[0].size)}</strong></span><span>Base64 text<strong>{formatFileSize(outputs[0].blob.size)}</strong></span></div>}
-    {slug === 'image-to-base64' && base64Mode === 'encode' && outputs.length > 0 && <button type="button" className="secondary-button" onClick={async () => { try { await navigator.clipboard.writeText(base64OutputText || base64Input); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setError('Clipboard access was unavailable. Select and copy the text preview instead.') } }}>{copied ? <Check size={15}/> : <Clipboard size={15}/>} {copied ? 'Copied' : 'Copy Base64'}</button>}
-    {slug === 'image-compressor' && outputs.length > 0 && files[0] && <BeforeAfterPreview file={files[0]} output={outputs[0]}/>}
-    {slug === 'image-compressor' && compressionStats.length > 0 && <div className="file-size-comparison">{compressionStats.map(({ output, original, saved, reduction, size, format, retained, compressionStatus }) => <span key={output.name}>{original?.name || output.name}<strong>Original: {formatFileSize(original?.size || 0)} · Output: {formatFileSize(output.blob.size)} · {saved > 0 ? `Saved ${formatFileSize(saved)} (${reduction.toFixed(1)}%)` : 'No size reduction'} · {format} · {size ? `${size.width} × ${size.height} px` : 'dimensions unavailable'} · {compressionStatus || (retained ? 'Original file retained.' : 'Compression completed.')}</strong></span>)}</div>}
-    <ResultPanel outputs={outputs} busy={busy} onZip={() => void downloadZip()} zipBusy={zipBusy}/>
-    {slug === 'favicon-generator' && faviconTags && <div className="file-field favicon-tags"><span>HTML favicon tags</span><textarea rows={5} readOnly value={faviconTags}/><button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(faviconTags)}><Clipboard size={15}/> Copy tags</button></div>}
+    {slug === 'compress-pdf' && outputs.length > 0 && !outputsStale && files[0] && <div className="file-size-comparison"><span>Original<strong>{formatFileSize(files[0].size)}</strong></span><span>Compressed<strong>{formatFileSize(outputs[0].blob.size)}</strong></span><span>Change<strong>{outputs[0].blob.size < files[0].size ? `${formatFileSize(files[0].size - outputs[0].blob.size)} smaller` : 'No size reduction'}</strong></span></div>}
+    {slug === 'image-to-base64' && base64Mode === 'encode' && outputs.length > 0 && !outputsStale && files[0] && <div className="file-size-comparison"><span>Image<strong>{formatFileSize(files[0].size)}</strong></span><span>Base64 text<strong>{formatFileSize(outputs[0].blob.size)}</strong></span></div>}
+    {slug === 'image-to-base64' && base64Mode === 'encode' && outputs.length > 0 && !outputsStale && <button type="button" className="secondary-button" onClick={async () => { try { await navigator.clipboard.writeText(base64OutputText || base64Input); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setError('Clipboard access was unavailable. Select and copy the text preview instead.') } }}>{copied ? <Check size={15}/> : <Clipboard size={15}/>} {copied ? 'Copied' : 'Copy Base64'}</button>}
+    {slug === 'image-compressor' && !outputsStale && compressionStats.length > 0 && <div className="file-size-comparison">{compressionStats.map(({ output, original, saved, reduction, size, format, retained, compressionStatus }) => <span key={output.name}>{original?.name || output.name}<strong>Original: {formatFileSize(original?.size || 0)} · Output: {formatFileSize(output.blob.size)} · {saved > 0 ? `Saved ${formatFileSize(saved)} (${reduction.toFixed(1)}%)` : 'No size reduction'} · {format} · {size ? `${size.width} × ${size.height} px` : 'dimensions unavailable'} · {compressionStatus || (retained ? 'Original file retained.' : 'Compression completed.')}</strong></span>)}</div>}
+    <ResultPanel outputs={outputsStale ? [] : outputs} busy={busy} onZip={() => void downloadZip()} zipBusy={zipBusy}/>
+    {slug === 'favicon-generator' && faviconTags && !outputsStale && <div className="file-field favicon-tags"><span>HTML favicon tags</span><textarea rows={5} readOnly value={faviconTags}/><button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(faviconTags)}><Clipboard size={15}/> Copy tags</button></div>}
     <aside className="local-processing-note"><strong>Your files are processed directly in your browser. They are not uploaded to Digitalivez servers.</strong><span>Most browsers allow local processing up to 100 MB per file. Processing time and memory use depend on device capabilities and document size.</span></aside>
   </div>
 }

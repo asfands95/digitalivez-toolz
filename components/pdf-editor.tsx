@@ -49,6 +49,22 @@ export function PdfEditor() {
   const [italic, setItalic] = useState(false)
   const [busy, setBusy] = useState(false)
   const [exporting, setExporting] = useState(false)
+  // Processed-result step (like the other PDF tools): creating the
+  // edited PDF shows ONLY that result on stage; Download saves it,
+  // Edit again returns to the page/marks, and any mark change (incl.
+  // undo/redo) withdraws the result until it is created again.
+  const [result, setResult] = useState<{ url: string; name: string; size: number } | null>(null)
+  const [previewChoice, setPreviewChoice] = useState<'source' | 'result'>('source')
+  const resultUrlRef = useRef('')
+  const processedMarksRef = useRef<Mark[] | null>(null)
+  const clearResult = () => {
+    if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
+    resultUrlRef.current = ''
+    processedMarksRef.current = null
+    setResult(null)
+    setPreviewChoice('source')
+  }
+  useEffect(() => () => { if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current) }, [])
   const progressRef = useProgressAutoScroll(exporting)
   const [error, setError] = useState('')
   const [state, setState] = useState<EditorState>({ marks: [], selected: null })
@@ -61,6 +77,11 @@ export function PdfEditor() {
   const patchCoalesceRef = useRef<{ key: string; at: number }>({ key: '', at: 0 })
   const currentPage = pages[page - 1]
   const hasMarkup = state.marks.length > 0
+  const showingResult = previewChoice === 'result' && Boolean(result)
+  useEffect(() => {
+    if (result && processedMarksRef.current && state.marks !== processedMarksRef.current) clearResult()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.marks])
 
   const update = (next: EditorState) => {
     setHistory(items => [...items.slice(-39), state])
@@ -137,6 +158,7 @@ export function PdfEditor() {
       setFile(nextFile)
       setPages(rendered)
       setPage(1)
+      clearResult()
       setState({ marks: [], selected: null })
       setHistory([])
       setFuture([])
@@ -148,7 +170,7 @@ export function PdfEditor() {
     } finally { if (runId === loadRunRef.current) setBusy(false) }
   }
 
-  const clear = () => { loadRunRef.current += 1; setBusy(false); setStudioPanel('upload'); setFile(null); setPages([]); setPage(1); setState({ marks: [], selected: null }); setHistory([]); setFuture([]); setError(''); setImageSource('');  }
+  const clear = () => { loadRunRef.current += 1; clearResult(); setBusy(false); setStudioPanel('upload'); setFile(null); setPages([]); setPage(1); setState({ marks: [], selected: null }); setHistory([]); setFuture([]); setError(''); setImageSource('');  }
 
   const loadImage = async (imageFile: File) => {
     setError('')
@@ -324,8 +346,8 @@ export function PdfEditor() {
     if (!state.marks.some(mark => mark.page === page)) return
     if (window.confirm(`Remove all additions from page ${page}?`)) update({ marks: state.marks.filter(mark => mark.page !== page), selected: null })
   }
-  const undo = () => { const previous = history.at(-1); if (!previous) return; setFuture(items => [state, ...items]); setHistory(items => items.slice(0, -1)); setState(previous) }
-  const redo = () => { const next = future[0]; if (!next) return; setHistory(items => [...items, state]); setFuture(items => items.slice(1)); setState(next) }
+  const undo = () => { const previous = history.at(-1); if (!previous) return; clearResult(); setFuture(items => [state, ...items]); setHistory(items => items.slice(0, -1)); setState(previous) }
+  const redo = () => { const next = future[0]; if (!next) return; clearResult(); setHistory(items => [...items, state]); setFuture(items => items.slice(1)); setState(next) }
 
   const exportPdf = async () => {
     if (!file) return
@@ -473,24 +495,37 @@ export function PdfEditor() {
       const bytes = await pdfDocument.save({ useObjectStreams: true }).catch((cause: unknown) => { throw new Error(cause instanceof Error && /encode|WinAnsi/i.test(cause.message) ? 'Some text could not be encoded into this PDF. Remove that text addition and try again.' : cause instanceof Error ? cause.message : 'The PDF could not be exported.') })
       const exported = await PDFDocument.load(bytes)
       if (exported.getPageCount() !== pagesOut.length) throw new Error('The exported PDF did not preserve its original page count.')
+      if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `${file.name.replace(/\.pdf$/i, '')}-edited.pdf`
-      document.body.append(anchor)
-      anchor.click()
-      anchor.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      resultUrlRef.current = url
+      processedMarksRef.current = state.marks
+      setResult({ url, name: `${file.name.replace(/\.pdf$/i, '')}-edited.pdf`, size: bytes.byteLength })
+      setPreviewChoice('result')
+      focusPanel('export')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The PDF could not be exported. The original document is unchanged.')
     } finally { setBusy(false); setExporting(false) }
   }
 
+  const downloadResult = () => {
+    if (!result) return
+    const anchor = document.createElement('a')
+    anchor.href = result.url
+    anchor.download = result.name
+    document.body.append(anchor)
+    anchor.click()
+    anchor.remove()
+  }
+  const editAgain = () => { setPreviewChoice('source'); focusPanel('edit') }
   const selectedCentreX = selectedMark ? selectedMark.x + selectedMark.w / 2 : null
   const selectedCentreY = selectedMark ? selectedMark.y + selectedMark.h / 2 : null
   const guides = selectedMark ? { x: Math.abs((selectedCentreX ?? 0) - 0.5) < 0.02, y: Math.abs((selectedCentreY ?? 0) - 0.5) < 0.02 } : undefined
   const canExport = Boolean(file) && hasMarkup && !busy
-  const preview = currentPage
+  const preview = showingResult && result && currentPage
+    ? <><StudioFrame width={currentPage.width} height={currentPage.height}>
+        <iframe className="pdf-studio-result-frame" src={`${result.url}#toolbar=0&navpanes=0`} title={`Preview of ${result.name}`} />
+      </StudioFrame><p className="img-stage-caption">{result.name} · {pages.length} pages · {formatFileSize(result.size)} · edited result — download it in Step 3 or Edit again</p></>
+    : currentPage
     ? <><StudioFrame width={currentPage.width} height={currentPage.height} guides={guides}>
         <div ref={pageRef} className="pdf-editor-page" onClick={addMark} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={{ position: 'absolute', inset: 0, cursor: tool === 'select' || tool === 'watermark' ? 'default' : 'crosshair' }}>
           <img src={viewerSrc || currentPage.src} alt={`PDF page ${page}`} draggable={false} />
@@ -591,11 +626,15 @@ export function PdfEditor() {
       <div><dt>Additions</dt><dd>{state.marks.length}</dd></div>
     </dl>
     <div className="img-action-row">
-      <button type="button" className="img-primary" onClick={() => void exportPdf()} disabled={!canExport}>{busy ? <LoaderCircle className="pdf-editor-spin" size={15} /> : <Download size={15} />} {busy ? 'Preparing…' : 'Download edited PDF'}</button>
+      {result
+        ? <><button type="button" className="img-primary" onClick={downloadResult}><Download size={15} /> Download edited PDF</button>
+            <button type="button" className="img-secondary" onClick={editAgain}>Edit again</button></>
+        : <button type="button" className="img-primary" onClick={() => void exportPdf()} disabled={!canExport}>{busy ? <LoaderCircle className="pdf-editor-spin" size={15} /> : <Download size={15} />} {busy ? 'Preparing…' : 'Create edited PDF'}</button>}
       <button type="button" className="img-secondary" onClick={clearCurrentPage} disabled={!state.marks.some(mark => mark.page === page)}><Trash2 size={15} /> Clear this page</button>
       {file && <button type="button" className="img-secondary" onClick={clear}><X size={15} /> Reset</button>}
     </div>
-    <p className="img-note">{hasMarkup ? 'Original PDF content is preserved; your additions are embedded into the downloaded copy.' : 'Add text, a signature, shapes, an image or a watermark first — then download your edited PDF.'}</p>
+    {result && <dl className="img-stats"><div><dt>{result.name}</dt><dd>{pages.length} pages · {formatFileSize(result.size)}</dd></div></dl>}
+    <p className="img-note">{result ? 'This is the processed result on the stage — additions are embedded, editing handles are not. Changing any addition withdraws it until you create it again.' : hasMarkup ? 'Create the edited PDF to preview the processed result before downloading. Original content is preserved.' : 'Add text, a signature, shapes, an image or a watermark first — then create your edited PDF.'}</p>
   </>
   return <>
     <ImageStudioShell
@@ -617,13 +656,18 @@ export function PdfEditor() {
       focusRequest={focusRequest}
       hideStepNav
       panelFooter={file ? <>
-        <button type="button" className="img-primary" onClick={() => void exportPdf()} disabled={!canExport}>{busy ? 'Preparing…' : 'Step 3 · Download edited PDF'}</button>
-        <small>{canExport ? 'Your additions will be embedded in the downloaded copy.' : hasMarkup ? 'Your additions will be embedded in the downloaded copy.' : 'Add text, a shape, signature, image or watermark in Step 2 first.'}</small>
+        {result
+          ? <button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Step 3 · Download edited PDF</button>
+          : <button type="button" className="img-primary" onClick={() => void exportPdf()} disabled={!canExport}>{busy ? 'Preparing…' : 'Step 3 · Create edited PDF'}</button>}
+        <small>{result ? 'Result ready — check it on the stage, then download.' : canExport ? 'Creates the edited PDF and previews the result before download.' : 'Add text, a shape, signature, image or watermark in Step 2 first.'}</small>
       </> : undefined}
       headerAction={<><button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.length} onClick={undo}><Undo2 size={16} /></button><button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!future.length} onClick={redo}><Redo2 size={16} /></button><button type="button" className="img-gold-primary" onClick={() => focusPanel(file ? 'export' : 'upload')}><Download size={15} /> {file ? 'Download' : 'Upload PDF'}</button></>}
-      stageLabel="Live preview"
+      stageLabel={showingResult ? 'Result preview' : 'Live preview'}
       stageActions={<>
-        {pages.length > 1 && <div className="img-chip-row" role="group" aria-label="Preview page">
+        {result && (showingResult
+          ? <button type="button" className="img-chip" onClick={editAgain}>Edit again</button>
+          : <button type="button" className="img-chip" onClick={() => setPreviewChoice('result')}>View result</button>)}
+        {pages.length > 1 && !showingResult && <div className="img-chip-row" role="group" aria-label="Preview page">
           <button type="button" className="img-chip" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))} aria-label="Previous page">‹</button>
           <span className="pdf-stage-page-label">Page {page}/{pages.length}</span>
           <button type="button" className="img-chip" disabled={page >= pages.length} onClick={() => setPage(value => Math.min(pages.length, value + 1))} aria-label="Next page">›</button>
@@ -636,13 +680,15 @@ export function PdfEditor() {
       <input ref={imageInputRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-label="Upload an image for the PDF" onChange={event => { const chosen = event.currentTarget.files?.[0]; if (chosen) void loadImage(chosen); event.currentTarget.value = '' }} />
       {studioPanel === 'upload' ? uploadPanel : studioPanel === 'edit' ? editPanel : studioPanel === 'watermark' ? watermarkPanel : exportPanel}
     </ImageStudioShell>
-    {fullPreviewOpen && currentPage && <ImageFullPreview title="Edit PDF Online — full preview" caption={`Page ${page} with watermark and additions, complete and unstretched. Editing handles are not shown here or in downloads.`} onClose={() => setFullPreviewOpen(false)}>
-      <FullPreviewFrame width={currentPage.width} height={currentPage.height} className="img-full-frame-pdf">
+    {fullPreviewOpen && currentPage && <ImageFullPreview title="Edit PDF Online — full preview" caption={showingResult && result ? `Processed result ${result.name}, complete and unstretched.` : `Page ${page} with watermark and additions, complete and unstretched. Editing handles are not shown here or in downloads.`} onClose={() => setFullPreviewOpen(false)}>
+      {showingResult && result
+        ? <iframe className="pdf-full-frame" src={`${result.url}#toolbar=0&navpanes=0`} title="Edited PDF full preview" />
+        : <FullPreviewFrame width={currentPage.width} height={currentPage.height} className="img-full-frame-pdf">
         <img src={viewerSrc || currentPage.src} alt={`PDF page ${page} full preview`} />
         <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${mark.size / Math.max(1, currentPage.width) * 100}cqw`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, opacity: mark.opacity, pointerEvents: 'none' }}>
           {mark.kind === 'text' || mark.kind === 'signature' ? <span className="pdf-editor-mark-content">{mark.text}</span> : mark.kind === 'image' && mark.src ? <img src={mark.src} alt="" draggable={false} /> : mark.kind === 'shape' && mark.shapeKind ? <ShapeGlyph kind={mark.shapeKind} fill={mark.fill ? mark.fillColor : 'none'} stroke={mark.color} strokeWidth={mark.weight * 2.2} stretch style={{ width: '100%', height: '100%' }} /> : null}
         </div>)}</div>
-      </FullPreviewFrame>
+      </FullPreviewFrame>}
     </ImageFullPreview>}
   </>
 }
