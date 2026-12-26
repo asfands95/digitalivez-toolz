@@ -176,7 +176,7 @@ export function shapeWordPreset(kind: ShapeKind): string {
 }
 
 /** Visual shape preview used by the picker chips and on-page handles. */
-export function ShapeGlyph({ kind, fill, stroke, strokeWidth = 4, opacity = 1, className, style }: {
+export function ShapeGlyph({ kind, fill, stroke, strokeWidth = 4, opacity = 1, className, style, stretch = false }: {
   kind: ShapeKind
   fill: string
   stroke: string
@@ -184,6 +184,8 @@ export function ShapeGlyph({ kind, fill, stroke, strokeWidth = 4, opacity = 1, c
   opacity?: number
   className?: string
   style?: React.CSSProperties
+  /** Fill the element box exactly (matching a stretched canvas export). */
+  stretch?: boolean
 }) {
   const fillAttr = kind === 'line' || fill === 'none' ? 'none' : fill
   const strokeColor = kind === 'line' && stroke === 'none' ? (fill !== 'none' ? fill : '#111111') : stroke
@@ -195,7 +197,7 @@ export function ShapeGlyph({ kind, fill, stroke, strokeWidth = 4, opacity = 1, c
     strokeLinecap: 'round' as const,
   }
   return (
-    <svg viewBox="-56 -56 112 112" className={className} style={{ opacity, display: 'block', pointerEvents: 'none', ...style }} aria-hidden="true">
+    <svg viewBox="-56 -56 112 112" preserveAspectRatio={stretch ? 'none' : undefined} className={className} style={{ opacity, display: 'block', pointerEvents: 'none', ...style }} aria-hidden="true">
       {kind === 'circle' && <ellipse cx="0" cy="0" rx="50" ry="50" {...common} />}
       {kind === 'rectangle' && <rect x="-50" y="-50" width="100" height="100" {...common} />}
       {kind === 'rounded' && <rect x="-50" y="-50" width="100" height="100" rx="18" {...common} />}

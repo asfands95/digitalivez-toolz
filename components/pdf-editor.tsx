@@ -5,9 +5,10 @@ import { Copy, Download, FileText, ImagePlus, LoaderCircle, Pencil, Redo2, Rotat
 import { BrandedFilePicker, formatFileSize } from '@/components/branded-file-picker'
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
 import { placeOnRotatedPage } from '@/lib/browser-file-processing'
+import { SHAPE_DEFS, ShapeColorChips, ShapeGlyph, drawShapeCanvas, type ShapeKind } from '@/components/design-studios/shape-elements'
 
 type FontFamily = 'Helvetica' | 'TimesRoman' | 'Courier'
-type Mark = { id: string; page: number; kind: 'text' | 'highlight' | 'rectangle' | 'line' | 'signature' | 'image'; x: number; y: number; w: number; h: number; text: string; color: string; fillColor: string; fontFamily: FontFamily; size: number; opacity: number; weight: number; fill: boolean; textBackground: boolean; bold: boolean; italic: boolean; rotation: number; watermark?: boolean; src?: string }
+type Mark = { id: string; page: number; kind: 'text' | 'highlight' | 'rectangle' | 'line' | 'signature' | 'image' | 'shape'; shapeKind?: ShapeKind; x: number; y: number; w: number; h: number; text: string; color: string; fillColor: string; fontFamily: FontFamily; size: number; opacity: number; weight: number; fill: boolean; textBackground: boolean; bold: boolean; italic: boolean; rotation: number; watermark?: boolean; src?: string }
 type EditorTool = Mark['kind'] | 'eraser' | 'select' | 'watermark'
 type PageImage = { page: number; src: string; width: number; height: number; rotation: number }
 type EditorState = { marks: Mark[]; selected: string | null }
@@ -35,6 +36,9 @@ export function PdfEditor() {
   const [weight, setWeight] = useState(2)
   const [fill, setFill] = useState(true)
   const [fillColor, setFillColor] = useState('#ffffff')
+  const [shapeKind, setShapeKind] = useState<ShapeKind>('star')
+  const [shapeFill, setShapeFill] = useState('#d8b66e')
+  const [shapeStroke, setShapeStroke] = useState('#17202b')
   const [fontFamily, setFontFamily] = useState<FontFamily>('Helvetica')
   const [signatureFontFamily, setSignatureFontFamily] = useState<FontFamily>('TimesRoman')
   const [textBackground, setTextBackground] = useState(false)
@@ -165,11 +169,11 @@ export function PdfEditor() {
     const pointerY = (event.clientY - bounds.top) / bounds.height
     if (tool === 'image' && !imageSource) { setError('Upload an image before placing it on the PDF page.'); return }
     const markKind = tool
-    const markWidth = markKind === 'text' || markKind === 'signature' ? 0.34 : markKind === 'image' ? 0.28 : 0.22
-    const markHeight = markKind === 'image' ? Math.min(0.5, markWidth * imageAspect * currentPage.width / currentPage.height) : markKind === 'text' || markKind === 'signature' ? 0.06 : 0.08
+    const markWidth = markKind === 'text' || markKind === 'signature' ? 0.34 : markKind === 'image' || markKind === 'shape' ? 0.28 : 0.22
+    const markHeight = markKind === 'image' ? Math.min(0.5, markWidth * imageAspect * currentPage.width / currentPage.height) : markKind === 'shape' ? Math.min(0.6, markWidth * currentPage.width / currentPage.height) : markKind === 'text' || markKind === 'signature' ? 0.06 : 0.08
     const x = Math.max(0, Math.min(1 - markWidth, pointerX))
     const y = Math.max(0, Math.min(1 - markHeight, pointerY))
-    const mark: Mark = { id: crypto.randomUUID(), page, kind: markKind as Mark['kind'], x, y, w: markWidth, h: markHeight, text: tool === 'signature' ? (text || 'Your signature') : text, color, fillColor, fontFamily: tool === 'signature' ? signatureFontFamily : fontFamily, size: fontSize, opacity: tool === 'highlight' ? 0.32 : 1, weight, fill, textBackground, bold, italic, rotation: 0, ...(markKind === 'image' ? { src: imageSource } : {}) }
+    const mark: Mark = { id: crypto.randomUUID(), page, kind: markKind as Mark['kind'], ...(markKind === 'shape' ? { shapeKind } : {}), x, y, w: markWidth, h: markHeight, text: tool === 'signature' ? (text || 'Your signature') : text, color: markKind === 'shape' ? shapeStroke : color, fillColor: markKind === 'shape' ? shapeFill : fillColor, fontFamily: tool === 'signature' ? signatureFontFamily : fontFamily, size: fontSize, opacity: tool === 'highlight' ? 0.32 : 1, weight: markKind === 'shape' ? Math.max(weight, 3) : weight, fill: markKind === 'shape' ? shapeFill !== 'none' : fill, textBackground, bold, italic, rotation: 0, ...(markKind === 'image' ? { src: imageSource } : {}) }
     if ((markKind === 'text' || markKind === 'signature') && !mark.text.trim()) { setError('Enter text before placing it on the page.'); return }
     if (markKind === 'image' && !imageSource) { setError('Upload a watermark image before placing it on the page.'); return }
     update({ marks: [...state.marks, mark], selected: mark.id })
@@ -185,6 +189,25 @@ export function PdfEditor() {
     const mark: Mark = { id: crypto.randomUUID(), page, kind: watermarkType, x: (1 - w) / 2, y: (1 - h) / 2, w, h, text: watermarkText, color, fillColor, fontFamily, size: 36, opacity: 0.25, weight, fill, textBackground: false, bold: true, italic: false, rotation: 0, watermark: true, ...(watermarkType === 'image' ? { src: imageSource } : {}) }
     update({ marks: [...state.marks, mark], selected: mark.id })
     setError('')
+  }
+  const addShapeCentre = (kind: ShapeKind) => {
+    if (!currentPage) { setError('Choose a PDF first.'); return }
+    setShapeKind(kind); setTool('shape')
+    const w = kind === 'line' ? 0.42 : 0.28
+    const h = kind === 'line' ? 0.06 : Math.min(0.6, w * currentPage.width / currentPage.height)
+    const mark: Mark = { id: crypto.randomUUID(), page, kind: 'shape', shapeKind: kind, x: (1 - w) / 2, y: (1 - h) / 2, w, h, text: '', color: shapeStroke, fillColor: shapeFill, fontFamily, size: fontSize, opacity: 1, weight: Math.max(weight, 3), fill: shapeFill !== 'none', textBackground: false, bold: false, italic: false, rotation: 0 }
+    update({ marks: [...state.marks, mark], selected: mark.id })
+    setError('')
+  }
+  const reorderSelected = (direction: 1 | -1) => {
+    if (!state.selected) return
+    const index = state.marks.findIndex(mark => mark.id === state.selected)
+    const target = index + direction
+    if (index < 0 || target < 0 || target >= state.marks.length) return
+    const marks = [...state.marks]
+    const [moved] = marks.splice(index, 1)
+    marks.splice(target, 0, moved)
+    update({ marks, selected: state.selected })
   }
   const patchMark = (id: string, patch: Partial<Mark>) => update({ marks: state.marks.map(mark => mark.id === id ? { ...mark, ...patch } : mark), selected: id })
   const applySelected = (patch: Partial<Mark>) => { if (state.selected) patchMark(state.selected, patch) }
@@ -317,6 +340,20 @@ export function PdfEditor() {
         } else if (mark.kind === 'highlight') {
           const placedHighlight = placeOnRotatedPage(outputPage, mark.x + mark.w / 2, mark.y + mark.h / 2, mark.w * width, mark.h * height, mark.rotation)
           outputPage.drawRectangle({ x: placedHighlight.x, y: placedHighlight.y, width: mark.w * width, height: mark.h * height, color: ink, opacity: mark.opacity, borderWidth: 0, rotate: degrees(placedHighlight.rotation) })
+        } else if (mark.kind === 'shape' && mark.shapeKind) {
+          const scale = 3
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.max(2, Math.ceil(mark.w * width * scale))
+          canvas.height = Math.max(2, Math.ceil(mark.h * height * scale))
+          const context = canvas.getContext('2d')
+          if (!context) throw new Error('Your browser could not render a shape for export.')
+          context.translate(canvas.width / 2, canvas.height / 2)
+          drawShapeCanvas(context, mark.shapeKind, canvas.width, canvas.height, mark.fill ? mark.fillColor : 'none', mark.color, mark.weight * scale)
+          const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('Shape export failed.')), 'image/png'))
+          canvas.width = 0; canvas.height = 0
+          const image = await pdfDocument.embedPng(new Uint8Array(await blob.arrayBuffer()))
+          const placedShape = placeOnRotatedPage(outputPage, mark.x + mark.w / 2, mark.y + mark.h / 2, mark.w * width, mark.h * height, mark.rotation)
+          outputPage.drawImage(image, { x: placedShape.x, y: placedShape.y, width: mark.w * width, height: mark.h * height, opacity: mark.opacity, rotate: degrees(placedShape.rotation) })
         } else if (mark.kind === 'rectangle') {
           const fillInk = rgb(parseInt(mark.fillColor.slice(1, 3), 16) / 255, parseInt(mark.fillColor.slice(3, 5), 16) / 255, parseInt(mark.fillColor.slice(5, 7), 16) / 255)
           const placedRect = placeOnRotatedPage(outputPage, mark.x + mark.w / 2, mark.y + mark.h / 2, mark.w * width, mark.h * height, mark.rotation)
@@ -348,7 +385,7 @@ export function PdfEditor() {
         <div ref={pageRef} className="pdf-editor-page" onClick={addMark} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={{ position: 'absolute', inset: 0, cursor: tool === 'select' || tool === 'watermark' ? 'default' : 'crosshair' }}>
           <img src={viewerSrc || currentPage.src} alt={`PDF page ${page}`} draggable={false} />
           <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}${state.selected === mark.id ? ' is-selected' : ''}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${Math.max(8, mark.size)}px`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, opacity: mark.opacity }} onPointerDown={event => { if (tool !== 'eraser') startGesture(event, mark, 'move') }} onClick={event => { event.stopPropagation(); if (tool === 'eraser') update({ marks: state.marks.filter(item => item.id !== mark.id), selected: state.selected === mark.id ? null : state.selected }); else setState(current => ({ ...current, selected: mark.id })) }} onDoubleClick={event => { event.stopPropagation(); if (mark.kind === 'text' || mark.kind === 'signature') { const revised = window.prompt('Edit annotation text', mark.text); if (revised !== null) patchMark(mark.id, { text: revised }) } }} title="Select annotation; double-click text to edit">
-            {mark.kind === 'text' || mark.kind === 'signature' ? <span className="pdf-editor-mark-content">{mark.text}</span> : mark.kind === 'image' && mark.src ? <img src={mark.src} alt="Inserted PDF image" draggable={false} /> : null}
+            {mark.kind === 'text' || mark.kind === 'signature' ? <span className="pdf-editor-mark-content">{mark.text}</span> : mark.kind === 'image' && mark.src ? <img src={mark.src} alt="Inserted PDF image" draggable={false} /> : mark.kind === 'shape' && mark.shapeKind ? <ShapeGlyph kind={mark.shapeKind} fill={mark.fill ? mark.fillColor : 'none'} stroke={mark.color} strokeWidth={mark.weight * 2.2} stretch style={{ width: '100%', height: '100%' }} /> : null}
             {state.selected === mark.id && ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(handle => <button key={handle} type="button" className={`pdf-editor-resize-handle is-${handle}`} aria-label={`Resize ${mark.kind} ${handle}`} onPointerDown={event => startGesture(event, mark, 'resize', handle)} onClick={event => event.stopPropagation()} />)}
             {state.selected === mark.id && <>
               <button type="button" className="pdf-editor-rotate-handle" style={{ left: 'calc(50% - 34px)' }} aria-label="Delete selected annotation" title="Delete" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeSelected() }}><Trash2 /></button>
@@ -370,31 +407,48 @@ export function PdfEditor() {
   const editPanel = <>
     <h3>Edit tools</h3>
     {error && <p className="file-error" role="alert">{error}</p>}
-    <ChipGroup label="Tool" value={tool} onChange={value => setTool(value as EditorTool)} options={[{ value: 'select', label: 'Select' }, { value: 'text', label: 'Text' }, { value: 'signature', label: 'Signature' }, { value: 'highlight', label: 'Highlight' }, { value: 'rectangle', label: 'Rectangle' }, { value: 'line', label: 'Line' }, { value: 'image', label: 'Image' }, { value: 'eraser', label: 'Eraser' }]} />
+    <ChipGroup label="Tool" value={tool} onChange={value => setTool(value as EditorTool)} options={[{ value: 'select', label: 'Select' }, { value: 'text', label: 'Text' }, { value: 'signature', label: 'Signature' }, { value: 'highlight', label: 'Highlight' }, { value: 'rectangle', label: 'Rectangle' }, { value: 'line', label: 'Line' }, { value: 'shape', label: 'Shapes' }, { value: 'image', label: 'Image' }, { value: 'eraser', label: 'Eraser' }]} />
     <input ref={imageInputRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-label="Upload an image for the PDF" onChange={event => { const chosen = event.currentTarget.files?.[0]; if (chosen) void loadImage(chosen); event.currentTarget.value = '' }} />
     {tool === 'image' && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => imageInputRef.current?.click()}><ImagePlus size={15} /> {imageSource ? 'Replace image' : 'Add image'}</button></div>}
+    {(tool === 'shape' || selectedMark?.kind === 'shape') && <>
+      <div className="img-field"><span>Shapes · tap to add to page centre</span>
+        <div role="group" aria-label="Add a shape" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(52px, 1fr))', gap: 6 }}>
+          {SHAPE_DEFS.map(def => <button key={def.kind} type="button" className={`img-chip${(selectedMark?.shapeKind ?? shapeKind) === def.kind ? ' is-active' : ''}`} aria-label={`Add ${def.label}`} title={`Add ${def.label}`} onClick={() => addShapeCentre(def.kind)} style={{ display: 'grid', justifyItems: 'center', gap: 2, padding: '7px 2px 5px' }}>
+            <ShapeGlyph kind={def.kind} fill={shapeFill} stroke={shapeStroke} strokeWidth={5} style={{ width: 26, height: 26 }} /><small>{def.label.replace(' rectangle', '')}</small>
+          </button>)}
+        </div>
+        <small>Or choose Shapes, then click anywhere on the page to place the selected shape there. Drag to move, 8 handles resize, round handle rotates, copy or delete on the preview.</small>
+      </div>
+      <div style={{ display: 'grid', gap: 12, marginBottom: 12 }}>
+        <ShapeColorChips label="Shape fill" value={selectedMark?.kind === 'shape' ? (selectedMark.fill ? selectedMark.fillColor : 'none') : shapeFill} onChange={value => { setShapeFill(value); if (selectedMark?.kind === 'shape') applySelected({ fillColor: value === 'none' ? selectedMark.fillColor : value, fill: value !== 'none' }) }} />
+        <ShapeColorChips label="Shape outline" value={selectedMark?.kind === 'shape' ? selectedMark.color : shapeStroke} onChange={value => { setShapeStroke(value); if (selectedMark?.kind === 'shape') applySelected({ color: value }) }} />
+      </div>
+    </>}
     {(editingKind === 'text' || editingKind === 'signature') && <label className="file-field"><span>Text</span><input value={selectedMark && (selectedMark.kind === 'text' || selectedMark.kind === 'signature') ? selectedMark.text : text} onChange={event => { setText(event.target.value); applySelected({ text: event.target.value }) }} placeholder={editingKind === 'signature' ? 'Your name' : 'Enter text'} aria-label="Text to add" /></label>}
     {(editingKind === 'text' || editingKind === 'signature') && <ChipGroup label={editingKind === 'signature' ? 'Signature font' : 'Font'} value={selectedMark?.fontFamily ?? (editingKind === 'signature' ? signatureFontFamily : fontFamily)} onChange={value => { const family = value as FontFamily; if (editingKind === 'signature') setSignatureFontFamily(family); else setFontFamily(family); applySelected({ fontFamily: family }) }} options={[{ value: 'Helvetica', label: 'Helvetica' }, { value: 'TimesRoman', label: 'Times' }, { value: 'Courier', label: 'Courier' }]} />}
     <label className="file-field"><span>Size · {selectedMark?.size ?? fontSize} pt</span><input type="range" min="8" max="72" value={selectedMark?.size ?? fontSize} onChange={event => { const size = Number(event.target.value); setFontSize(size); applySelected({ size }) }} aria-label="Text size" /></label>
     {selectedMark && <label className="file-field"><span>Opacity · {Math.round(selectedMark.opacity * 100)}%</span><input type="range" min="0.05" max="1" step="0.05" value={selectedMark.opacity} onChange={event => applySelected({ opacity: Number(event.target.value) })} aria-label="Selected element opacity" /></label>}
     {selectedMark && <label className="file-field"><span>Rotation · {Math.round(selectedMark.rotation)}°</span><input type="range" min="-180" max="180" value={Math.round(selectedMark.rotation)} onChange={event => applySelected({ rotation: Number(event.target.value) })} aria-label="Selected element rotation" /></label>}
     <div className="img-field"><span>Colour</span><div className="pdf-editor-swatches" role="group" aria-label="Colour">{colors.map((value, index) => <button key={value} type="button" className={`pdf-editor-swatch${(selectedMark?.color ?? color) === value ? ' is-active' : ''}`} aria-label={`Colour ${index + 1}`} aria-pressed={(selectedMark?.color ?? color) === value} onClick={() => { setColor(value); applySelected({ color: value }) }} style={{ backgroundColor: value }} />)}</div>
-      <label className="file-field"><span>Custom colour</span><input type="color" value={selectedMark?.color ?? color} onChange={event => { setColor(event.target.value); applySelected({ color: event.target.value }) }} aria-label="Choose custom annotation colour" /></label></div>
-    {(editingKind === 'rectangle' || editingKind === 'line') && <>
+      <label className="file-field"><span>Custom colour</span><input type="color" value={(selectedMark?.color ?? color) === 'none' ? '#17202b' : (selectedMark?.color ?? color)} onChange={event => { setColor(event.target.value); applySelected({ color: event.target.value }) }} aria-label="Choose custom annotation colour" /></label></div>
+    {(editingKind === 'rectangle' || editingKind === 'line' || editingKind === 'shape') && <>
       <label className="file-field"><span>Weight · {selectedMark?.weight ?? weight} pt</span><input type="range" min="1" max="12" value={selectedMark?.weight ?? weight} onChange={event => { const value = Number(event.target.value); setWeight(value); applySelected({ weight: value }) }} aria-label="Line weight" /></label>
       {editingKind === 'rectangle' && <><ChipGroup label="Fill" value={(selectedMark?.fill ?? fill) ? 'fill' : 'none'} onChange={value => { const next = value === 'fill'; setFill(next); applySelected({ fill: next }) }} options={[{ value: 'none', label: 'Transparent' }, { value: 'fill', label: 'Solid fill' }]} />
-      <label className="file-field"><span>Fill colour</span><input type="color" value={selectedMark?.fillColor ?? fillColor} onChange={event => { setFillColor(event.target.value); applySelected({ fillColor: event.target.value }) }} aria-label="Choose shape fill colour" /></label></>}
+      <label className="file-field"><span>Fill colour</span><input type="color" value={(selectedMark?.fillColor ?? fillColor) === 'none' ? '#d8b66e' : (selectedMark?.fillColor ?? fillColor)} onChange={event => { setFillColor(event.target.value); applySelected({ fillColor: event.target.value }) }} aria-label="Choose shape fill colour" /></label></>}
     </>}
     {(editingKind === 'text' || editingKind === 'signature') && <>
       <ChipGroup label="Style" value={`${(selectedMark?.bold ?? bold) ? 'b' : ''}${(selectedMark?.italic ?? italic) ? 'i' : ''}` || 'plain'} onChange={value => { const nextBold = value.includes('b'); const nextItalic = value.includes('i'); setBold(nextBold); setItalic(nextItalic); applySelected({ bold: nextBold, italic: nextItalic }) }} options={[{ value: 'plain', label: 'Plain' }, { value: 'b', label: 'Bold' }, { value: 'i', label: 'Italic' }, { value: 'bi', label: 'Bold italic' }]} />
       <ChipGroup label="Text background" value={(selectedMark?.textBackground ?? textBackground) ? 'solid' : 'transparent'} onChange={value => { const next = value === 'solid'; setTextBackground(next); applySelected({ textBackground: next }) }} options={[{ value: 'transparent', label: 'Transparent' }, { value: 'solid', label: 'Solid colour' }]} />
-      {(selectedMark?.textBackground ?? textBackground) && <label className="file-field"><span>Background colour</span><input type="color" value={selectedMark?.fillColor ?? fillColor} onChange={event => { setFillColor(event.target.value); applySelected({ fillColor: event.target.value }) }} aria-label="Choose text background colour" /></label>}
+      {(selectedMark?.textBackground ?? textBackground) && <label className="file-field"><span>Background colour</span><input type="color" value={(selectedMark?.fillColor ?? fillColor) === 'none' ? '#d8b66e' : (selectedMark?.fillColor ?? fillColor)} onChange={event => { setFillColor(event.target.value); applySelected({ fillColor: event.target.value }) }} aria-label="Choose text background colour" /></label>}
     </>}
     <div className="img-action-row">
       <button type="button" className="img-secondary" onClick={undo} disabled={!history.length}><Undo2 size={15} /> Undo</button>
       <button type="button" className="img-secondary" onClick={redo} disabled={!future.length}><Redo2 size={15} /> Redo</button>
       <button type="button" className="img-secondary" onClick={duplicateSelected} disabled={!state.selected}><Copy size={15} /> Copy</button>
       <button type="button" className="img-secondary" onClick={removeSelected} disabled={!state.selected}><Trash2 size={15} /> Delete</button>
+      <button type="button" className="img-secondary" disabled={!selectedMark} onClick={() => selectedMark && patchMark(selectedMark.id, { x: (1 - selectedMark.w) / 2, y: (1 - selectedMark.h) / 2 })}>Centre</button>
+      <button type="button" className="img-secondary" disabled={!state.selected} onClick={() => reorderSelected(1)}>Bring forward</button>
+      <button type="button" className="img-secondary" disabled={!state.selected} onClick={() => reorderSelected(-1)}>Send backward</button>
     </div>
     <p className="img-note">Choose a tool, then click the page to place it. Drag any addition to move it, use its 8 handles to resize, the round handle to rotate, copy or delete. Click empty page area with Select to deselect. Double-click text to edit it. Centre guides appear while an addition is centred and never export.</p>
     {pages.length > 0 && <><h3>Pages</h3><nav className="pdf-editor-thumbnails" aria-label="PDF pages">{pages.map(item => <button type="button" key={item.page} className={page === item.page ? 'is-active' : ''} onClick={() => setPage(item.page)} aria-current={page === item.page ? 'page' : undefined}><img src={item.src} alt={`Page ${item.page} preview`} /><span>Page {item.page}</span></button>)}</nav></>}
@@ -466,7 +520,7 @@ export function PdfEditor() {
       <FullPreviewFrame width={currentPage.width} height={currentPage.height} className="img-full-frame-pdf">
         <img src={viewerSrc || currentPage.src} alt={`PDF page ${page} full preview`} />
         <div className="pdf-editor-mark-layer">{state.marks.filter(mark => mark.page === page).map(mark => <div key={mark.id} className={`pdf-editor-mark pdf-editor-mark-${mark.kind}`} style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%`, color: mark.color, backgroundColor: mark.kind === 'highlight' ? `${mark.color}52` : mark.kind === 'rectangle' && mark.fill ? mark.fillColor : (mark.kind === 'text' || mark.kind === 'signature') && mark.textBackground ? mark.fillColor : undefined, border: mark.kind === 'rectangle' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, borderTop: mark.kind === 'line' ? `${Math.max(1, mark.weight)}px solid ${mark.color}` : undefined, fontFamily: mark.fontFamily === 'TimesRoman' ? 'Georgia, "Times New Roman", serif' : mark.fontFamily === 'Courier' ? 'Courier New, monospace' : 'Arial, Helvetica, sans-serif', fontSize: `${Math.max(8, mark.size)}px`, transform: mark.rotation ? `rotate(${mark.rotation}deg)` : undefined, fontWeight: mark.bold ? 'bold' : undefined, fontStyle: mark.italic ? 'italic' : undefined, opacity: mark.opacity, pointerEvents: 'none' }}>
-          {mark.kind === 'text' || mark.kind === 'signature' ? <span className="pdf-editor-mark-content">{mark.text}</span> : mark.kind === 'image' && mark.src ? <img src={mark.src} alt="" draggable={false} /> : null}
+          {mark.kind === 'text' || mark.kind === 'signature' ? <span className="pdf-editor-mark-content">{mark.text}</span> : mark.kind === 'image' && mark.src ? <img src={mark.src} alt="" draggable={false} /> : mark.kind === 'shape' && mark.shapeKind ? <ShapeGlyph kind={mark.shapeKind} fill={mark.fill ? mark.fillColor : 'none'} stroke={mark.color} strokeWidth={mark.weight * 2.2} stretch style={{ width: '100%', height: '100%' }} /> : null}
         </div>)}</div>
       </FullPreviewFrame>
     </ImageFullPreview>}
