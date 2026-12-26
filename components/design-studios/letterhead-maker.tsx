@@ -360,7 +360,9 @@ export function LetterheadMaker() {
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(false)
   const [appOpen, setAppOpen] = useState(false)
   // Owner 2026-12-25: app view is the default on mobile only; Close app returns to the page/SEO content. Desktop unchanged.
-  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setActivePanel(current => current || 'templates'); } }, [])
+  // Owner 2026-12-26: mobile App view starts with all control windows CLOSED
+  // (preview + bottom rail only); tapping a rail option opens it. Desktop unchanged.
+  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
   useMobileAppShell(appOpen, activePanel, '.letterhead-floating-content')
   const appSteps = ['templates', 'identity', 'assets', 'style', 'layout', 'letter', 'export'] as const
@@ -620,7 +622,7 @@ export function LetterheadMaker() {
         <button type="button" className="studio-icon-button" aria-label="Undo" title="Undo" disabled={!historyPast.length && !historyPending} onClick={undoDesign}><Undo2/></button>
         <button type="button" className="studio-icon-button" aria-label="Redo" title="Redo" disabled={!historyFuture.length} onClick={redoDesign}><Redo2/></button>
         <label className="studio-name-input"><span className="sr-only">Project name</span><input value={projectName} onChange={event => setProjectName(event.target.value)} aria-label="Project name" /></label>
-        {appOpen && <button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-pressed={previewCollapsed}>{previewCollapsed ? <ChevronDown size={14}/> : <ChevronUp size={14}/>} {previewCollapsed ? 'Show preview' : 'Hide preview'}</button>}<button type="button" className="doc-app-toggle" onClick={() => { if (!appOpen && !activePanel) setActivePanel('templates'); setAppOpen(v => !v) }} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={14}/> : <Maximize2 size={14}/>} {appOpen ? 'Close app' : 'App view'}</button><button type="button" className="studio-secondary" onClick={() => void saveNamedProject()}><Save size={15}/> Save</button>
+        {appOpen && <button type="button" className="doc-preview-toggle" onClick={() => setPreviewCollapsed(v => !v)} aria-pressed={previewCollapsed}>{previewCollapsed ? <ChevronDown size={14}/> : <ChevronUp size={14}/>} {previewCollapsed ? 'Show preview' : 'Hide preview'}</button>}<button type="button" className="doc-app-toggle" onClick={() => setAppOpen(v => !v)} aria-pressed={appOpen}>{appOpen ? <Minimize2 size={14}/> : <Maximize2 size={14}/>} {appOpen ? 'Close app' : 'App view'}</button><button type="button" className="studio-secondary" onClick={() => void saveNamedProject()}><Save size={15}/> Save</button>
         <button type="button" className="studio-primary" onClick={() => { setMobilePanelExpanded(false); setActivePanel('export') }} aria-label="Open export and saved work options"><Download size={15}/> Export</button>
       </div>
     </div>

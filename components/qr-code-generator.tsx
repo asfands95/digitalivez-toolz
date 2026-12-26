@@ -125,7 +125,9 @@ export function QrCodeGenerator() {
   const [tab, setTab] = useState<'content' | 'design' | 'logo' | 'download'>('content')
   const [appOpen, setAppOpen] = useState(false)
   // Owner 2026-12-25: app view is the default on mobile only; Close app returns to the page/SEO content. Desktop unchanged.
-  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); } }, [])
+  // Owner 2026-12-26: mobile App view starts with the control window CLOSED
+  // (preview + bottom rail only); tapping a rail option opens it. Desktop unchanged (panel open).
+  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setPanelOpen(false); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelExpanded, setPanelExpanded] = useState(false)

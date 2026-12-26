@@ -78,7 +78,9 @@ export function ReceiptGenerator() {
   const [previewZoom, setPreviewZoom] = useState(100)
   const [appOpen, setAppOpen] = useState(false)
   // Owner 2026-12-25: app view is the default on mobile only; Close app returns to the page/SEO content. Desktop unchanged.
-  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); } }, [])
+  // Owner 2026-12-26: mobile App view starts with the control window CLOSED
+  // (preview + bottom rail only); tapping a rail option opens it. Desktop unchanged (panel open).
+  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setPanelOpen(false); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(true)
@@ -395,7 +397,7 @@ export function ReceiptGenerator() {
     </div>
     <div className="receipt-workspace">
       <nav className="receipt-rail" aria-label="Receipt tools">
-        {tabs.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={tab === item.id ? 'is-active' : ''} aria-pressed={panelOpen && tab === item.id} aria-expanded={panelOpen && tab === item.id} onClick={() => selectTab(item.id)}><Icon size={17} /><span>{item.label}</span></button> })}
+        {tabs.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={panelOpen && tab === item.id ? 'is-active' : ''} aria-pressed={panelOpen && tab === item.id} aria-expanded={panelOpen && tab === item.id} onClick={() => selectTab(item.id)}><Icon size={17} /><span>{item.label}</span></button> })}
       </nav>
 
       <aside className="receipt-stage" aria-label="Live receipt preview">

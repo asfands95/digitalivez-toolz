@@ -38,7 +38,9 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelExpanded, setPanelExpanded] = useState(false)
   // Default App view on mobile only (owner); desktop is unchanged.
-  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) setAppOpen(true) }, [])
+  // Owner 2026-12-26: mobile App view starts with the control window CLOSED
+  // (preview + bottom rail only); tapping a rail option opens it. Desktop unchanged (panel open).
+  useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setPanelOpen(false) } }, [])
   useMobileAppShell(appOpen, activePanel, '.img-panel-scroll')
   const stepIndex = Math.max(0, panels.findIndex(panel => panel.id === activePanel))
   const goStep = (direction: number) => {
