@@ -490,7 +490,8 @@ export async function drawImageWatermark(context: CanvasRenderingContext2D, widt
 }
 
 export type ImageAdjustments = { brightness?: number; contrast?: number; saturation?: number; grayscale?: number; blur?: number }
-export type ImageOperationOptions = { shapes?: ShapeAnnotation[]; adjustments?: ImageAdjustments; watermark?: ImageWatermark; output: string; quality: number; targetBytes?: number; onProgress?: ProgressUpdate; width?: number; height?: number; crop?: { x: number; y: number; width: number; height: number }; background?: string; tolerance?: number; edge?: number; fitMode?: 'fit' | 'fill'; offsetX?: number; offsetY?: number; mode?: 'compress' | 'resize' | 'convert' | 'crop' | 'remove-background' | 'social' }
+export type AlphaMask = { alpha: Uint8Array; width: number; height: number }
+export type ImageOperationOptions = { shapes?: ShapeAnnotation[]; adjustments?: ImageAdjustments; watermark?: ImageWatermark; output: string; quality: number; targetBytes?: number; onProgress?: ProgressUpdate; width?: number; height?: number; crop?: { x: number; y: number; width: number; height: number }; background?: string; tolerance?: number; edge?: number; alphaMask?: AlphaMask; fitMode?: 'fit' | 'fill'; offsetX?: number; offsetY?: number; mode?: 'compress' | 'resize' | 'convert' | 'crop' | 'remove-background' | 'social' }
 
 export async function processImage(file: File, options: ImageOperationOptions): Promise<LocalOutput> {
   const image = await decodeImage(file)
@@ -534,7 +535,8 @@ export async function processImage(file: File, options: ImageOperationOptions): 
     context.drawImage(image, 0, 0)
   }
   if (canvas.width * canvas.height > 64_000_000) { image.close(); throw new Error('That output is larger than 64 megapixels, which browsers cannot encode reliably. Choose smaller dimensions.') }
-  if (options.mode === 'remove-background') removeBackground(context, canvas.width, canvas.height, options.tolerance || 40, options.edge || 12, options.background || 'transparent')
+  if (options.mode === 'remove-background' && options.alphaMask) applyAlphaMask(context, canvas.width, canvas.height, options.alphaMask, options.edge ?? 18, options.background || 'transparent')
+  else if (options.mode === 'remove-background') removeBackground(context, canvas.width, canvas.height, options.tolerance || 40, options.edge || 12, options.background || 'transparent')
   // Watermark is drawn before encoding, so compression targets and quality
   // measurements include it exactly as downloaded.
   context.filter = 'none'
@@ -590,6 +592,65 @@ export async function processImage(file: File, options: ImageOperationOptions): 
   canvas.height = 0
   if (outputCanvas !== canvas) { outputCanvas.width = 0; outputCanvas.height = 0 }
   return { name: retainedOriginal ? file.name : `${stem}-${options.mode || 'processed'}.${extension}`, blob, kind: 'image', compressionStatus }
+}
+
+/** Composite an AI alpha mask (at model resolution) onto the
+ *  original-resolution image already drawn on the canvas. The mask is
+ *  scaled up with high-quality smoothing, so hair-level matte values are
+ *  preserved; `edge` (1-80, default 18) adds a small extra feather blur
+ *  that scales with image size. A replacement colour is painted behind
+ *  the cut-out; 'transparent' leaves real alpha for PNG/WebP. */
+function applyAlphaMask(context: CanvasRenderingContext2D, width: number, height: number, mask: AlphaMask, edge: number, background: string) {
+  if (mask.alpha.length < mask.width * mask.height) throw new Error('The AI mask was incomplete. Try again, or use Solid color mode.')
+  const maskCanvas = document.createElement('canvas')
+  maskCanvas.width = mask.width
+  maskCanvas.height = mask.height
+  const maskContext = maskCanvas.getContext('2d')
+  if (!maskContext) throw new Error('Your browser could not apply the AI cut-out.')
+  const maskPixels = maskContext.createImageData(mask.width, mask.height)
+  for (let pixel = 0, target = 0; pixel < mask.width * mask.height; pixel += 1, target += 4) {
+    maskPixels.data[target] = 255
+    maskPixels.data[target + 1] = 255
+    maskPixels.data[target + 2] = 255
+    maskPixels.data[target + 3] = mask.alpha[pixel]
+  }
+  maskContext.putImageData(maskPixels, 0, 0)
+  const feather = Math.min(8, Math.max(0, edge) / 80 * Math.max(width, height) / 1000)
+  context.save()
+  context.globalCompositeOperation = 'destination-in'
+  context.imageSmoothingEnabled = true
+  context.imageSmoothingQuality = 'high'
+  if (feather >= 0.25) {
+    // Blur on a padded canvas so subjects touching the image border do
+    // not fade out at the edges; older browsers without canvas filter
+    // simply ignore it and keep the smoothed mask.
+    const pad = Math.ceil(feather * 3)
+    const padded = document.createElement('canvas')
+    padded.width = width + pad * 2
+    padded.height = height + pad * 2
+    const paddedContext = padded.getContext('2d')
+    if (paddedContext) {
+      paddedContext.imageSmoothingEnabled = true
+      paddedContext.imageSmoothingQuality = 'high'
+      paddedContext.filter = `blur(${feather}px)`
+      paddedContext.drawImage(maskCanvas, pad, pad, width, height)
+      context.drawImage(padded, -pad, -pad)
+    } else {
+      context.drawImage(maskCanvas, 0, 0, width, height)
+    }
+    padded.width = 0
+    padded.height = 0
+  } else {
+    context.drawImage(maskCanvas, 0, 0, width, height)
+  }
+  if (background !== 'transparent') {
+    context.globalCompositeOperation = 'destination-over'
+    context.fillStyle = background
+    context.fillRect(0, 0, width, height)
+  }
+  context.restore()
+  maskCanvas.width = 0
+  maskCanvas.height = 0
 }
 
 function removeBackground(context: CanvasRenderingContext2D, width: number, height: number, tolerance: number, edge: number, background: string) {

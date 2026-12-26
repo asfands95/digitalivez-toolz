@@ -118,28 +118,39 @@
 .img-compare-slider{position:absolute;inset:auto 0 0 0;z-index:4;width:100%;min-height:36px;accent-color:#c4a46c;cursor:ew-resize}
 .img-seo-wrap{width:100%;max-width:1108px;margin:0 auto}
 
-/* Full preview — identical to letterhead (white toolbar) */
-.img-full-preview{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:74px 20px 30px;color:#1e293b;background:#eef1f5}
+/* Full preview — identical to letterhead (white toolbar). Toolbar in
+   flow above a contained stage (owner 2026-12-27): the artwork/video can
+   never paint over the header or close button, however tall it is or
+   however far the toolbar wraps on mobile. The stage takes the height
+   left below the toolbar, sizes the frame from its own box (container
+   units), and clips zoom overflow inside itself. */
+.img-full-preview{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:0;overflow:hidden;color:#1e293b;background:#eef1f5}
 .img-full-preview.preview-checkerboard{background-color:#fff;background-image:linear-gradient(45deg,#e7e9ed 25%,transparent 25%),linear-gradient(-45deg,#e7e9ed 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e7e9ed 75%),linear-gradient(-45deg,transparent 75%,#e7e9ed 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0}
 .img-full-preview.preview-white{background:#fff}
 .img-full-preview.preview-contrast{background:#d1d5db}
 .img-full-preview.preview-dark{background:#142338;color:#e2e8f0}
-.img-full-toolbar{position:absolute;top:0;left:0;right:0;min-height:58px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,.96);border-bottom:1px solid #dfe3e9;color:#1e293b;flex-wrap:wrap}
-.img-full-toolbar strong{font-size:13px}
+.img-full-toolbar{position:relative;z-index:2;flex:none;width:100%;min-height:58px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,.98);border-bottom:1px solid #dfe3e9;color:#1e293b;flex-wrap:wrap}
+.img-full-toolbar strong{min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .img-full-background,.img-full-zoom{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.img-full-background button,.img-full-zoom button{min-height:34px;padding:6px 11px;border:1px solid #d8dee8;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:700;cursor:pointer}
+.img-full-background button,.img-full-zoom button,.img-full-close{min-height:38px;padding:6px 11px;border:1px solid #d8dee8;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:700;cursor:pointer}
 .img-full-background button.is-active{background:#142338;border-color:#142338;color:#fff}
 .img-full-zoom span{min-width:44px;text-align:center;font-size:12px;font-weight:750}
-.img-full-art{max-width:92vw;max-height:76vh;display:grid;place-items:center;transform-origin:center;transition:transform .16s ease}
-.img-full-art img{max-width:92vw;max-height:76vh;object-fit:contain;filter:drop-shadow(0 10px 20px rgba(16,24,40,.22))}
-.img-full-frame{position:relative;width:min(92vw,calc(76vh * var(--img-ar,1.333)));max-width:92vw;max-height:76vh;overflow:hidden;background:#fff;box-shadow:0 10px 28px rgba(16,24,40,.22);container-type:inline-size}
+.img-full-close{display:grid;place-items:center;flex:none;width:44px;min-width:44px;height:44px;min-height:44px;padding:0}
+.img-full-close:hover{background:#fff8e9;border-color:#e4d3ad;color:#785316}
+.img-full-stage{--full-pad-x:20px;--full-pad-y:16px;position:relative;z-index:0;flex:1 1 auto;min-height:0;min-width:0;width:100%;padding:var(--full-pad-y) var(--full-pad-x);display:grid;place-items:center;overflow:hidden;container-type:size}
+.img-full-art{width:100%;height:100%;min-height:0;display:grid;place-items:center;transform-origin:center;transition:transform .16s ease}
+.img-full-art img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 10px 20px rgba(16,24,40,.22))}
+.img-full-art>.pdf-full-frame{max-width:100%;max-height:100%}
+/* Subtract stage padding so the frame fits the stage content box whether
+   container units resolve against the border or content box. */
+.img-full-frame{position:relative;z-index:0;width:min(calc(100cqw - var(--full-pad-x) * 2),calc((100cqh - var(--full-pad-y) * 2) * var(--img-ar,1.333)));max-width:100%;max-height:100%;overflow:hidden;background:#fff;box-shadow:0 10px 28px rgba(16,24,40,.22);container-type:inline-size}
 .img-full-frame>img{display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;filter:none}
 .img-full-frame-fill>img{object-fit:fill}
 .img-full-frame .wm-overlay-static{position:absolute;z-index:5;pointer-events:none;transform-origin:center}
 .img-full-frame .wm-overlay-text{font-size:10.5cqw;color:#fff;text-shadow:0 1px 8px rgba(20,35,54,.45);white-space:nowrap;font-weight:800;letter-spacing:.08em}
 .img-full-frame .wm-overlay-image{width:34cqw;max-height:60cqh;object-fit:contain}
 .img-full-frame-pdf .wm-overlay-text{color:#667085;text-shadow:none}
-.img-full-preview>p{position:absolute;bottom:10px;margin:0;font-size:12px}
+.img-full-preview>p{flex:none;margin:0;padding:2px 16px calc(10px + env(safe-area-inset-bottom));font-size:12px;text-align:center}
 
 /* Mobile: bottom nav; default App view is a fixed 100dvh shell */
 @media(max-width:900px){
@@ -167,8 +178,15 @@
   .img-studio.is-mobile-app .img-step-nav button:last-child{border-color:#142338;background:#142338;color:#fff}
   .img-studio.is-mobile-app .img-step-nav button:disabled{opacity:.4}
   .img-studio.is-mobile-app .img-step-nav span{font-size:11px;font-weight:700;color:#647482;text-align:center}
-  .img-full-preview{padding:118px 10px 28px}
-  .img-full-art img{max-height:62vh}
+  /* Title + close share the first toolbar row; background/zoom wrap
+     below them, and the stage shrinks to whatever height is left. */
+  .img-full-toolbar{padding:8px 10px;gap:8px}
+  .img-full-toolbar strong{order:1;flex:1 1 auto}
+  .img-full-close{order:2}
+  .img-full-background{order:3;flex:1 1 100%}
+  .img-full-zoom{order:4;flex:1 1 100%}
+  .img-full-background button,.img-full-zoom button{min-height:40px}
+  .img-full-stage{--full-pad-x:10px;--full-pad-y:10px}
 }
 @media(max-width:560px){
   .img-studio-mark{display:none}

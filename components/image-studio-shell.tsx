@@ -155,6 +155,14 @@ export function FullPreviewButton({ onClick, label = 'Full preview' }: { onClick
  * Full preview identical to the letterhead studio: white toolbar,
  * background selector, Fit, zoom in/out, reset, Esc (or the close button)
  * to return. The artwork is shown complete at its true aspect ratio.
+ *
+ * Layout (owner 2026-12-27, video tools): the toolbar is in normal flow
+ * above a contained stage — never absolutely positioned over the artwork.
+ * A tall/portrait video previously overflowed the centred stage and
+ * painted over the header/close (the transformed art layer stacks above
+ * an unpositioned-z toolbar). Now the stage is the flex remainder below
+ * the toolbar, clips zoom overflow, and the close button sits in the
+ * toolbar's first row on mobile, always visible and tappable.
  */
 export function ImageFullPreview({ title, caption, onClose, children }: {
   title: string
@@ -165,7 +173,7 @@ export function ImageFullPreview({ title, caption, onClose, children }: {
   const [background, setBackground] = useState<'checkerboard' | 'white' | 'contrast' | 'dark'>('checkerboard')
   const [zoom, setZoom] = useState(100)
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
@@ -181,10 +189,12 @@ export function ImageFullPreview({ title, caption, onClose, children }: {
         <span aria-live="polite">{zoom}%</span>
         <button type="button" aria-label="Zoom in" onClick={() => setZoom(value => Math.min(300, value + 10))}><Plus size={15} /></button>
         <button type="button" onClick={() => setZoom(100)}>Reset zoom</button>
-        <button type="button" className="img-full-close" aria-label="Close full preview" onClick={onClose}><X size={16} /></button>
       </div>
+      <button type="button" className="img-full-close" aria-label="Close full preview" title="Close (Esc)" onClick={onClose}><X size={18} /></button>
     </div>
-    <div className="img-full-art" style={{ transform: `scale(${zoom / 100})` }}>{children}</div>
+    <div className="img-full-stage">
+      <div className="img-full-art" style={{ transform: `scale(${zoom / 100})` }}>{children}</div>
+    </div>
     <p>{caption ? `${caption} ` : ''}Press Esc to close.</p>
   </div>
 }

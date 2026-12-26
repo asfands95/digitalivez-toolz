@@ -654,7 +654,7 @@ export function VideoTrimmer() {
       {panel === 'upload' ? uploadPanel : panel === 'trim' ? trimPanel : panel === 'audio' ? audioPanel : exportPanel}
     </ImageStudioShell>
     {fullPreviewOpen && (showingResult ? resultUrl : previewUrl) && <ImageFullPreview title="Video Trimmer — full preview" caption={showingResult ? 'Trimmed clip at its true proportions.' : 'Original video at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
-      <FullPreviewFrame width={metadata?.width || 16} height={metadata?.height || 9}>
+      <FullPreviewFrame width={metadata?.width || 16} height={metadata?.height || 9} className="vid-full-frame">
         <video src={showingResult ? resultUrl : previewUrl} controls playsInline preload="metadata" aria-label="Video full preview" />
       </FullPreviewFrame>
     </ImageFullPreview>}
