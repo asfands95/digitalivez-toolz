@@ -502,6 +502,17 @@ export function StampGenerator() {
   function commitDimension(axis: 'width' | 'height') {
     const draft = axis === 'width' ? widthInput : heightInput
     const value = Math.min(100, Math.max(10, Number(draft) || design[axis]))
+    if (aspectLocked) {
+      // Committing a clamped/partial entry must keep the locked aspect ratio,
+      // exactly as live typing does, instead of resizing one axis alone.
+      const aspect = design.width / design.height
+      const width = Math.min(100, Math.max(10, axis === 'width' ? value : value * aspect))
+      const height = Math.min(100, Math.max(10, axis === 'height' ? value : value / aspect))
+      setWidthInput(String(Number(width.toFixed(1))))
+      setHeightInput(String(Number(height.toFixed(1))))
+      if (design.width !== width || design.height !== height) updateDesign({ width, height })
+      return
+    }
     if (design[axis] !== value) updateDesign({ [axis]: value })
     if (axis === 'width') setWidthInput(String(value))
     else setHeightInput(String(value))

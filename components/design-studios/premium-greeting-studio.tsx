@@ -726,6 +726,19 @@ function wrapMixedLines(
     const flush = () => { if (line) result.push({ text: line, direction }); line = '' }
     for (const token of tokens) {
       const nextDirection = isRTL(token) ? 'rtl' : 'ltr'
+      ctx.font = fontForDirection(nextDirection)
+      if (ctx.measureText(token).width > maxWidth) {
+        // A single long word/URL must wrap inside the card instead of
+        // overflowing both edges; chunk it without inserting spaces.
+        flush(); direction = nextDirection
+        let chunk = ''
+        for (const character of token) {
+          if (chunk && ctx.measureText(chunk + character).width > maxWidth) { result.push({ text: chunk, direction }); chunk = character }
+          else chunk += character
+        }
+        line = chunk
+        continue
+      }
       if (line && nextDirection !== direction) flush()
       direction = nextDirection
       ctx.font = fontForDirection(direction)
