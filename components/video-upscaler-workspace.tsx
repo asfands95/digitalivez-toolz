@@ -606,7 +606,7 @@ export function VideoUpscalerWorkspace() {
       {panel === 'upload' ? uploadPanel : panel === 'enhance' ? enhancePanel : panel === 'audio' ? audioPanel : exportPanel}
     </ImageStudioShell>
     {fullPreviewOpen && (showingResult ? resultUrl : sourceUrl) && <ImageFullPreview title="AI Video Upscaler — full preview" caption={showingResult ? 'Enhanced video at its true proportions.' : 'Original video at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
-      <FullPreviewFrame width={metadata ? metadata.width * (showingResult ? factor : 1) : 16} height={metadata ? metadata.height * (showingResult ? factor : 1) : 9}>
+      <FullPreviewFrame width={metadata ? metadata.width * (showingResult ? factor : 1) : 16} height={metadata ? metadata.height * (showingResult ? factor : 1) : 9} className="vid-full-frame">
         <video src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label="Video full preview" />
       </FullPreviewFrame>
     </ImageFullPreview>}

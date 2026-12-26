@@ -9,12 +9,13 @@ import { WatermarkPositioner } from '@/components/watermark-positioner'
 import { WatermarkControls, WatermarkOverlay, defaultWatermark, hasWatermark, type WatermarkValue } from '@/components/watermark'
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
 import { ShapePackControls, ShapePackOverlay, type ShapeAnnotation } from '@/components/shape-pack'
+import { runBgRemoval, type BgRemovalMode } from '@/components/bg-remover-worker-client'
 import { addPdfPageNumbers, applyShapesToPdf, applyStudioWatermarkToPdf, canEncode, compressPdf, countPdfPages, imageDimensions, imagesToPdf, inspectPdf, makeFavicons, renderPdfPagePreview, mergePdfs, pdfToJpg, processImage, rotatePdf, sniffImageType, splitPdf, zipOutputs, type ImageOperationOptions, type LocalOutput, type PdfPagePreview, type ProgressUpdate } from '@/lib/browser-file-processing'
 
 const PDF_ACCEPT = '.pdf,application/pdf'
 const IMAGE_ACCEPT = '.jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif'
 const PAGE_TOOLS = new Set(['split-pdf', 'pdf-to-jpg', 'rotate-pdf', 'add-page-numbers', 'pdf-watermark'])
-const MULTI_TOOLS = new Set(['merge-pdf', 'jpg-to-pdf', 'image-compressor', 'image-converter'])
+const MULTI_TOOLS = new Set(['merge-pdf', 'jpg-to-pdf', 'image-compressor', 'image-converter', 'background-remover'])
 const PDF_STUDIO_SLUGS = new Set(['merge-pdf', 'split-pdf', 'compress-pdf', 'jpg-to-pdf', 'pdf-to-jpg', 'rotate-pdf', 'add-page-numbers', 'pdf-watermark'])
 const IMAGE_STUDIO_SLUGS = new Set(['background-remover', 'favicon-generator', 'image-compressor', 'image-converter', 'image-cropper', 'image-resizer', 'image-to-base64', 'social-media-resizer'])
 const FAVICON_SIZE_OPTIONS = [16, 32, 48, 64, 128, 180, 192, 512]
@@ -137,7 +138,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [quality, setQuality] = useState(0.78)
   const [compression, setCompression] = useState<'low' | 'medium' | 'high'>('medium')
   const [formats, setFormats] = useState<string[]>(['jpeg', 'png', 'webp'])
-  const [outputFormat, setOutputFormat] = useState('webp')
+  const [outputFormat, setOutputFormat] = useState(slug === 'background-remover' ? 'png' : 'webp')
   const [pageSize, setPageSize] = useState<'a4' | 'letter' | 'fit'>('a4')
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait')
   const [margin, setMargin] = useState(10)
@@ -166,6 +167,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [resizeHeight, setResizeHeight] = useState(800)
   const [keepRatio, setKeepRatio] = useState(true)
   const [resizeMode, setResizeMode] = useState<'dimensions' | 'percentage'>('dimensions')
+  const [backgroundMode, setBackgroundMode] = useState<BgRemovalMode | 'solid'>('people')
+  const bgAbortRef = useRef<AbortController | null>(null)
   const [backgroundTolerance, setBackgroundTolerance] = useState(45)
   const [backgroundEdge, setBackgroundEdge] = useState(18)
   const [backgroundReplacement, setBackgroundReplacement] = useState('transparent')
@@ -211,7 +214,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   // Undo/redo for every studio tool (owner 2026-12-26): snapshot all
   // user-editable settings/selection (never files, outputs or status),
   // coalescing rapid changes (sliders, drags, typing) over ~600ms.
-  const settingsSnapshot = { selectedPages, pageRange, rotations, quality, compression, formats, outputFormat, pageSize, orientation, margin, scaling, resolution, pageNumberStart, numberPosition, numberAlign, numberSize, numberColor, numberFormat, numberOpacity, watermarkType, watermarkText, watermarkX, watermarkY, watermarkSize, watermarkColor, watermarkOpacity, watermarkRotation, watermarkPosition, rangeInput, compressionTargetMode, compressionReduction, compressionTargetKb, compressionMaxQuality, resizeWidth, resizeHeight, keepRatio, resizeMode, backgroundTolerance, backgroundEdge, backgroundReplacement, backgroundColor, jpegBackground, base64Mode, base64Input, base64Wrap, socialPreset, socialPlatform, socialFit, socialX, socialY, socialBackground, cropAspect, crop, studioWatermark, shapes, selectedShape, faviconSizes, faviconBackground, faviconPadding, faviconMask, splitMode, pdfImageFormat, compressGray, jpgBackground, adjust }
+  const settingsSnapshot = { selectedPages, pageRange, rotations, quality, compression, formats, outputFormat, pageSize, orientation, margin, scaling, resolution, pageNumberStart, numberPosition, numberAlign, numberSize, numberColor, numberFormat, numberOpacity, watermarkType, watermarkText, watermarkX, watermarkY, watermarkSize, watermarkColor, watermarkOpacity, watermarkRotation, watermarkPosition, rangeInput, compressionTargetMode, compressionReduction, compressionTargetKb, compressionMaxQuality, resizeWidth, resizeHeight, keepRatio, resizeMode, backgroundMode, backgroundTolerance, backgroundEdge, backgroundReplacement, backgroundColor, jpegBackground, base64Mode, base64Input, base64Wrap, socialPreset, socialPlatform, socialFit, socialX, socialY, socialBackground, cropAspect, crop, studioWatermark, shapes, selectedShape, faviconSizes, faviconBackground, faviconPadding, faviconMask, splitMode, pdfImageFormat, compressGray, jpgBackground, adjust }
   type SettingsSnapshot = typeof settingsSnapshot
   const [undoPast, setUndoPast] = useState<SettingsSnapshot[]>([])
   const [undoFuture, setUndoFuture] = useState<SettingsSnapshot[]>([])
@@ -241,7 +244,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     settingsTimer.current = timer
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPages, pageRange, rotations, quality, compression, formats, outputFormat, pageSize, orientation, margin, scaling, resolution, pageNumberStart, numberPosition, numberAlign, numberSize, numberColor, numberFormat, numberOpacity, watermarkType, watermarkText, watermarkX, watermarkY, watermarkSize, watermarkColor, watermarkOpacity, watermarkRotation, watermarkPosition, rangeInput, compressionTargetMode, compressionReduction, compressionTargetKb, compressionMaxQuality, resizeWidth, resizeHeight, keepRatio, resizeMode, backgroundTolerance, backgroundEdge, backgroundReplacement, backgroundColor, jpegBackground, base64Mode, base64Input, base64Wrap, socialPreset, socialPlatform, socialFit, socialX, socialY, socialBackground, cropAspect, crop, studioWatermark, shapes, selectedShape, faviconSizes, faviconBackground, faviconPadding, faviconMask, splitMode, pdfImageFormat, compressGray, jpgBackground, adjust])
+  }, [selectedPages, pageRange, rotations, quality, compression, formats, outputFormat, pageSize, orientation, margin, scaling, resolution, pageNumberStart, numberPosition, numberAlign, numberSize, numberColor, numberFormat, numberOpacity, watermarkType, watermarkText, watermarkX, watermarkY, watermarkSize, watermarkColor, watermarkOpacity, watermarkRotation, watermarkPosition, rangeInput, compressionTargetMode, compressionReduction, compressionTargetKb, compressionMaxQuality, resizeWidth, resizeHeight, keepRatio, resizeMode, backgroundMode, backgroundTolerance, backgroundEdge, backgroundReplacement, backgroundColor, jpegBackground, base64Mode, base64Input, base64Wrap, socialPreset, socialPlatform, socialFit, socialX, socialY, socialBackground, cropAspect, crop, studioWatermark, shapes, selectedShape, faviconSizes, faviconBackground, faviconPadding, faviconMask, splitMode, pdfImageFormat, compressGray, jpgBackground, adjust])
   const restoreSettings = (snapshot: SettingsSnapshot) => {
     if (settingsTimer.current) window.clearTimeout(settingsTimer.current)
     settingsTimer.current = null
@@ -288,6 +291,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setResizeHeight(snapshot.resizeHeight)
     setKeepRatio(snapshot.keepRatio)
     setResizeMode(snapshot.resizeMode)
+    setBackgroundMode(snapshot.backgroundMode)
     setBackgroundTolerance(snapshot.backgroundTolerance)
     setBackgroundEdge(snapshot.backgroundEdge)
     setBackgroundReplacement(snapshot.backgroundReplacement)
@@ -581,9 +585,9 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       } else {
         const mode: ImageOperationOptions['mode'] = slug === 'image-compressor' ? 'compress' : slug === 'image-resizer' ? 'resize' : slug === 'image-converter' ? 'convert' : slug === 'image-cropper' ? 'crop' : slug === 'background-remover' ? 'remove-background' : 'social'
         const imageOutputs: LocalOutput[] = []
-        const items = slug === 'image-compressor' || slug === 'image-converter' ? files : files.slice(0, 1)
+        const items = slug === 'image-compressor' || slug === 'image-converter' || slug === 'background-remover' ? files : files.slice(0, 1)
         for (let index = 0; index < items.length; index += 1) {
-          setMeasuredProgress(items.length > 1 ? `Processing image ${index + 1} of ${items.length}` : mode === 'compress' ? 'Compressing image' : mode === 'resize' ? 'Resizing image' : mode === 'crop' ? 'Cropping image' : mode === 'remove-background' ? 'Removing flat background color' : mode === 'social' ? 'Preparing social media image' : 'Converting image', 0, 0)
+          setMeasuredProgress(items.length > 1 ? `Processing image ${index + 1} of ${items.length}` : mode === 'compress' ? 'Compressing image' : mode === 'resize' ? 'Resizing image' : mode === 'crop' ? 'Cropping image' : mode === 'remove-background' ? backgroundMode === 'solid' ? 'Removing solid background colour' : 'AI is removing the background' : mode === 'social' ? 'Preparing social media image' : 'Converting image', 0, 0)
           const item = items[index]
           const selectedFormat = slug === 'background-remover' ? (outputFormat === 'webp' ? 'webp' : 'png') : outputFormat === 'original' ? (item.type.split('/')[1] === 'jpeg' ? 'jpeg' : item.type.split('/')[1] || 'png') : outputFormat
           if (selectedFormat !== 'jpeg' && selectedFormat !== 'png' && selectedFormat !== 'webp' && selectedFormat !== 'avif') throw new Error('Choose a supported image format.')
@@ -594,6 +598,40 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           const selectedCrop = crop
           const cropRect = { x: Math.round(selectedCrop.x * original.width), y: Math.round(selectedCrop.y * original.height), width: Math.max(1, Math.round(selectedCrop.width * original.width)), height: Math.max(1, Math.round(selectedCrop.height * original.height)) }
           const social = activePreset
+          // AI background removal: the worker returns an alpha mask at
+          // model resolution; processImage composites it at the original
+          // resolution with feather, replacement colour, watermark and
+          // shapes. Images run sequentially so only one model inference
+          // (and one full-size canvas) is in flight at a time.
+          let alphaMask: ImageOperationOptions['alphaMask']
+          if (slug === 'background-remover' && backgroundMode !== 'solid') {
+            const controller = new AbortController()
+            bgAbortRef.current = controller
+            setStudioPanel('export')
+            try {
+              const bitmap = await createImageBitmap(item, { imageOrientation: 'from-image' }).catch(() => { throw new Error('This image format could not be decoded by your browser.') })
+              const mask = await runBgRemoval(backgroundMode, bitmap, progress => {
+                const prefix = items.length > 1 ? `Image ${index + 1} of ${items.length} · ` : ''
+                if (progress.type === 'model-progress') {
+                  const loadedMb = (progress.loaded / 1048576).toFixed(1)
+                  const totalMb = progress.total ? (progress.total / 1048576).toFixed(0) : null
+                  setStatus(`${prefix}Downloading the ${backgroundMode === 'hd' ? 'BiRefNet HD' : 'MODNet people'} model · ${loadedMb}${totalMb ? ` of ${totalMb}` : ''} MB (one time, then cached)`)
+                  setProgress(progress.total ? Math.round(progress.loaded / progress.total * 100) : null)
+                } else {
+                  setStatus(`${prefix}${progress.message}`)
+                  setProgress(null)
+                }
+              }, controller.signal)
+              alphaMask = mask
+              setStatus(items.length > 1 ? `Image ${index + 1} of ${items.length} · Compositing the cut-out…` : 'Compositing the cut-out…')
+              setProgress(null)
+            } catch (cause) {
+              const message = cause instanceof Error ? cause.message : 'The AI background remover failed.'
+              throw new Error(message === 'Processing cancelled.' ? message : `${message} You can retry, try the other AI mode, or switch to Solid color mode.`)
+            } finally {
+              if (bgAbortRef.current === controller) bgAbortRef.current = null
+            }
+          }
           const output = await processImage(item, {
             mode,
             output: selectedFormat,
@@ -614,6 +652,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
             adjustments: adjustmentsActive ? adjust : undefined,
             tolerance: backgroundTolerance,
             edge: backgroundEdge,
+            alphaMask,
             fitMode: socialFit,
             offsetX: socialX,
             offsetY: socialY,
@@ -1190,8 +1229,18 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         <dl className="img-stats"><div><dt>Preset</dt><dd>{activePreset.platform} · {activePreset.name}</dd></div><div><dt>Output</dt><dd>{activePreset.width} × {activePreset.height} px</dd></div></dl>
       </>}
       {slug === 'background-remover' && <>
-        <label className="file-field"><span>Background tolerance · {backgroundTolerance}</span><input type="range" min="0" max="160" step="1" value={backgroundTolerance} aria-label="Background tolerance" onChange={event => setBackgroundTolerance(Number(event.target.value))} /><small>Raise it if background colour remains; lower it if parts of the subject disappear.</small></label>
-        <label className="file-field"><span>Edge softness · {backgroundEdge}</span><input type="range" min="1" max="80" step="1" value={backgroundEdge} aria-label="Edge softness" onChange={event => setBackgroundEdge(Number(event.target.value))} /><small>Feathers the cut-out boundary so it blends naturally on a new background.</small></label>
+        <ChipGroup label="Removal mode" value={backgroundMode} onChange={value => setBackgroundMode(value as typeof backgroundMode)} options={[
+          { value: 'people', label: 'AI People', detail: 'Fast · 13 MB model' },
+          { value: 'hd', label: 'AI HD', detail: 'Products & objects · 98 MB model' },
+          { value: 'solid', label: 'Solid color', detail: 'No download' },
+        ]} />
+        <p className="img-note">{backgroundMode === 'people'
+          ? 'Best for portraits and people, including hair detail. The 13 MB AI model downloads once, then runs privately in your browser — your photo is never uploaded. For products or objects, use AI HD.'
+          : backgroundMode === 'hd'
+            ? 'Best for products, objects and general scenes. The 98 MB AI model downloads once (then cached) and runs privately in your browser — your photo is never uploaded. It uses WebGPU when available; on CPU it can take a while.'
+            : 'Colour-based removal for flat, evenly lit backgrounds (logos, plain walls). No model download; busy scenes will not separate cleanly — use an AI mode for photos.'}</p>
+        {backgroundMode === 'solid' && <label className="file-field"><span>Background tolerance · {backgroundTolerance}</span><input type="range" min="0" max="160" step="1" value={backgroundTolerance} aria-label="Background tolerance" onChange={event => setBackgroundTolerance(Number(event.target.value))} /><small>Raise it if background colour remains; lower it if parts of the subject disappear.</small></label>}
+        <label className="file-field"><span>{backgroundMode === 'solid' ? 'Edge softness' : 'Edge feather'} · {backgroundEdge}</span><input type="range" min="1" max="80" step="1" value={backgroundEdge} aria-label={backgroundMode === 'solid' ? 'Edge softness' : 'Edge feather'} onChange={event => setBackgroundEdge(Number(event.target.value))} /><small>{backgroundMode === 'solid' ? 'Feathers the cut-out boundary so it blends naturally on a new background.' : 'Softens the AI cut-out boundary. The default keeps hair detail; raise it only if edges look too crisp.'}</small></label>
         <div className="img-field"><span>Background output</span><div className="img-chip-row" role="group" aria-label="Background output">
           <button type="button" className={`img-chip${backgroundReplacement === 'transparent' ? ' is-active' : ''}`} aria-pressed={backgroundReplacement === 'transparent'} onClick={() => setBackgroundReplacement('transparent')}>Transparent</button>
           {[['#ffffff', 'White'], ['#000000', 'Black'], ['#087e64', 'Green']].map(([color, label]) => <button key={color} type="button" className={`img-chip${backgroundReplacement === color ? ' is-active' : ''}`} aria-pressed={backgroundReplacement === color} onClick={() => setBackgroundReplacement(color)}><span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 999, background: color, border: '1px solid rgba(0,0,0,.2)', verticalAlign: -2 }} /> {label}</button>)}
@@ -1199,7 +1248,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         </div><small>Transparent keeps the cut-out on a checkerboard preview; a colour replaces the background in the download.</small></div>
         <ChipGroup label="Output format" value={outputFormat === 'webp' ? 'webp' : 'png'} onChange={setOutputFormat} options={[{ value: 'png', label: 'PNG', detail: 'Lossless transparency' }, { value: 'webp', label: 'WebP', detail: formats.includes('webp') ? 'Smaller file' : 'Not supported here', disabled: !formats.includes('webp') }]} />
         {outputFormat === 'webp' && <label className="file-field"><span>WebP quality · {Math.round(quality * 100)}%</span><input type="range" min="0.3" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))} /></label>}
-        <p className="img-note">Colour-based removal estimates the background from the four corners. It works best on flat, evenly lit backgrounds (product photos, logos, plain walls) and is not AI segmentation — busy scenes and similar-coloured subjects will not separate cleanly. Compare Original and Result, then fine-tune tolerance and edge.</p>
+        <p className="img-note">Multiple images are processed one by one. Compare Original and Result before downloading. AI models: MODNet (Apache License 2.0) for people and BiRefNet (MIT License) for HD, running locally via ONNX Runtime Web.</p>
       </>}
       {slug !== 'favicon-generator' && adjustControls}
       <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>
@@ -1216,6 +1265,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const exportPanel = <>
       <h3>Export</h3>
       {busy && <div className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>{status || 'Processing locally'}</span>{progress !== null && <strong>{progress}%</strong>}</div>{progress !== null ? <progress max={100} value={progress} aria-label={`${status}: ${progress}%`} /> : <span className="processing-indeterminate" aria-hidden="true" />}</div>}
+      {busy && slug === 'background-remover' && backgroundMode !== 'solid' && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => bgAbortRef.current?.abort()}>Cancel AI processing</button></div>}
       {error && <p className="file-error" role="alert">{error}</p>}
       {status && !busy && <p className="processing-complete" role="status"><Check size={16} />{status}</p>}
       <div className="img-action-row">
@@ -1286,7 +1336,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     {!isPdf && slug === 'image-resizer' && <div className="file-settings-grid"><div className="file-field full-span"><span>Quick sizes</span><div className="file-action-row"><button type="button" className="secondary-button" onClick={() => { setResizeMode('dimensions'); setResizeWidth(600); setResizeHeight(600); setKeepRatio(false) }}>Passport size · 600 × 600 px</button><button type="button" className="secondary-button" onClick={() => { setResizeMode('dimensions'); setResizeWidth(300); setResizeHeight(300); setKeepRatio(false) }}>1 × 1 · 300 × 300 px</button></div><small>Passport photo dimensions vary by country. Check your application requirements before printing.</small></div><label className="file-field"><span>Resize mode</span><select value={resizeMode} onChange={event => setResizeMode(event.target.value as typeof resizeMode)}><option value="dimensions">Custom dimensions</option><option value="percentage">Percentage</option></select></label>{resizeMode === 'percentage' ? <label className="file-field"><span>Scale · {percentageValue}%</span><input type="range" min="10" max="300" step="5" value={percentageValue} onChange={event => setRangeInput(event.target.value)}/></label> : <><label className="file-field"><span>Width (px)</span><input type="number" min="1" max="12000" value={resizeWidth} onChange={event => { const width = Math.max(1, Math.min(12000, Number(event.target.value) || 1)); setResizeWidth(width); if (keepRatio && imageMeta) setResizeHeight(Math.round(width / imageMeta.width * imageMeta.height)) }}/></label><label className="file-field"><span>Height (px)</span><input type="number" min="1" max="12000" value={resizeHeight} onChange={event => { const height = Math.max(1, Math.min(12000, Number(event.target.value) || 1)); setResizeHeight(height); if (keepRatio && imageMeta) setResizeWidth(Math.round(height / imageMeta.height * imageMeta.width)) }}/></label><label className="file-field check-field"><input type="checkbox" checked={keepRatio} onChange={event => setKeepRatio(event.target.checked)}/> Maintain aspect ratio</label></>}<label className="file-field"><span>Output format</span><select value={outputFormat} onChange={event => setOutputFormat(event.target.value)}><option value="original">Keep original</option>{formats.map(format => <option value={format} key={format}>{FORMAT_NAMES[format]}</option>)}</select></label><div className="file-action-row full-span"><span>Original: {imageMeta ? `${imageMeta.width} × ${imageMeta.height} px` : '—'}</span><button type="button" className="secondary-button" onClick={() => { if (imageMeta) { setResizeWidth(1080); setResizeHeight(Math.round(1080 / imageMeta.width * imageMeta.height)) } }}>1080 px wide</button><button type="button" className="secondary-button" onClick={() => { setResizeWidth(1200); setResizeHeight(630) }}>1200 × 630</button></div></div>}
     {!isPdf && slug === 'image-converter' && <div className="file-settings-grid"><label className="file-field"><span>Convert to</span><select value={outputFormat} onChange={event => setOutputFormat(event.target.value)}>{formats.map(format => <option value={format} key={format}>{FORMAT_NAMES[format]}</option>)}</select></label><label className="file-field"><span>Quality · {Math.round(quality * 100)}%</span><input type="range" min="0.3" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))}/></label><p className="file-hint full-span">JPEG does not support transparency; transparent areas are flattened onto white. Choose PNG or WebP to preserve transparency.</p></div>}
     {!isPdf && slug === 'image-cropper' && <><div className="file-settings-grid"><label className="file-field"><span>Aspect ratio</span><select value={cropAspect} onChange={event => changeCropAspect(event.target.value)}><option value="free">Freeform</option><option value="1:1">Square · 1:1</option><option value="4:3">4:3</option><option value="16:9">16:9</option><option value="3:2">3:2</option></select></label><label className="file-field"><span>Output format</span><select value={outputFormat} onChange={event => setOutputFormat(event.target.value)}><option value="original">Keep original</option>{formats.map(format => <option value={format} key={format}>{FORMAT_NAMES[format]}</option>)}</select></label><button type="button" className="secondary-button" onClick={resetCropSelection}>Reset Selection</button><span className="file-hint">Original: {imageMeta ? `${imageMeta.width} × ${imageMeta.height} px` : '—'} · Selection: {imageMeta ? `${Math.round(crop.width * imageMeta.width)} × ${Math.round(crop.height * imageMeta.height)} px` : '—'}</span></div>{sourceUrl && <div className="crop-instructions"><span>Drag inside the selection to move it; drag a handle to resize.</span><div ref={cropStage} className="crop-stage" onPointerDown={beginCropGesture}><img src={sourceUrl} alt="Image being cropped" draggable={false}/><div data-crop-selection="true" className="crop-selection" style={{ left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.width * 100}%`, height: `${crop.height * 100}%` }}>{['nw','n','ne','e','se','s','sw','w'].map(handle => <button key={handle} type="button" data-crop-handle={handle} className={`crop-handle crop-handle-${handle}`} aria-label={`Resize crop ${handle}`} />)}</div></div></div>}</>}
-    {!isPdf && slug === 'background-remover' && <div className="file-settings-grid"><label className="file-field"><span>Background tolerance · {backgroundTolerance}</span><input type="range" min="0" max="160" value={backgroundTolerance} onChange={event => setBackgroundTolerance(Number(event.target.value))}/></label><label className="file-field"><span>Edge softness · {backgroundEdge}</span><input type="range" min="1" max="80" value={backgroundEdge} onChange={event => setBackgroundEdge(Number(event.target.value))}/></label><label className="file-field"><span>Background output</span><select value={backgroundReplacement} onChange={event => setBackgroundReplacement(event.target.value)}><option value="transparent">Transparent PNG</option><option value="#ffffff">White</option><option value="#000000">Black</option><option value="#087e64">Digitalivez green</option><option value="custom">Choose a color…</option></select></label>{backgroundReplacement==='custom'&&<label className="file-field"><span>Custom replacement color</span><input type="color" value={backgroundColor} onChange={event=>setBackgroundColor(event.target.value)}/></label>}<p className="file-hint">Color-based removal estimates the background from the four corners. It works best on simple, evenly lit backgrounds and is not AI segmentation.</p></div>}
+    {!isPdf && slug === 'background-remover' && <div className="file-settings-grid"><label className="file-field"><span>Background tolerance · {backgroundTolerance}</span><input type="range" min="0" max="160" value={backgroundTolerance} onChange={event => setBackgroundTolerance(Number(event.target.value))}/></label><label className="file-field"><span>Edge softness · {backgroundEdge}</span><input type="range" min="1" max="80" value={backgroundEdge} onChange={event => setBackgroundEdge(Number(event.target.value))}/></label><label className="file-field"><span>Background output</span><select value={backgroundReplacement} onChange={event => setBackgroundReplacement(event.target.value)}><option value="transparent">Transparent PNG</option><option value="#ffffff">White</option><option value="#000000">Black</option><option value="#087e64">Digitalivez green</option><option value="custom">Choose a color…</option></select></label>{backgroundReplacement==='custom'&&<label className="file-field"><span>Custom replacement color</span><input type="color" value={backgroundColor} onChange={event=>setBackgroundColor(event.target.value)}/></label>}<p className="file-hint">Solid color mode estimates the background from the four corners and works best on simple, evenly lit backgrounds. Use the AI People or AI HD mode in the studio for photos.</p></div>}
     {!isPdf && slug === 'favicon-generator' && <div className="file-settings-grid"><p className="file-hint full-span">PNG sizes: 16, 32, 48, 64, 128, 180, 192, and 512 px, plus an ICO bundle with 16–64 px images.</p></div>}
     {!isPdf && slug === 'social-media-resizer' && <div className="file-settings-grid"><label className="file-field full-span"><span>Platform preset</span><select value={socialPreset} onChange={event => setSocialPreset(event.target.value)}>{Array.from(new Set(socialImagePresets.map(item => item.platform))).map(platform => <optgroup key={platform} label={platform}>{socialImagePresets.filter(item => item.platform === platform).map(item => <option key={item.id} value={item.id}>{item.name} · {item.width} × {item.height}</option>)}</optgroup>)}</select></label><label className="file-field"><span>Image fit</span><select value={socialFit} onChange={event => setSocialFit(event.target.value as typeof socialFit)}><option value="fill">Fill and crop</option><option value="fit">Fit with background</option></select></label><label className="file-field"><span>Output format</span><select value={outputFormat} onChange={event => setOutputFormat(event.target.value)}><option value="original">Keep original</option>{formats.map(format => <option value={format} key={format}>{FORMAT_NAMES[format]}</option>)}</select></label>{socialFit === 'fill' && <><label className="file-field"><span>Horizontal crop position · {socialX}%</span><input type="range" min="0" max="100" value={socialX} onChange={event => setSocialX(Number(event.target.value))}/></label><label className="file-field"><span>Vertical crop position · {socialY}%</span><input type="range" min="0" max="100" value={socialY} onChange={event => setSocialY(Number(event.target.value))}/></label></>}<p className="file-hint full-span">Output dimensions: {activePreset.width} × {activePreset.height} px.</p></div>}
     {!isPdf && ['image-resizer', 'image-cropper', 'social-media-resizer'].includes(slug) && <div className="file-settings-grid"><label className="file-field"><span>Encoding quality · {Math.round(quality * 100)}%</span><input type="range" min="0.3" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))}/></label></div>}
