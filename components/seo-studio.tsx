@@ -606,7 +606,7 @@ export function SeoStudio({ tool }: { tool: Tool }) {
             {field('eventLocation', 'Job location (city)', { placeholder: 'Karachi', maxLength: 200 })}
             {field('datePublished', 'Date posted', { type: 'date' })}
             {field('validThrough', 'Valid through (optional)', { type: 'date' })}
-            {select('employmentType', 'Employment type', ['FULL_TIME', 'PART_TIME', 'CONTRACTOR', 'TEMPORARY', 'INTERN', 'REMOTE'].map(item => ({ value: item, label: item.replace('_', ' ').toLowerCase() })))}
+            {select('employmentType', 'Employment type', ['FULL_TIME', 'PART_TIME', 'CONTRACTOR', 'TEMPORARY', 'INTERN', 'VOLUNTEER', 'PER_DIEM', 'OTHER'].map(item => ({ value: item, label: item.replace('_', ' ').toLowerCase() })))}
             {field('salary', 'Monthly salary (optional)', { type: 'number', inputMode: 'decimal', placeholder: '150000' })}
             {field('salaryCurrency', 'Salary currency', { placeholder: 'PKR', maxLength: 3 })}
           </>
@@ -652,13 +652,31 @@ export function SeoStudio({ tool }: { tool: Tool }) {
             const directive = (document.getElementById('seo-robots-directive') as HTMLSelectElement | null)?.value || 'Disallow'
             const path = (document.getElementById('seo-robots-path') as HTMLInputElement | null)?.value.trim() || ''
             if (!path) { setNotice('Enter a path (or crawl-delay seconds) to add.'); return }
+            if (directive === 'Crawl-delay' && !/^\d+(\.\d+)?$/.test(path)) {
+              setNotice('Crawl-delay needs a number of seconds, e.g. 10.'); return
+            }
+            const rulePath = directive === 'Crawl-delay' || path.startsWith('/') || path.startsWith('*') ? path : `/${path}`
             const current = (values.rules ?? '').trim()
-            const groupHeader = `User-agent: ${agent}`
-            const next = current.toLowerCase().includes(groupHeader.toLowerCase())
-              ? `${current}\n${directive}: ${path}`
-              : `${current ? `${current}\n\n` : ''}${groupHeader}\n${directive}: ${path}`
+            const ruleLines = current ? current.split(/\r?\n/) : []
+            // Insert inside the matching User-agent group (after its last
+            // rule), never at the end of the file where a later group would
+            // silently own the new rule.
+            let insertAt = -1
+            for (let index = 0; index < ruleLines.length; index += 1) {
+              const agentMatch = /^\s*user-agent\s*:\s*(.+)$/i.exec(ruleLines[index])
+              if (agentMatch && agentMatch[1].trim().toLowerCase() === agent.toLowerCase()) {
+                insertAt = index + 1
+                while (insertAt < ruleLines.length
+                  && !/^\s*user-agent\s*:/i.test(ruleLines[insertAt])
+                  && ruleLines[insertAt].trim() !== '') insertAt += 1
+                break
+              }
+            }
+            const next = insertAt >= 0
+              ? [...ruleLines.slice(0, insertAt), `${directive}: ${rulePath}`, ...ruleLines.slice(insertAt)].join('\n')
+              : `${current ? `${current}\n\n` : ''}User-agent: ${agent}\n${directive}: ${rulePath}`
             setValue('rules', next)
-            setNotice(`Added ${directive}: ${path} for ${agent}.`)
+            setNotice(`Added ${directive}: ${rulePath} for ${agent}.`)
           }}
         >Add rule</button>
       </div>
@@ -680,7 +698,7 @@ export function SeoStudio({ tool }: { tool: Tool }) {
         <input className="seo-input" type="file" accept=".csv,.txt,text/csv,text/plain" aria-label="Import URL file" onChange={importSitemapFile} />
         <small>Read locally in your browser, up to 5 MB. Nothing is uploaded.</small>
       </label>
-      {field('baseUrl', 'Base URL for relative paths (optional)', { type: 'url', inputMode: 'url', placeholder: 'https://example.com', hint: 'Lets you paste paths like /about and have them completed.' })}
+      {field('baseUrl', 'Base URL for relative paths (optional)', { type: 'url', inputMode: 'url', placeholder: 'https://example.com', hint: 'Lets you paste paths like /about (site root) or post-1 (inside the base folder) and have them completed.' })}
       {group('Defaults for every URL')}
       {field('lastmod', 'Last modified date (optional, shared)', { type: 'date', hint: 'Use the real last-change date; per-page dates override it.' })}
       <label className="calc-field seo-field">
