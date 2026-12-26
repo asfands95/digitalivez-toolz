@@ -131,6 +131,28 @@ function fitStampText(text: string, font: string, baseSize: number, baseSpacing:
   return { size: Math.max(6.5, size), spacing: baseSpacing * scale, fits: size >= 6.5 }
 }
 
+// Curved (arc) text is justified to the full available arc: the font size
+// auto-fits the arc length (growing a little for medium text, shrinking for
+// long text) and the remaining slack is distributed as letter spacing, so a
+// long line wraps the complete top/bottom arc instead of shrinking into the
+// middle portion. Letter spacing is capped relative to the font size, so a
+// short line stays balanced and centred rather than being stretched to the
+// sides with isolated letters.
+function fitCurvedStampText(text: string, font: string, baseSize: number, baseSpacing: number, arcLength: number): FittedText {
+  const characters = [...text]
+  if (characters.length < 2) return { size: baseSize, spacing: 0, fits: true }
+  const gaps = characters.length - 1
+  const glyphAtBase = measureTextWidth(text, font, baseSize, 0)
+  // Aim for glyphs covering ~84% of the arc, leaving ~16% to distribute as
+  // spacing. Growth is capped so the Letter size control still sets the scale.
+  const fittedSize = baseSize * (arcLength * 0.84) / glyphAtBase
+  const size = Math.max(6.5, Math.min(baseSize * 1.35, fittedSize))
+  const glyphWidth = measureTextWidth(text, font, size, 0)
+  const justifySpacing = (arcLength - glyphWidth) / gaps
+  const spacing = Math.max(0, Math.min(justifySpacing, Math.max(baseSpacing, size * 0.75)))
+  return { size, spacing, fits: fittedSize >= 6.5 && glyphWidth + spacing * gaps <= arcLength + 0.5 }
+}
+
 function stampLayout(design: StampDesign) {
   const bounds = shapeBounds[design.shape]
   const innerScale = design.innerRing ? 0.86 : 1
@@ -146,11 +168,14 @@ function stampLayout(design: StampDesign) {
   const roundShape = design.shape === 'circle' || design.shape === 'oval'
   const sideInset = design.shape === 'hexagon' ? 30 : design.shape === 'octagon' ? 26 : 16
   const radius = Math.max(48, Math.min(design.curvature, areaWidth / 2 - sideInset, 240 - area.top - 18, area.bottom - 240 - 18)) * curveScale
-  const maxArcAngle = roundShape ? 2.4 : 1.85
-  const arcMaxWidth = radius * maxArcAngle * aspect
+  // Full available arc per shape (radians of the semicircle text path):
+  // round seals wrap almost side to side; narrower/angular shapes stop
+  // earlier so end glyphs stay clear of the border and centre lines.
+  const arcAngle = design.shape === 'circle' ? 2.95 : design.shape === 'oval' ? 2.55 : design.shape === 'octagon' ? 2.5 : design.shape === 'rounded' ? 2.3 : 2.2
+  const arcLength = radius * arcAngle * aspect
   const straightMaxWidth = areaWidth * (roundShape || design.shape === 'hexagon' || design.shape === 'octagon' ? 0.74 : 0.88) * aspect
-  const top = fitStampText(design.top, design.font, design.fontSize * 0.55, design.topMode === 'curved' ? 2.6 : 1.4, design.topMode === 'curved' ? arcMaxWidth : straightMaxWidth)
-  const bottom = fitStampText(design.bottom, design.font, design.fontSize * 0.42, design.bottomMode === 'curved' ? 2.2 : 1.4, design.bottomMode === 'curved' ? arcMaxWidth : straightMaxWidth)
+  const top = design.topMode === 'curved' ? fitCurvedStampText(design.top, design.font, design.fontSize * 0.55, 2.6, arcLength) : fitStampText(design.top, design.font, design.fontSize * 0.55, 1.4, straightMaxWidth)
+  const bottom = design.bottomMode === 'curved' ? fitCurvedStampText(design.bottom, design.font, design.fontSize * 0.42, 2.2, arcLength) : fitStampText(design.bottom, design.font, design.fontSize * 0.42, 1.4, straightMaxWidth)
   const centerY = design.logo ? 262 : 248
   const bottomStraightY = Math.max(292, Math.min(330, area.bottom - 8))
   const extraY = design.bottomMode === 'curved' ? 310 : Math.min(302, bottomStraightY - bottom.size - 14)
