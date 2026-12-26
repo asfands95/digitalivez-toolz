@@ -73,5 +73,6 @@ export function UtmFaq() {
     { question: 'Can I use UTM parameters for email marketing?', answer: 'Yes. Use a consistent email source and medium, then use campaign names to distinguish newsletters, automations, or promotions.' },
     { question: 'Do UTM links affect SEO?', answer: 'UTM parameters do not directly improve search rankings. They are for attribution; avoid unnecessary URL variants and keep your canonical URL pointed at the clean page when appropriate.' },
   ]
-  return <section className="faq-list tool-faq utm-faq"><h2>Frequently asked questions</h2><FAQAccordion items={items} /></section>
+  const schema = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: items.map(item => ({ '@type': 'Question', name: item.question, acceptedAnswer: { '@type': 'Answer', text: item.answer } })) }
+  return <section className="faq-list tool-faq utm-faq"><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} /><h2>Frequently asked questions</h2><FAQAccordion items={items} /></section>
 }
