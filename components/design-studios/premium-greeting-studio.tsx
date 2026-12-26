@@ -16,12 +16,13 @@ import {
 import { encodeGif } from './gif-encoder'
 import { WatermarkControls, WatermarkOverlay, clearedWatermark, hasWatermark, type WatermarkValue } from '@/components/watermark'
 import { useMobileAppShell } from '@/components/mobile-app-shell'
+import { SHAPE_DEFS, ShapeColorChips, ShapeGlyph, drawShapeCanvas, type ShapeKind } from './shape-elements'
 
 export type StudioFonts = Record<string, string>
 type Occasion = 'christmas' | 'ramzan' | 'eid' | 'new-year'
 type FaceKey = 'front' | 'back' | 'flap' | 'insideLeft' | 'insideCenter' | 'insideRight'
 type StudioMode = 'card' | 'trifold'
-type LayerKind = 'photo' | 'sticker' | 'text'
+type LayerKind = 'photo' | 'sticker' | 'text' | 'shape'
 type Layer = {
   id: string
   kind: LayerKind
@@ -37,6 +38,12 @@ type Layer = {
   emoji?: string
   src?: string
   frame?: 'none' | 'rounded' | 'circle'
+  /** Shape layers: kind of shape, outline colour ('none' = no outline)
+      and outline weight in shape-box units (100 = element width).
+      The fill colour is the layer `color` ('none' = transparent fill). */
+  shape?: ShapeKind
+  stroke?: string
+  strokeWidth?: number
 }
 type Design = {
   template: string
@@ -850,7 +857,9 @@ function drawDesign(
   for (const layer of d.layers) {
     const x = layer.x * w, y = layer.y * h, lw = layer.w * w, lh = layer.h * h
     ctx.save(); ctx.globalAlpha = layer.opacity; ctx.translate(x + lw / 2, y + lh / 2); ctx.rotate(layer.rotation * Math.PI / 180)
-    if ((layer.kind === 'photo' || (layer.kind === 'sticker' && layer.src)) && layer.src) {
+    if (layer.kind === 'shape' && layer.shape) {
+      drawShapeCanvas(ctx, layer.shape, lw, lh, layer.color, layer.stroke ?? 'none', (layer.strokeWidth ?? 0) / 100 * lw)
+    } else if ((layer.kind === 'photo' || (layer.kind === 'sticker' && layer.src)) && layer.src) {
       const img = images.get(layer.id)
       if (img && img.complete && img.naturalWidth) {
         if (layer.frame === 'circle') { ctx.beginPath(); ctx.arc(0, 0, Math.min(lw, lh) / 2, 0, Math.PI * 2); ctx.clip() }
@@ -1025,7 +1034,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
   useMobileAppShell(appOpen, activePanel, '.greeting-floating-panel')
   const appSteps = ['templates', 'design', 'content', 'elements', 'brand', 'print', 'share'] as const
-  const appStepLabels: Record<string, string> = { templates: 'Templates', design: 'Design', content: 'Content', elements: 'Stickers', brand: 'Business', print: 'Export', share: 'Share & Send' }
+  const appStepLabels: Record<string, string> = { templates: 'Templates', design: 'Design', content: 'Content', elements: 'Elements', brand: 'Business', print: 'Export', share: 'Share & Send' }
   const appStepIndex = Math.max(0, appSteps.indexOf((activePanel || 'templates') as typeof appSteps[number]))
   const goAppStep = (dir: number) => { const next = appSteps[Math.min(appSteps.length - 1, Math.max(0, appStepIndex + dir))]; setPanelExpanded(false); setActivePanel(next); if (next !== 'templates') setTab(next) }
   const [preview, setPreview] = useState(false)
@@ -1058,7 +1067,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     requestAnimationFrame(() => requestAnimationFrame(() => drawPreviewRef.current()))
   }, [])
   const historyRef = useRef<{ past: string[]; future: string[] }>({ past: [], future: [] })
-  const dragRef = useRef<{ face: FaceKey; id: string; mode: 'move' | 'resize'; x: number; y: number; w: number; h: number; startX: number; startY: number; project: Project } | null>(null)
+  const dragRef = useRef<{ face: FaceKey; id: string; mode: 'move' | 'resize' | 'rotate'; x: number; y: number; w: number; h: number; startX: number; startY: number; project: Project } | null>(null)
   useEffect(() => {
     const wrap = canvasWrapRef.current
     const canvas = canvasRef.current
@@ -1191,6 +1200,25 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     if (sticker.src) imageFromUrl(sticker.src, imagesRef.current, layer.id, redrawPreview)
     setSelectedLayer(layer.id); redrawPreview()
     setStatus(sticker.name + ' added to ' + faceName(project.activeFace, project.mode) + '. Drag it on the card, or tap the cross on it to delete.')
+  }
+  const addShape = (shape: ShapeKind, label: string) => {
+    const aspect = faceAspect()
+    // Lines and arrows start wide and short; other shapes start square
+    // (in panel pixels, via the aspect conversion stickers use).
+    const wide = shape === 'line' || shape === 'arrow' || shape === 'rectangle' || shape === 'rounded'
+    let w = wide ? 0.52 : 0.3
+    let h = (w * aspect) / (wide ? 3.2 : 1)
+    if (shape === 'line') h = Math.max(0.035, h)
+    if (h > 0.4) { h = 0.4; w = (h * (wide ? 3.2 : 1)) / aspect }
+    const layer: Layer = {
+      id: uid(), kind: 'shape', name: label + ' shape', shape,
+      x: 0.5 - w / 2, y: 0.5 - h / 2, w, h, rotation: 0, opacity: 1,
+      color: design.accent, stroke: shape === 'line' ? design.accent : 'none',
+      strokeWidth: shape === 'line' ? 5 : 4,
+    }
+    patchDesign({ layers: [...design.layers, layer] }, true)
+    setSelectedLayer(layer.id); redrawPreview()
+    setStatus(label + ' shape added to ' + faceName(project.activeFace, project.mode) + '. Drag it on the card; use the handles to resize, rotate, copy or delete, and the panel for fill, outline and opacity.')
   }
   const addTextLayer = () => {
     const layer: Layer = { id: uid(), kind: 'text', name: 'Text element', text: 'Your custom text', x: 0.14, y: 0.69, w: 0.72, h: 0.06, rotation: 0, opacity: 1, color: design.headlineColor }
@@ -1509,7 +1537,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const padX = 0.02, padY = 0.02
     return localX >= layer.x - padX && localX <= layer.x + layer.w + padX && localY >= layer.y - padY && localY <= layer.y + layer.h + padY
   }
-  const onPointerDown = (e: PointerEvent<Element>, forceResize = false) => {
+  const onPointerDown = (e: PointerEvent<Element>, forceResize = false, forceRotate = false) => {
     if (preview) return
     const point = pointerToFace(e)
     const canvas = canvasRef.current
@@ -1521,11 +1549,11 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
     const selected = faceDesign.layers.find(layer => layer.id === selectedLayer)
     const handleRadius = Math.max(0.022, 14 / Math.max(1, rect.width))
     const onResizeHandle = !!selected && (forceResize || (Math.abs(px - (selected.x + selected.w)) <= handleRadius && Math.abs(py - (selected.y + selected.h)) <= handleRadius))
-    const found = onResizeHandle ? selected : [...faceDesign.layers].reverse().find(layer => layerContains(layer, px, py))
+    const found = forceRotate ? selected : onResizeHandle ? selected : [...faceDesign.layers].reverse().find(layer => layerContains(layer, px, py))
     if (!found) { setSelectedLayer(null); if (project.mode === 'trifold') setStatus(faceName(face) + ' panel selected. Edit it with the controls.') ; return }
     e.preventDefault()
     setSelectedLayer(found.id)
-    dragRef.current = { face, id: found.id, mode: onResizeHandle ? 'resize' : 'move', x: found.x, y: found.y, w: found.w, h: found.h, startX: px, startY: py, project }
+    dragRef.current = { face, id: found.id, mode: forceRotate ? 'rotate' : onResizeHandle ? 'resize' : 'move', x: found.x, y: found.y, w: found.w, h: found.h, startX: px, startY: py, project }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onPointerMove = (e: PointerEvent<Element>) => {
@@ -1563,8 +1591,27 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         return prev?.face === next?.face && prev?.center === next?.center && prev?.middle === next?.middle ? prev : next
       })
     } else if (dragGuides) setDragGuides(null)
+    if (drag.mode === 'rotate') {
+      const canvas = canvasRef.current
+      if (!canvas) return
+      const rect = canvas.getBoundingClientRect()
+      const fractions = project.mode === 'trifold' ? panelFractions() : [1]
+      const panelIndex = project.mode === 'trifold' ? currentSheet.indexOf(drag.face) : 0
+      const panelStart = fractions.slice(0, panelIndex).reduce((a, b) => a + b, 0)
+      const centerPxX = (panelStart + (drag.x + drag.w / 2) * fractions[panelIndex]) * rect.width
+      const centerPxY = (drag.y + drag.h / 2) * rect.height
+      let rotation = Math.atan2((e.clientY - rect.top) - centerPxY, (e.clientX - rect.left) - centerPxX) * 180 / Math.PI + 90
+      rotation = ((rotation + 180) % 360 + 360) % 360 - 180
+      // Gentle snap to upright / sideways so shapes square up easily.
+      for (const snap of [0, 90, -90, 180, -180]) if (Math.abs(rotation - snap) <= 4) rotation = snap === 180 ? -180 : snap
+      setProject(old => ({ ...old, faces: { ...old.faces, [drag.face]: { ...old.faces[drag.face], layers: old.faces[drag.face].layers.map(layer => layer.id === drag.id ? { ...layer, rotation: Math.round(rotation) } : layer) } } }))
+      return
+    }
     setProject(old => ({ ...old, faces: { ...old.faces, [drag.face]: { ...old.faces[drag.face], layers: old.faces[drag.face].layers.map(layer => {
       if (layer.id !== drag.id) return layer
+      if (drag.mode === 'resize' && layer.kind === 'shape') {
+        return { ...layer, w: Math.max(0.035, Math.min(1 - drag.x, drag.w + dx)), h: Math.max(0.02, Math.min(1 - drag.y, drag.h + dy)) }
+      }
       if (drag.mode === 'resize') {
         const ratio = drag.h / Math.max(0.001, drag.w)
         let w = Math.max(0.035, Math.min(1 - drag.x, drag.w + dx))
@@ -1862,7 +1909,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
 
           {tabButton('design', 'Design', Palette)}
           {tabButton('content', 'Content', Type)}
-          {tabButton('elements', 'Stickers', Layers3)}
+          {tabButton('elements', 'Elements', Layers3)}
           {tabButton('brand', 'Business', BadgeCheck)}
           {tabButton('print', isAppStudio ? 'Export' : 'Print', Printer)}
           {isAppStudio && tabButton('share', 'Share & Send', Share2)}
@@ -1900,7 +1947,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1.5">
               <button type="button" className="greeting-preview-action" onClick={() => { setPreview(!preview); setSelectedLayer(null) }}><Eye size={14} /> {preview ? 'Exit preview' : 'Clean preview'}</button>
-              {selectedLayer && design.layers.some(layer => layer.id === selectedLayer && layer.kind === 'sticker') && <button type="button" className="greeting-preview-action greeting-remove-sticker" onClick={() => deleteLayer(selectedLayer)} aria-label="Remove selected sticker" title="Remove selected sticker"><X size={14}/> Remove sticker</button>}
+              {selectedLayer && design.layers.some(layer => layer.id === selectedLayer) && <><button type="button" className="greeting-preview-action" onClick={() => { const layer = design.layers.find(item => item.id === selectedLayer); if (layer) duplicateLayer(layer) }} aria-label="Duplicate selected element" title="Duplicate selected element"><Copy size={14}/> Duplicate</button><button type="button" className="greeting-preview-action greeting-remove-sticker" onClick={() => deleteLayer(selectedLayer)} aria-label="Remove selected element" title="Remove selected element"><X size={14}/> Remove</button></>}
                <button type="button" className="greeting-preview-action greeting-preview-action-primary" onClick={openFullPreview}><Expand size={14} /> Full preview</button>
               <button type="button" className={'greeting-preview-action ' + (animate ? 'is-active' : '')} onClick={() => setAnimate(!animate)}><Sparkles size={14} /> {animate ? 'Stop motion' : 'Motion'}</button>
             </div>
@@ -1953,6 +2000,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 const corner = (dx: number, dy: number) => ({ x: centerX + dx * Math.cos(angle) - dy * Math.sin(angle), y: centerY + dx * Math.sin(angle) + dy * Math.cos(angle) })
                 const topRight = corner(halfW, -halfH)
                 const bottomRight = corner(halfW, halfH)
+                const topCenter = corner(0, -halfH - 30)
                 const btn = 'greeting-layer-quick-btn'
                 return <>
                 <div className="greeting-layer-quick-actions" style={{ left: Math.max(2, Math.min(canvasBox.x + canvasBox.w - 24, topRight.x - 11)), top: Math.max(2, topRight.y - 11) }}>
@@ -1960,6 +2008,11 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                     onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); deleteLayer(layer.id); setStatus(layer.name + ' deleted.') }}><X size={10} /></button>
                   <button type="button" className={btn} aria-label={'Duplicate selected ' + layer.kind} title="Duplicate"
                     onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); duplicateLayer(layer) }}><Copy size={9} /></button>
+                </div>
+                <div className="greeting-layer-quick-actions" style={{ left: Math.max(2, Math.min(canvasBox.x + canvasBox.w - 24, topCenter.x - 11)), top: Math.max(2, topCenter.y - 11) }}>
+                  <button type="button" className={btn} aria-label={'Rotate selected ' + layer.kind} title="Drag to rotate"
+                    style={{ touchAction: 'none', cursor: 'grab' }}
+                    onPointerDown={e => { e.stopPropagation(); onPointerDown(e, false, true) }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}><RotateCw size={10} /></button>
                 </div>
                 {isAppStudio && <button type="button" className="greeting-layer-resize-handle" aria-label={'Resize selected ' + layer.kind} title="Drag to resize"
                   style={{ left: Math.max(2, Math.min(canvasBox.x + canvasBox.w - 28, bottomRight.x - 13)), top: Math.max(2, Math.min(canvasBox.y + canvasBox.h - 28, bottomRight.y - 13)) }}
@@ -2073,6 +2126,16 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
 
             {tab === 'elements' && <>
               <div>
+                <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Shapes</p><span className="text-[10px] text-[#909991]">Tap to add to your card</span></div>
+                <div className="grid grid-cols-4 gap-2">
+                  {SHAPE_DEFS.map(def => <button key={def.kind} type="button" title={'Add ' + def.label + ' shape'} aria-label={'Add ' + def.label + ' shape'} onClick={() => addShape(def.kind, def.label)} className="flex aspect-square min-h-14 flex-col items-center justify-center gap-1 rounded-xl border border-[#e1e3da] bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-[#bba36f] hover:shadow-md">
+                    <ShapeGlyph kind={def.kind} fill={design.accent} stroke={def.kind === 'line' ? design.accent : 'none'} strokeWidth={def.kind === 'line' ? 7 : 4} style={{ width: 30, height: 30 }} />
+                    <span className="px-0.5 text-center text-[8.5px] font-semibold leading-tight text-[#68766d]">{def.label.replace(' rectangle', '')}</span>
+                  </button>)}
+                </div>
+                <p className="mt-2 text-[10px] leading-relaxed text-[#89938b]">Shapes land in the centre of this card side. Drag to move (dotted guides snap to centre/middle), use the corner handle to resize, the top handle to rotate, and the side buttons to copy or delete. Fill, outline and opacity are in the selected-layer editor below.</p>
+              </div>
+              <div className="border-t border-[#e5e5de] pt-4">
                 <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Sticker library</p><span className="text-[10px] text-[#909991]">Tap to add to your card</span></div>
                 <div className="relative"><Search className="absolute left-3 top-3 text-[#9aa39c]" size={14} /><input className={inputClass + ' pl-9'} value={stickerSearch} onChange={e => setStickerSearch(e.target.value)} placeholder="Find a motif, sticker or symbol…" /></div>
                 <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">{stickerCategories.map(cat => <button key={cat} type="button" onClick={() => setStickerCategory(cat)} className={'min-h-8 shrink-0 rounded-full px-3 text-[10px] font-semibold ' + (stickerCategory === cat ? 'bg-[#284b40] text-white' : 'bg-white text-[#68766d]')}>{cat}</button>)}</div>
@@ -2091,7 +2154,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
               <div className="border-t border-[#e5e5de] pt-4">
                 <div className="mb-2 flex items-center justify-between"><p className={labelClass}>Layer stack</p><span className="text-[10px] text-[#879189]">{design.layers.length} elements</span></div>
                 <div className="space-y-1.5">{design.layers.map((layer, i) => <div key={layer.id} className={'flex items-center gap-2 rounded-xl border p-2 ' + (selectedLayer === layer.id ? 'border-[#b49a66] bg-[#f0ebdf]' : 'border-[#e3e4dc] bg-white')}>
-                  <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSelectedLayer(layer.id)}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#edf0e9] text-sm">{layer.kind === 'photo' ? '▧' : layer.kind === 'text' ? 'T' : layer.emoji || '✦'}</span><span className="truncate text-[11px] font-semibold text-[#4c5a51]">{layer.name || ('Layer ' + (i + 1))}</span></button>
+                  <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSelectedLayer(layer.id)}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#edf0e9] text-sm">{layer.kind === 'photo' ? '▧' : layer.kind === 'text' ? 'T' : layer.kind === 'shape' && layer.shape ? <ShapeGlyph kind={layer.shape} fill={layer.color} stroke={layer.stroke ?? 'none'} strokeWidth={Math.max(layer.strokeWidth ?? 0, layer.shape === 'line' ? 7 : 0)} style={{ width: 20, height: 20 }} /> : layer.emoji || '✦'}</span><span className="truncate text-[11px] font-semibold text-[#4c5a51]">{layer.name || ('Layer ' + (i + 1))}</span></button>
                   <button type="button" title="Move layer backward" aria-label="Move layer backward" disabled={i === 0} onClick={() => moveLayer(layer.id, -1)} className="rounded-lg p-2 text-[#829087] hover:bg-white disabled:opacity-30">↓</button>
                   <button type="button" title="Move layer forward" aria-label="Move layer forward" disabled={i === design.layers.length - 1} onClick={() => moveLayer(layer.id, 1)} className="rounded-lg p-2 text-[#829087] hover:bg-white disabled:opacity-30">↑</button>
                   <button type="button" title="Duplicate layer" onClick={() => duplicateLayer(layer)} className="rounded-lg p-2 text-[#829087] hover:bg-white"><Copy size={13} /></button>
@@ -2105,6 +2168,27 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
                 return <div className="space-y-3 rounded-xl border border-[#dfe1d9] bg-white p-3">
                   <div className="flex items-center justify-between"><p className="text-xs font-bold text-[#34483e]">Edit selected layer</p><button type="button" className="rounded-lg p-1.5 text-[#88928b] hover:bg-[#f2f3ed]" onClick={() => setSelectedLayer(null)}><X size={14} /></button></div>
                   {layer.kind === 'text' && <div><label className={labelClass}>Text content</label><input className={inputClass} value={layer.text || ''} onChange={e => updateLayer({ text: e.target.value })} /></div>}
+                  {layer.kind === 'shape' && layer.shape && <>
+                    <div>
+                      <p className={labelClass}>Shape</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SHAPE_DEFS.map(def => <button key={def.kind} type="button" title={def.label} aria-label={'Change to ' + def.label + ' shape'} aria-pressed={layer.shape === def.kind} onClick={() => updateLayer({ shape: def.kind, name: def.label + ' shape' })} className={'flex h-10 w-10 items-center justify-center rounded-lg border ' + (layer.shape === def.kind ? 'border-[#2563eb] bg-[#eff6ff]' : 'border-[#e1e3da] bg-white')}>
+                          <ShapeGlyph kind={def.kind} fill={layer.color} stroke={layer.stroke && layer.stroke !== 'none' ? layer.stroke : def.kind === 'line' ? layer.color : 'none'} strokeWidth={Math.max(layer.strokeWidth ?? 0, def.kind === 'line' ? 7 : 0)} style={{ width: 24, height: 24 }} />
+                        </button>)}
+                      </div>
+                    </div>
+                    {layer.shape !== 'line' && <ShapeColorChips label="Fill colour" value={layer.color} onChange={color => updateLayer({ color })} />}
+                    <ShapeColorChips label={layer.shape === 'line' ? 'Line colour' : 'Outline colour'} value={layer.stroke ?? 'none'} onChange={stroke => updateLayer({ stroke, strokeWidth: stroke === 'none' ? layer.strokeWidth : Math.max(layer.strokeWidth ?? 0, 3) })} />
+                    <label className="block text-[10px] text-[#718078]">{layer.shape === 'line' ? 'Line thickness' : 'Outline width'} · {layer.strokeWidth ?? 0}<input type="range" min="0" max="24" step="1" value={layer.strokeWidth ?? 0} onChange={e => updateLayer({ strokeWidth: Number(e.target.value), stroke: Number(e.target.value) > 0 && (!layer.stroke || layer.stroke === 'none') ? (layer.color === 'none' ? '#d8b66e' : layer.color) : layer.stroke })} className="mt-1 w-full accent-[#315c4d]" /></label>
+                    <label className="block text-[10px] text-[#718078]">Width · {Math.round(layer.w * 100)}%<input type="range" min="4" max="96" value={Math.round(layer.w * 100)} onChange={e => { const w = Number(e.target.value) / 100; updateLayer({ w, x: Math.min(layer.x, 1 - w) }) }} className="mt-1 w-full accent-[#315c4d]" /></label>
+                    <label className="block text-[10px] text-[#718078]">Height · {Math.round(layer.h * 100)}%<input type="range" min="2" max="96" value={Math.round(layer.h * 100)} onChange={e => { const h = Number(e.target.value) / 100; updateLayer({ h, y: Math.min(layer.y, 1 - h) }) }} className="mt-1 w-full accent-[#315c4d]" /></label>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button type="button" className={smallButton} onClick={() => duplicateLayer(layer)}><Copy size={13} /> Copy shape</button>
+                      <button type="button" className={smallButton} onClick={() => updateLayer({ x: 0.5 - layer.w / 2 })}>Centre ↔</button>
+                      <button type="button" className={smallButton} onClick={() => updateLayer({ y: 0.5 - layer.h / 2 })}>Middle ↕</button>
+                      <button type="button" className={smallButton} onClick={() => { deleteLayer(layer.id); setStatus(layer.name + ' deleted.') }}><Trash2 size={13} /> Delete</button>
+                    </div>
+                  </>}
                   <label className="block text-[10px] text-[#718078]">Horizontal position · {Math.round(layer.x * 100)}%<input type="range" min="4" max="96" value={Math.round(layer.x * 100)} onChange={e => updateLayer({ x: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]" /></label>
                   <label className="block text-[10px] text-[#718078]">Vertical position · {Math.round(layer.y * 100)}%<input type="range" min="4" max="96" value={Math.round(layer.y * 100)} onChange={e => updateLayer({ y: Number(e.target.value) / 100 })} className="mt-1 w-full accent-[#315c4d]" /></label>
                   <label className="block text-[10px] text-[#718078]">Scale · {Math.round(layer.w * 100)}%<input type="range" min="5" max="90" value={Math.round(layer.w * 100)} onChange={e => { const w = Number(e.target.value) / 100; updateLayer({ w, h: Math.min(0.96, w * layer.h / Math.max(0.001, layer.w)), x: Math.min(layer.x, 1 - w) }) }} className="mt-1 w-full accent-[#315c4d]" /></label>
