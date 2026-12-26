@@ -1,14 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, Clipboard, Download, FileArchive, FileText, ImagePlus, RotateCcw, RotateCw, SlidersHorizontal, Stamp, Upload, X } from 'lucide-react'
+import { Check, Clipboard, Download, FileArchive, FileText, ImagePlus, RotateCcw, RotateCw, Shapes, SlidersHorizontal, Stamp, Upload, X } from 'lucide-react'
 import type { Tool } from '@/lib/tools'
 import { socialImagePresets } from '@/lib/image-presets'
 import { BrandedFilePicker, formatFileSize } from '@/components/branded-file-picker'
 import { WatermarkPositioner } from '@/components/watermark-positioner'
 import { WatermarkControls, WatermarkOverlay, defaultWatermark, hasWatermark, type WatermarkValue } from '@/components/watermark'
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
-import { addPdfPageNumbers, applyStudioWatermarkToPdf, canEncode, compressPdf, countPdfPages, imageDimensions, imagesToPdf, inspectPdf, makeFavicons, renderPdfPagePreview, mergePdfs, pdfToJpg, processImage, rotatePdf, sniffImageType, splitPdf, zipOutputs, type ImageOperationOptions, type LocalOutput, type PdfPagePreview, type ProgressUpdate } from '@/lib/browser-file-processing'
+import { ShapePackControls, ShapePackOverlay, type ShapeAnnotation } from '@/components/shape-pack'
+import { addPdfPageNumbers, applyShapesToPdf, applyStudioWatermarkToPdf, canEncode, compressPdf, countPdfPages, imageDimensions, imagesToPdf, inspectPdf, makeFavicons, renderPdfPagePreview, mergePdfs, pdfToJpg, processImage, rotatePdf, sniffImageType, splitPdf, zipOutputs, type ImageOperationOptions, type LocalOutput, type PdfPagePreview, type ProgressUpdate } from '@/lib/browser-file-processing'
 
 const PDF_ACCEPT = '.pdf,application/pdf'
 const IMAGE_ACCEPT = '.jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif'
@@ -193,6 +194,19 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [base64OutputText, setBase64OutputText] = useState('')
   const [decodedMeta, setDecodedMeta] = useState<{ width: number; height: number } | null>(null)
   const [crop, setCrop] = useState({ x: 0.08, y: 0.08, width: 0.84, height: 0.84 })
+  const [shapes, setShapes] = useState<ShapeAnnotation[]>([])
+  const [selectedShape, setSelectedShape] = useState<string | null>(null)
+  const [splitMode, setSplitMode] = useState<'separate' | 'combined'>('separate')
+  const [pdfImageFormat, setPdfImageFormat] = useState<'jpeg' | 'png'>('jpeg')
+  const [numberFormat, setNumberFormat] = useState<'plain' | 'page' | 'of'>('plain')
+  const [numberOpacity, setNumberOpacity] = useState(1)
+  const [compressGray, setCompressGray] = useState(false)
+  const [jpgBackground, setJpgBackground] = useState('#ffffff')
+  const [adjust, setAdjust] = useState({ brightness: 100, contrast: 100, saturation: 100, grayscale: 0, blur: 0 })
+  const [faviconBackground, setFaviconBackground] = useState('transparent')
+  const [faviconPadding, setFaviconPadding] = useState(0)
+  const [faviconMask, setFaviconMask] = useState<'none' | 'circle' | 'rounded'>('none')
+  const [base64Wrap, setBase64Wrap] = useState(false)
   const cropGesture = useRef<{ pointerId: number; mode: 'move' | 'resize'; handle?: string; startX: number; startY: number; initial: typeof crop; fresh?: boolean; moved?: boolean } | null>(null)
   const cropStage = useRef<HTMLDivElement>(null)
   const cropWindowHandlers = useRef<{ move: (event: PointerEvent) => void; end: (event: PointerEvent) => void } | null>(null)
@@ -241,6 +255,16 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   }, [])
 
   const resetOutput = () => { setOutputs([]); setError(''); setFaviconTags('') }
+  const changeShapes = (next: ShapeAnnotation[], selected: string | null) => {
+    setShapes(next); setSelectedShape(selected)
+    if (outputs.length) { setPreviewChoice('source'); setStatus('Shapes changed — run the tool again to update the download.') }
+  }
+  const shapeGuides = (() => {
+    const shape = shapes.find(item => item.id === selectedShape)
+    return shape ? { x: Math.abs(shape.x - 50) < 2, y: Math.abs(shape.y - 50) < 2 } : undefined
+  })()
+  const adjustmentsActive = adjust.brightness !== 100 || adjust.contrast !== 100 || adjust.saturation !== 100 || adjust.grayscale !== 0 || adjust.blur !== 0
+  const adjustFilter = `brightness(${adjust.brightness}%) contrast(${adjust.contrast}%) saturate(${adjust.saturation}%) grayscale(${adjust.grayscale}%) blur(${adjust.blur}px)`
 
   async function updateFiles(nextFiles: File[]) {
     const next = isMulti ? nextFiles : nextFiles.slice(0, 1)
@@ -348,23 +372,23 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       } else if (slug === 'split-pdf') {
         const pages = selectedPages
         if (!pages.length) throw new Error('Select at least one page or enter a valid page range.')
-        generated = await splitPdf(files[0], pages, setMeasuredProgress)
+        generated = await splitPdf(files[0], pages, setMeasuredProgress, splitMode)
       } else if (slug === 'compress-pdf') {
-        const result = await compressPdf(files[0], compression, setMeasuredProgress)
+        const result = await compressPdf(files[0], compression, setMeasuredProgress, compressGray)
         generated = [result.output]
         const percent = result.originalSize ? Math.max(0, Math.round((1 - result.output.blob.size / result.originalSize) * 100)) : 0
         setStatus(result.output.blob.size < result.originalSize ? percent < 5 ? `Only a small reduction (${percent}%). This PDF may already be optimized, or its text and vector content may not compress much.` : `Compressed ${formatFileSize(result.originalSize - result.output.blob.size)} (${percent}% smaller).` : 'The generated PDF is not smaller; this source may already be optimized.')
       } else if (slug === 'jpg-to-pdf') {
-        generated = [await imagesToPdf(files, { pageSize, orientation, margin, scaling }, setMeasuredProgress)]
+        generated = [await imagesToPdf(files, { pageSize, orientation, margin, scaling, background: jpgBackground }, setMeasuredProgress)]
       } else if (slug === 'pdf-to-jpg') {
         if (!selectedPages.length) throw new Error('Select at least one page to convert.')
-        generated = await pdfToJpg(files[0], selectedPages, Number(resolution), quality, setMeasuredProgress, hasWatermark(studioWatermark) ? studioWatermark : undefined)
+        generated = await pdfToJpg(files[0], selectedPages, Number(resolution), quality, setMeasuredProgress, hasWatermark(studioWatermark) ? studioWatermark : undefined, { format: pdfImageFormat, shapes })
       } else if (slug === 'rotate-pdf') {
         if (!Object.values(rotations).some(value => value !== 0)) throw new Error('Rotate one or more pages before previewing the result.')
         generated = [await rotatePdf(files[0], rotations, setMeasuredProgress)]
       } else if (slug === 'add-page-numbers') {
         if (!selectedPages.length) throw new Error('Select at least one page to number.')
-        generated = [await addPdfPageNumbers(files[0], { start: pageNumberStart, pages: selectedPages, position: numberPosition, align: numberAlign, size: numberSize, color: numberColor }, setMeasuredProgress)]
+        generated = [await addPdfPageNumbers(files[0], { start: pageNumberStart, pages: selectedPages, position: numberPosition, align: numberAlign, size: numberSize, color: numberColor, format: numberFormat, opacity: numberOpacity }, setMeasuredProgress)]
       } else if (slug === 'pdf-watermark') {
         if (!hasWatermark(studioWatermark)) throw new Error('Add watermark text or an image in the Watermark panel.')
         if (!selectedPages.length) throw new Error('Select at least one page to watermark.')
@@ -377,8 +401,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           setStatus('Encoding image bytes')
           // With a watermark the image is re-encoded as PNG first, so the
           // Base64 text contains the watermark exactly as previewed.
-          const sourceBlob: Blob = hasWatermark(studioWatermark)
-            ? (await processImage(files[0], { mode: 'convert', output: 'png', quality: 1, watermark: studioWatermark })).blob
+          const sourceBlob: Blob = hasWatermark(studioWatermark) || shapes.length
+            ? (await processImage(files[0], { mode: 'convert', output: 'png', quality: 1, watermark: hasWatermark(studioWatermark) ? studioWatermark : undefined, shapes })).blob
             : files[0]
           const data = new Uint8Array(await sourceBlob.arrayBuffer())
           let binary = ''
@@ -386,7 +410,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           for (let index = 0; index < data.length; index += chunkSize) binary += String.fromCharCode(...data.subarray(index, index + chunkSize))
           const base64 = btoa(binary)
           const mime = sourceBlob.type || files[0].type || 'application/octet-stream'
-          const dataUrl = `data:${mime};base64,${base64}`
+          const dataUrl = `data:${mime};base64,${base64Wrap ? base64.replace(/(.{76})/g, '$1\n') : base64}`
           setBase64OutputText(dataUrl)
           generated = [{ name: 'image-base64.txt', blob: new Blob([dataUrl], { type: 'text/plain' }), kind: 'text' }]
         } else {
@@ -404,9 +428,9 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           if (!bitmap) throw new Error('The decoded data is not a supported image.')
           setDecodedMeta({ width: bitmap.width, height: bitmap.height })
           bitmap.close()
-          if (hasWatermark(studioWatermark)) {
+          if (hasWatermark(studioWatermark) || shapes.length) {
             const format = sniffed.split('/')[1] === 'jpeg' ? 'jpeg' : sniffed.split('/')[1]
-            const watermarked = await processImage(new File([blob], `decoded-image.${format === 'jpeg' ? 'jpg' : format}`, { type: sniffed }), { mode: 'convert', output: format, quality: 0.92, watermark: studioWatermark, background: '#ffffff' })
+            const watermarked = await processImage(new File([blob], `decoded-image.${format === 'jpeg' ? 'jpg' : format}`, { type: sniffed }), { mode: 'convert', output: format, quality: 0.92, watermark: hasWatermark(studioWatermark) ? studioWatermark : undefined, shapes, background: '#ffffff' })
             generated = [{ name: watermarked.name.replace('-convert', ''), blob: watermarked.blob, kind: 'image' }]
           } else {
             generated = [{ name: `decoded-image.${sniffed.split('/')[1] === 'jpeg' ? 'jpg' : sniffed.split('/')[1]}`, blob, kind: 'image' }]
@@ -414,7 +438,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           setBase64OutputText('')
         }
       } else if (slug === 'favicon-generator') {
-        generated = await makeFavicons(files[0], setMeasuredProgress, { watermark: hasWatermark(studioWatermark) ? studioWatermark : undefined, sizes: faviconSizes })
+        generated = await makeFavicons(files[0], setMeasuredProgress, { watermark: hasWatermark(studioWatermark) ? studioWatermark : undefined, sizes: faviconSizes, shapes, background: faviconBackground, padding: faviconPadding, mask: faviconMask })
         setFaviconTags([...generated.filter(item => item.name.endsWith('.png')).map(item => `<link rel="icon" type="image/png" sizes="${item.name.match(/\d+/)?.[0]}x${item.name.match(/\d+/)?.[0]}" href="/${item.name}">`), '<link rel="icon" type="image/x-icon" href="/favicon.ico">'].join('\n'))
       } else {
         const mode: ImageOperationOptions['mode'] = slug === 'image-compressor' ? 'compress' : slug === 'image-resizer' ? 'resize' : slug === 'image-converter' ? 'convert' : slug === 'image-cropper' ? 'crop' : slug === 'background-remover' ? 'remove-background' : 'social'
@@ -448,6 +472,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
             crop: cropRect,
             background: slug === 'background-remover' ? backgroundReplacement === 'custom' ? backgroundColor : backgroundReplacement : slug === 'social-media-resizer' ? socialBackground : jpegBackground,
             watermark: hasWatermark(studioWatermark) ? studioWatermark : undefined,
+            shapes,
+            adjustments: adjustmentsActive ? adjust : undefined,
             tolerance: backgroundTolerance,
             edge: backgroundEdge,
             fitMode: socialFit,
@@ -462,6 +488,12 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         const watermarked: LocalOutput[] = []
         for (const output of generated) watermarked.push(await applyStudioWatermarkToPdf(output, studioWatermark))
         generated = watermarked
+      }
+      if (PDF_STUDIO_SLUGS.has(slug) && slug !== 'pdf-to-jpg' && shapes.length) {
+        const shaped: LocalOutput[] = []
+        const shapePages = slug === 'add-page-numbers' || slug === 'pdf-watermark' ? selectedPages : undefined
+        for (const output of generated) shaped.push(await applyShapesToPdf(output, shapes, shapePages))
+        generated = shaped
       }
       const seenNames = new Map<string, number>()
       generated = generated.map(output => {
@@ -682,10 +714,12 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
       { id: 'settings', label: settingsLabel, icon: <SlidersHorizontal size={18} /> },
       { id: 'watermark', label: 'Watermark', icon: <Stamp size={18} /> },
+      { id: 'shapes', label: 'Shapes', icon: <Shapes size={18} /> },
       { id: 'export', label: 'Export', icon: <Download size={18} /> },
     ]
     const changeWatermark = (next: WatermarkValue) => { setStudioWatermark(next); if (outputs.length) { setPreviewChoice('source'); setStatus('Watermark changed — run the tool again to update the download.') } }
     const watermarkOverlay = hasWatermark(studioWatermark) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} onDelete={() => setStudioWatermark({ ...studioWatermark, text: '', image: '', copies: undefined })} color="#667085" allowCopy />
+    const shapesOverlay = shapes.length > 0 && (slug !== 'pdf-watermark' && slug !== 'add-page-numbers' || !thumb || selectedPages.includes(thumb.page)) && <ShapePackOverlay shapes={shapes} selectedId={selectedShape} onChange={changeShapes} />
     const centerGuides = hasWatermark(studioWatermark) ? { x: Math.abs(studioWatermark.x - 50) < 2, y: Math.abs(studioWatermark.y - 50) < 2 } : undefined
     const thumb = thumbnails[Math.min(Math.max(1, previewPage), Math.max(1, thumbnails.length)) - 1]
     const thumbSrc = thumb && sharpPreview && files[0] && sharpPreview.key === `${fileKey(files[0])}#${thumb.page}` ? sharpPreview.src : thumb?.src
@@ -708,18 +742,20 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
             : <img src={firstOutputUrl} alt={`Processed result: ${outputs[0].name}`} draggable={false} />}
         </StudioFrame><p className="img-stage-caption">{outputs[0].name} · {formatFileSize(outputs[0].blob.size)}{outputs.length > 1 ? ` · +${outputs.length - 1} more in Export` : ''}</p></>
       : slug === 'jpg-to-pdf' && sourceUrl
-        ? <><StudioFrame width={frameWidth} height={frameHeight} guides={centerGuides}>
-            <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / 2.1)}%` }}>
+        ? <><StudioFrame width={frameWidth} height={frameHeight} guides={{ x: centerGuides?.x || shapeGuides?.x, y: centerGuides?.y || shapeGuides?.y }}>
+            <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / 2.1)}%`, background: jpgBackground }}>
               <img src={sourceUrl} alt="First image on its PDF page" draggable={false} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} />
             </div>
             {watermarkOverlay}
+            {shapesOverlay}
           </StudioFrame><p className="img-stage-caption">{files[0]?.name}{files.length > 1 ? ` · page 1 of ${files.length}` : ''} · {pageSize === 'fit' ? 'Page fits image' : `${pageSize.toUpperCase()} ${orientation}`} · {scaling === 'fill' ? 'Fill page' : 'Fit inside page'}</p></>
         : thumb
-          ? <><StudioFrame width={frameWidth} height={frameHeight} guides={centerGuides} className={pageIncluded ? '' : 'pdf-frame-excluded'}>
+          ? <><StudioFrame width={frameWidth} height={frameHeight} guides={{ x: centerGuides?.x || shapeGuides?.x, y: centerGuides?.y || shapeGuides?.y }} className={pageIncluded ? '' : 'pdf-frame-excluded'}>
               <img src={thumbSrc} alt={`PDF page ${thumb.page} preview`} draggable={false} style={rotation ? { transform: `rotate(${rotation}deg)`, objectFit: 'contain' } : undefined} />
-              {slug === 'add-page-numbers' && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: `clamp(10px, ${numberSize / 6}vw, ${numberSize * 1.6}px)`, color: numberColor } as CSSProperties}>{numberForPage}</span>}
+              {slug === 'add-page-numbers' && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: `clamp(10px, ${numberSize / 6}vw, ${numberSize * 1.6}px)`, color: numberColor, opacity: numberOpacity } as CSSProperties}>{numberFormat === 'page' ? `Page ${numberForPage}` : numberFormat === 'of' ? `${numberForPage} of ${pageNumberStart + selectedPages.length - 1}` : numberForPage}</span>}
               {!pageIncluded && <span className="pdf-excluded-badge">Not included</span>}
               {watermarkOverlay}
+              {shapesOverlay}
             </StudioFrame><p className="img-stage-caption">{files[0]?.name} · Page {thumb.page} of {pageCount || thumbnails.length}{slug === 'merge-pdf' && totalMergePages ? ` · ${files.length} files · ${totalMergePages} pages total` : ''}{slug === 'rotate-pdf' && rotation ? ` · rotated ${rotation}°` : ''}{pageTool ? ` · ${selectedCount} selected` : ''}</p></>
           : emptyPreview
     const pagePicker = pageTool && thumbnails.length > 0 && <>
@@ -746,11 +782,13 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         <p className="img-note">Files merge in the order listed in Upload. Page sizes, rotation and selectable text are preserved.</p>
       </>}
       {slug === 'split-pdf' && <>
+        <ChipGroup label="Split result" value={splitMode} onChange={value => setSplitMode(value as typeof splitMode)} options={[{ value: 'separate', label: 'One PDF per page' }, { value: 'combined', label: 'Extract as one PDF' }]} />
         <label className="file-field"><span>Page range</span><div className="file-inline-control"><input value={pageRange} onChange={event => setPageRange(event.target.value)} placeholder="1-3, 5" aria-label="Page range to extract" /><button type="button" className="img-secondary" onClick={applyRange}>Use range</button></div><small>Enter pages like 1-3, 5 — reversed ranges and duplicates are tidied automatically. Or tap pages below. Each selected page becomes its own PDF.</small></label>
         {pagePicker}
       </>}
       {slug === 'compress-pdf' && <>
         <ChipGroup label="Compression level" value={compression} onChange={value => setCompression(value as typeof compression)} options={[{ value: 'low', label: 'Low', detail: 'Higher quality' }, { value: 'medium', label: 'Medium', detail: 'Balanced' }, { value: 'high', label: 'High', detail: 'Smaller file' }]} />
+        <ChipGroup label="Colour" value={compressGray ? 'gray' : 'color'} onChange={value => setCompressGray(value === 'gray')} options={[{ value: 'color', label: 'Keep colour' }, { value: 'gray', label: 'Black & white', detail: 'Often smaller' }]} />
         <p className="img-note">This method renders each page as a JPEG image, so text will no longer be selectable or searchable. Scanned, image-heavy PDFs shrink most; already optimized files may not get smaller. The actual before-and-after size is shown in Export.</p>
         {files[0] && <dl className="img-stats"><div><dt>Original</dt><dd>{formatFileSize(files[0].size)} · {pageCount} pages</dd></div></dl>}
       </>}
@@ -759,16 +797,19 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         {pageSize !== 'fit' && <ChipGroup label="Orientation" value={orientation} onChange={value => setOrientation(value as typeof orientation)} options={[{ value: 'portrait', label: 'Portrait' }, { value: 'landscape', label: 'Landscape' }]} />}
         <ChipGroup label="Image scaling" value={scaling} onChange={value => setScaling(value as typeof scaling)} options={[{ value: 'fit', label: 'Fit inside page' }, { value: 'fill', label: 'Fill page', detail: 'May crop' }]} />
         {pageSize !== 'fit' && <label className="file-field"><span>Margins · {margin} mm</span><input type="range" min="0" max="40" step="1" value={margin} onChange={event => setMargin(Number(event.target.value))} /></label>}
+        <label className="file-field"><span>Page background colour</span><input type="color" value={jpgBackground} onChange={event => setJpgBackground(event.target.value)} /></label>
       </>}
       {slug === 'pdf-to-jpg' && <>
+        <ChipGroup label="Image format" value={pdfImageFormat} onChange={value => setPdfImageFormat(value as typeof pdfImageFormat)} options={[{ value: 'jpeg', label: 'JPG', detail: 'Smaller' }, { value: 'png', label: 'PNG', detail: 'Lossless' }]} />
         <ChipGroup label="Output resolution" value={String(resolution)} onChange={value => setResolution(Number(value))} options={[{ value: '1', label: '72 DPI', detail: 'Small' }, { value: '2', label: '144 DPI', detail: 'Balanced' }, { value: '3', label: '216 DPI', detail: 'Sharp' }]} />
-        <label className="file-field"><span>JPG quality · {Math.round(quality * 100)}%</span><input type="range" min="0.45" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))} /></label>
+        <label className="file-field"><span>JPG quality · {Math.round(quality * 100)}%</span><input type="range" min="0.45" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))} />{pdfImageFormat === 'png' && <small>PNG is lossless, so quality does not apply.</small>}</label>
         {pagePicker}
       </>}
       {slug === 'rotate-pdf' && <>
         <div className="img-action-row">
           <button type="button" className="img-secondary" disabled={!pageCount} onClick={() => { setRotations(Object.fromEntries(Array.from({ length: pageCount }, (_, index) => [index + 1, ((rotations[index + 1] || 0) + 270) % 360]))); resetOutput() }}><RotateCcw size={15} /> Rotate all left</button>
           <button type="button" className="img-secondary" disabled={!pageCount} onClick={() => { setRotations(Object.fromEntries(Array.from({ length: pageCount }, (_, index) => [index + 1, ((rotations[index + 1] || 0) + 90) % 360]))); resetOutput() }}><RotateCw size={15} /> Rotate all right</button>
+          <button type="button" className="img-secondary" disabled={!pageCount} onClick={() => { setRotations(Object.fromEntries(Array.from({ length: pageCount }, (_, index) => [index + 1, ((rotations[index + 1] || 0) + 180) % 360]))); resetOutput() }}>Flip all 180°</button>
           <button type="button" className="img-secondary" disabled={!Object.values(rotations).some(value => value !== 0)} onClick={() => { setRotations({}); resetOutput() }}>Reset</button>
         </div>
         <p className="img-note">Or rotate single pages with the arrows under each thumbnail. Content stays vector-based and selectable.</p>
@@ -777,10 +818,12 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       {slug === 'add-page-numbers' && <>
         <ChipGroup label="Placement" value={numberPosition} onChange={value => setNumberPosition(value as typeof numberPosition)} options={[{ value: 'bottom', label: 'Bottom' }, { value: 'top', label: 'Top' }]} />
         <ChipGroup label="Alignment" value={numberAlign} onChange={value => setNumberAlign(value as typeof numberAlign)} options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }]} />
+        <ChipGroup label="Number format" value={numberFormat} onChange={value => setNumberFormat(value as typeof numberFormat)} options={[{ value: 'plain', label: '1, 2, 3' }, { value: 'page', label: 'Page 1' }, { value: 'of', label: '1 of 10' }]} />
         <div className="file-settings-grid">
           <label className="file-field"><span>Starting number</span><input type="number" min="0" max="999999" value={pageNumberStart} onChange={event => setPageNumberStart(Math.max(0, Math.min(999999, Math.floor(Number(event.target.value) || 0))))} /></label>
           <label className="file-field"><span>Font size · {numberSize} pt</span><input type="range" min="6" max="48" step="1" value={numberSize} onChange={event => setNumberSize(Number(event.target.value))} /></label>
           <label className="file-field"><span>Text colour</span><input type="color" value={numberColor} onChange={event => setNumberColor(event.target.value)} /></label>
+          <label className="file-field"><span>Number opacity · {Math.round(numberOpacity * 100)}%</span><input type="range" min="0.1" max="1" step="0.05" value={numberOpacity} onChange={event => setNumberOpacity(Number(event.target.value))} /></label>
         </div>
         <p className="img-note">Numbers count only the selected pages, in order — skip a cover page by deselecting it. The preview shows the number for the page on stage.</p>
         {pagePicker}
@@ -803,6 +846,11 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       <WatermarkControls value={studioWatermark} onChange={changeWatermark} placeholder="e.g. CONFIDENTIAL" note={slug === 'pdf-watermark' ? 'Text or image watermark for the selected pages. It drops straight into the middle, selected with its handles — drag it anywhere, resize with the 8 handles, rotate, copy or delete. Centre guides appear while it is centred and never appear in the download.' : slug === 'pdf-to-jpg' ? 'Optional. The watermark is drawn onto every converted JPG, exactly where you place it on the preview — handles and guides never export.' : 'Optional text or image watermark, drawn onto every page of the downloaded PDF exactly where you place it — handles and guides never export.'} />
       <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>
     </>
+    const shapesPanel = <>
+      <h3>Shapes</h3>
+      <ShapePackControls shapes={shapes} selectedId={selectedShape} onChange={changeShapes} frameAspect={frameWidth / Math.max(1, frameHeight)} note={slug === 'pdf-to-jpg' ? 'Shapes are drawn onto every converted page image exactly as previewed — handles and centre guides never export.' : slug === 'add-page-numbers' || slug === 'pdf-watermark' ? 'Shapes are baked onto the selected pages of the downloaded PDF exactly as previewed — handles and centre guides never export.' : slug === 'split-pdf' ? 'Shapes are baked onto every extracted page exactly as previewed — handles and centre guides never export.' : 'Shapes are baked onto every page of the downloaded PDF exactly as previewed — handles and centre guides never export.'} />
+      <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>
+    </>
     const exportPanel = <>
       <h3>Export</h3>
       {busy && <div className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>{status || 'Processing locally'}</span>{progress !== null && <strong>{progress}%</strong>}</div>{progress !== null ? <progress max={100} value={progress} aria-label={`${status}: ${progress}%`} /> : <span className="processing-indeterminate" aria-hidden="true" />}</div>}
@@ -810,7 +858,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       {status && !busy && <p className="processing-complete" role="status"><Check size={16} />{status}</p>}
       <div className="img-action-row">
         <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button>
-        {files.length > 0 && <button type="button" className="img-secondary" disabled={busy} onClick={() => { void updateFiles([]); setPageRange(''); setOutputs([]); setStatus(''); setError(''); setPreviewChoice('source'); setStudioPanel('upload') }}><X size={15} /> Reset</button>}
+        {files.length > 0 && <button type="button" className="img-secondary" disabled={busy} onClick={() => { void updateFiles([]); setPageRange(''); setOutputs([]); setStatus(''); setError(''); setShapes([]); setSelectedShape(null); setPreviewChoice('source'); setStudioPanel('upload') }}><X size={15} /> Reset</button>}
         {outputs.length > 1 && <button type="button" className="img-secondary" disabled={zipBusy} onClick={() => void downloadZip()}><FileArchive size={15} />{zipBusy ? 'Preparing ZIP…' : 'Download all as ZIP'}</button>}
       </div>
       {slug === 'compress-pdf' && outputs.length > 0 && files[0] && <dl className="img-stats"><div><dt>Original</dt><dd>{formatFileSize(files[0].size)}</dd></div><div><dt>Compressed</dt><dd>{formatFileSize(outputs[0].blob.size)}</dd></div><div><dt>Change</dt><dd>{outputs[0].blob.size < files[0].size ? `${formatFileSize(files[0].size - outputs[0].blob.size)} smaller` : 'No size reduction'}</dd></div></dl>}
@@ -843,17 +891,18 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         </>}
         preview={preview}
       >
-        {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : exportPanel}
+        {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : studioPanel === 'shapes' ? shapesPanel : exportPanel}
       </ImageStudioShell>
       {fullPreviewOpen && (showingResult ? firstOutputUrl : thumbSrc || sourceUrl) && <ImageFullPreview title={`${tool.name} — full preview`} caption={showingResult ? 'Processed result with watermark, complete and unstretched.' : thumb ? `Page ${thumb.page} with watermark, complete and unstretched.` : 'First page with watermark, complete and unstretched.'} onClose={() => setFullPreviewOpen(false)}>
         {showingResult && outputs[0]?.kind === 'pdf'
           ? <iframe className="pdf-full-frame" src={`${firstOutputUrl}#toolbar=0&navpanes=0`} title={`${tool.name} full preview`} />
           : <FullPreviewFrame width={frameWidth} height={frameHeight} className="img-full-frame-pdf">
               {slug === 'jpg-to-pdf' && !showingResult
-                ? <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / 2.1)}%` }}><img src={sourceUrl} alt={`${tool.name} full preview`} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} /></div>
+                ? <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / 2.1)}%`, background: jpgBackground }}><img src={sourceUrl} alt={`${tool.name} full preview`} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} /></div>
                 : <img src={showingResult ? firstOutputUrl : thumbSrc || sourceUrl} alt={`${tool.name} full preview`} style={rotation && !showingResult ? { transform: `rotate(${rotation}deg)` } : undefined} />}
-              {slug === 'add-page-numbers' && !showingResult && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: `clamp(10px, ${numberSize / 6}vw, ${numberSize * 1.6}px)`, color: numberColor } as CSSProperties}>{numberForPage}</span>}
+              {slug === 'add-page-numbers' && !showingResult && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: `clamp(10px, ${numberSize / 6}vw, ${numberSize * 1.6}px)`, color: numberColor, opacity: numberOpacity } as CSSProperties}>{numberFormat === 'page' ? `Page ${numberForPage}` : numberFormat === 'of' ? `${numberForPage} of ${pageNumberStart + selectedPages.length - 1}` : numberForPage}</span>}
               {!showingResult && hasWatermark(studioWatermark) && (slug !== 'pdf-watermark' || !thumb || selectedPages.includes(thumb.page)) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} interactive={false} color="#667085" />}
+              {!showingResult && shapes.length > 0 && (slug !== 'pdf-watermark' && slug !== 'add-page-numbers' || !thumb || selectedPages.includes(thumb.page)) && <ShapePackOverlay shapes={shapes} interactive={false} />}
             </FullPreviewFrame>}
       </ImageFullPreview>}
     </>
@@ -866,6 +915,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       { id: 'upload', label: slug === 'image-to-base64' ? 'Task' : 'Upload', icon: <Upload size={18} /> },
       ...(slug === 'image-to-base64' ? [] : [{ id: 'settings', label: settingsLabel, icon: <SlidersHorizontal size={18} /> }]),
       { id: 'watermark', label: 'Watermark', icon: <Stamp size={18} /> },
+      { id: 'shapes', label: 'Shapes', icon: <Shapes size={18} /> },
       { id: 'export', label: 'Export', icon: <Download size={18} /> },
     ]
     const formatOptions = (includeOriginal: boolean, only?: string[]) => [
@@ -874,7 +924,9 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     ]
     const changeWatermark = (next: WatermarkValue) => { setStudioWatermark(next); if (outputs.length) { setPreviewChoice('source'); setStatus('Watermark changed — run the tool again to update the download.') } }
     const watermarkOverlay = hasWatermark(studioWatermark) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} onDelete={() => setStudioWatermark({ ...studioWatermark, text: '', image: '' })} color="#ffffff" />
+    const shapesOverlay = shapes.length > 0 && <ShapePackOverlay shapes={shapes} selectedId={selectedShape} onChange={changeShapes} />
     const centerGuides = hasWatermark(studioWatermark) ? { x: Math.abs(studioWatermark.x - 50) < 2, y: Math.abs(studioWatermark.y - 50) < 2 } : undefined
+    const fullShapes = slug === 'image-cropper' ? shapes.map(shape => ({ ...shape, x: (crop.x + shape.x / 100 * crop.width) * 100, y: (crop.y + shape.y / 100 * crop.height) * 100, w: shape.w * crop.width, h: shape.h * crop.height })) : shapes
     const fullWatermark = slug === 'image-cropper' && !resultUrl ? { ...studioWatermark, x: (crop.x + studioWatermark.x / 100 * crop.width) * 100, y: (crop.y + studioWatermark.y / 100 * crop.height) * 100, scale: studioWatermark.scale * crop.width, copies: studioWatermark.copies?.map(copy => ({ ...copy, x: (crop.x + copy.x / 100 * crop.width) * 100, y: (crop.y + copy.y / 100 * crop.height) * 100, scale: copy.scale * crop.width })) } : studioWatermark
     const showingResult = previewChoice === 'result' && Boolean(resultUrl) && slug !== 'image-cropper' && slug !== 'favicon-generator'
     const stageImageUrl = showingResult ? resultUrl : sourceUrl
@@ -887,17 +939,19 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const preview = slug === 'favicon-generator' && previewChoice === 'result' && outputs.length > 0
       ? <><div className="img-favicon-grid" aria-label="Generated favicon sizes">{outputs.map(output => <FaviconCell key={output.name} output={output} />)}</div><p className="img-stage-caption">Generated sizes at actual pixels (large sizes scaled to fit) · ICO contains 16–64 px</p></>
       : slug === 'image-cropper' && sourceUrl
-        ? <><StudioFrame width={imageMeta?.width || 4} height={imageMeta?.height || 3} onPointerDown={beginCropGesture} guides={hasWatermark(studioWatermark) ? centerGuides : { x: Math.abs(crop.x + crop.width / 2 - 0.5) < 0.02, y: Math.abs(crop.y + crop.height / 2 - 0.5) < 0.02 }}>
-            <img src={sourceUrl} alt="Image being cropped" draggable={false} />
+        ? <><StudioFrame width={imageMeta?.width || 4} height={imageMeta?.height || 3} onPointerDown={beginCropGesture} guides={{ x: centerGuides?.x || shapeGuides?.x || Math.abs(crop.x + crop.width / 2 - 0.5) < 0.02, y: centerGuides?.y || shapeGuides?.y || Math.abs(crop.y + crop.height / 2 - 0.5) < 0.02 }}>
+            <img src={sourceUrl} alt="Image being cropped" draggable={false} style={adjustmentsActive ? { filter: adjustFilter } : undefined} />
             <div data-crop-selection="true" className={`img-crop-selection${cropSelected ? '' : ' is-deselected'}`} style={{ left: `${crop.x * 100}%`, top: `${crop.y * 100}%`, width: `${crop.width * 100}%`, height: `${crop.height * 100}%` }}>
               {['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(handle => <button key={handle} type="button" data-crop-handle={handle} className={`crop-handle crop-handle-${handle}`} aria-label={`Resize crop ${handle}`} />)}
               {watermarkOverlay}
+              {shapesOverlay}
             </div>
           </StudioFrame><p className="img-stage-caption">Drag inside to move · drag a handle to resize · drag outside for a new selection · Esc or click outside hides handles{imageMeta ? ` · Selection ${Math.round(crop.width * imageMeta.width)} × ${Math.round(crop.height * imageMeta.height)} px` : ''}</p></>
         : stageImageUrl || (slug === 'image-to-base64' && base64Mode === 'decode' && resultUrl)
-          ? <><StudioFrame width={frameWidth} height={frameHeight} guides={centerGuides} className={slug === 'image-resizer' && !showingResult ? 'img-frame-fill' : ''}>
-              <img src={slug === 'image-to-base64' && base64Mode === 'decode' ? resultUrl : stageImageUrl} alt={showingResult ? 'Processed result preview' : 'Source image preview'} draggable={false} style={slug === 'social-media-resizer' && !showingResult ? { objectFit: socialFit === 'fill' ? 'cover' : 'contain', objectPosition: `${socialX}% ${socialY}%`, background: socialBackground } : undefined} />
+          ? <><StudioFrame width={frameWidth} height={frameHeight} guides={{ x: centerGuides?.x || shapeGuides?.x, y: centerGuides?.y || shapeGuides?.y }} className={slug === 'image-resizer' && !showingResult ? 'img-frame-fill' : ''}>
+              <img src={slug === 'image-to-base64' && base64Mode === 'decode' ? resultUrl : stageImageUrl} alt={showingResult ? 'Processed result preview' : 'Source image preview'} draggable={false} style={{ ...(slug === 'social-media-resizer' && !showingResult ? { objectFit: socialFit === 'fill' ? 'cover' as const : 'contain' as const, objectPosition: `${socialX}% ${socialY}%`, background: socialBackground } : {}), ...(adjustmentsActive && !showingResult && slug !== 'favicon-generator' && slug !== 'image-to-base64' ? { filter: adjustFilter } : {}), ...(slug === 'favicon-generator' && !showingResult ? { background: faviconBackground === 'transparent' ? undefined : faviconBackground, borderRadius: faviconMask === 'circle' ? '50%' : faviconMask === 'rounded' ? '22%' : undefined, padding: `${faviconPadding}%`, boxSizing: 'border-box' as const } : {}) }} />
               {!showingResult && watermarkOverlay}
+              {!showingResult && shapesOverlay}
             </StudioFrame><p className="img-stage-caption">{files[0] ? `${files[0].name} · ${imageMeta ? `${imageMeta.width} × ${imageMeta.height} px · ` : ''}${formatFileSize(files[0].size)}` : decodedMeta ? `Decoded image · ${decodedMeta.width} × ${decodedMeta.height} px` : ''}{files.length > 1 ? ` · +${files.length - 1} more` : ''}{slug === 'social-media-resizer' ? ` · Output ${activePreset.width} × ${activePreset.height} px` : slug === 'image-resizer' ? ` · Output ${targetWidth} × ${targetHeight} px` : ''}</p></>
           : emptyPreview
     const uploadPanel = <>
@@ -906,9 +960,18 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       {!(slug === 'image-to-base64' && base64Mode === 'decode') && <BrandedFilePicker files={files} onAdd={incoming => { addFiles(incoming); setPreviewChoice('source') }} onRemove={removeFile} onMove={isMulti && files.length > 1 ? moveFile : undefined} multiple={isMulti} accept={accept} label={uploadLabel} helper={uploadHelper} error={error && !files.length ? error : undefined} />}
       {slug === 'image-to-base64' && base64Mode === 'decode' && <label className="file-field"><span>Paste an image data URL or Base64 string</span><textarea rows={6} value={base64Input} onChange={event => { setBase64Input(event.target.value); setError('') }} placeholder="data:image/png;base64,…" spellCheck={false} /><small>Supported: PNG, JPG, WebP, and AVIF where this browser can decode it. Raw Base64 without a prefix is detected from the image bytes.</small></label>}
       {selectedMeta.length > 0 && <dl className="img-stats">{selectedMeta.map(({ file, detail }) => <div key={fileKey(file)}><dt>{file.name}</dt><dd>{detail?.width ? `${detail.width} × ${detail.height} px · ` : ''}{formatFileSize(file.size)}</dd></div>)}</dl>}
-      {slug === 'image-to-base64' && base64Mode === 'encode' && files[0] && <p className="img-note">Base64 output is approximately 33% larger than the source image{hasWatermark(studioWatermark) ? '; with a watermark the image is first re-encoded as PNG' : ''}.</p>}
+      {slug === 'image-to-base64' && base64Mode === 'encode' && <ChipGroup label="Line wrapping" value={base64Wrap ? 'wrap' : 'single'} onChange={value => setBase64Wrap(value === 'wrap')} options={[{ value: 'single', label: 'Single line', detail: 'For HTML/CSS' }, { value: 'wrap', label: 'Wrap at 76 chars', detail: 'For email/MIME' }]} />}
+      {slug === 'image-to-base64' && base64Mode === 'encode' && files[0] && <p className="img-note">Base64 output is approximately 33% larger than the source image{hasWatermark(studioWatermark) || shapes.length ? '; with a watermark or shapes the image is first re-encoded as PNG' : ''}.</p>}
       <p className="img-note">Your files are processed directly in your browser and are not uploaded to Digitalivez servers. Up to 100 MB per file; very large pixel dimensions depend on device memory.</p>
       <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button>{slug !== 'image-to-base64' && <button type="button" className="img-secondary" onClick={() => setStudioPanel('settings')}>Settings</button>}</div>
+    </>
+    const adjustControls = <>
+      <h3>Adjust</h3>
+      {([['brightness', 'Brightness', 40, 160], ['contrast', 'Contrast', 40, 160], ['saturation', 'Saturation', 0, 200], ['grayscale', 'Black & white', 0, 100], ['blur', 'Blur (px)', 0, 12]] as const).map(([key, label, min, max]) => (
+        <label className="file-field" key={key}><span>{label} · {adjust[key]}{key === 'blur' ? 'px' : '%'}</span><input type="range" min={min} max={max} step="1" value={adjust[key]} aria-label={label} onChange={event => setAdjust(current => ({ ...current, [key]: Number(event.target.value) }))} /></label>
+      ))}
+      <div className="img-action-row"><button type="button" className="img-secondary" disabled={!adjustmentsActive} onClick={() => setAdjust({ brightness: 100, contrast: 100, saturation: 100, grayscale: 0, blur: 0 })}>Reset adjustments</button></div>
+      <p className="img-note">Adjustments preview live and are baked into the download.</p>
     </>
     const settingsPanel = <>
       <h3>{settingsLabel} settings</h3>
@@ -965,7 +1028,14 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           {FAVICON_SIZE_OPTIONS.map(size => <button key={size} type="button" className={`img-chip${faviconSizes.includes(size) ? ' is-active' : ''}`} aria-pressed={faviconSizes.includes(size)} onClick={() => setFaviconSizes(current => current.includes(size) ? (current.length > 1 ? current.filter(item => item !== size) : current) : [...current, size].sort((a, b) => a - b))}>{size}px</button>)}
         </div><small>180px is the Apple touch icon; 192px and 512px suit Android/PWA. The ICO bundle always contains 16, 32, 48 and 64px.</small></div>
         <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => setFaviconSizes(FAVICON_SIZE_OPTIONS)}>All sizes</button><button type="button" className="img-secondary" onClick={() => setFaviconSizes([16, 32, 48, 180, 512])}>Standard set</button></div>
-        <p className="img-note">Your logo is fitted inside each square without stretching, on a transparent background. Keep important details centred because small icons have limited space. A square source of at least 512 × 512 px gives the sharpest result.</p>
+        <ChipGroup label="Icon shape" value={faviconMask} onChange={value => setFaviconMask(value as typeof faviconMask)} options={[{ value: 'none', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'circle', label: 'Circle' }]} />
+        <label className="file-field"><span>Padding · {faviconPadding}%</span><input type="range" min="0" max="40" step="2" value={faviconPadding} onChange={event => setFaviconPadding(Number(event.target.value))} /></label>
+        <div className="img-field"><span>Background</span><div className="img-chip-row" role="group" aria-label="Favicon background">
+          <button type="button" className={`img-chip${faviconBackground === 'transparent' ? ' is-active' : ''}`} aria-pressed={faviconBackground === 'transparent'} onClick={() => setFaviconBackground('transparent')}>Transparent</button>
+          {['#ffffff', '#142338', '#087e64', '#d8b66e'].map(color => <button key={color} type="button" className={`img-chip${faviconBackground === color ? ' is-active' : ''}`} aria-pressed={faviconBackground === color} aria-label={`Background ${color}`} onClick={() => setFaviconBackground(color)}><span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 999, background: color, border: '1px solid rgba(0,0,0,.2)', verticalAlign: -2 }} /></button>)}
+          <label className="img-chip" style={{ cursor: 'pointer' }}>Custom <input type="color" aria-label="Custom favicon background" value={faviconBackground === 'transparent' ? '#ffffff' : faviconBackground} onChange={event => setFaviconBackground(event.target.value)} style={{ width: 22, height: 18, padding: 0, border: 'none', background: 'none', verticalAlign: -4 }} /></label>
+        </div><small>Circle/rounded masks clip the icon corners; padding keeps the logo clear of the edges at small sizes.</small></div>
+        <p className="img-note">Your logo is fitted inside each square without stretching. Keep important details centred because small icons have limited space. A square source of at least 512 × 512 px gives the sharpest result.</p>
       </>}
       {slug === 'social-media-resizer' && <>
         <ChipGroup label="Platform" value={socialPlatform} onChange={platform => { setSocialPlatform(platform); const first = socialImagePresets.find(item => item.platform === platform); if (first) setSocialPreset(first.id) }} options={Array.from(new Set(socialImagePresets.map(item => item.platform))).map(platform => ({ value: platform, label: platform }))} />
@@ -981,11 +1051,17 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         <label className="file-field"><span>Encoding quality · {Math.round(quality * 100)}%</span><input type="range" min="0.3" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))} /></label>
         <dl className="img-stats"><div><dt>Preset</dt><dd>{activePreset.platform} · {activePreset.name}</dd></div><div><dt>Output</dt><dd>{activePreset.width} × {activePreset.height} px</dd></div></dl>
       </>}
+      {slug !== 'favicon-generator' && adjustControls}
       <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>
     </>
     const watermarkPanel = <>
       <h3>Watermark</h3>
       <WatermarkControls value={studioWatermark} onChange={changeWatermark} placeholder="e.g. © Your brand" note={slug === 'favicon-generator' ? 'Optional. The watermark is drawn on the square icon before resizing — at 16px it may be unreadable, so check the smallest sizes. Drag it on the preview to position it.' : slug === 'image-to-base64' ? 'Optional. Encoding re-encodes the image as PNG with the watermark included; decoding applies it to the downloaded image. Drag it on the preview to position it.' : 'Optional text or image watermark, included in the downloaded file without editing handles. Drag it on the preview to move, resize or rotate it; centre guides appear when it is centred.'} />
+    </>
+    const shapesPanel = <>
+      <h3>Shapes</h3>
+      <ShapePackControls shapes={shapes} selectedId={selectedShape} onChange={changeShapes} frameAspect={slug === 'image-cropper' && imageMeta ? (crop.width * imageMeta.width) / Math.max(1, crop.height * imageMeta.height) : frameWidth / Math.max(1, frameHeight)} note={slug === 'image-cropper' ? 'Shapes sit inside the crop selection and are baked into the cropped download exactly as previewed — handles and centre guides never export.' : slug === 'favicon-generator' ? 'Shapes are drawn on the square icon before resizing — check the smallest sizes, where fine shapes may disappear. Handles never export.' : slug === 'image-to-base64' ? 'Shapes are baked into the image before encoding (or onto the decoded download) exactly as previewed — handles never export.' : 'Shapes are baked into the downloaded image exactly as previewed — handles and centre guides never export.'} />
+      <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>
     </>
     const exportPanel = <>
       <h3>Export</h3>
@@ -994,13 +1070,13 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       {status && !busy && <p className="processing-complete" role="status"><Check size={16} />{status}</p>}
       <div className="img-action-row">
         <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button>
-        {(files.length > 0 || base64Input) && <button type="button" className="img-secondary" disabled={busy} onClick={() => { void updateFiles([]); setBase64Input(''); setBase64OutputText(''); setDecodedMeta(null); setOutputs([]); setStatus(''); setError(''); setPreviewChoice('source'); setStudioPanel('upload') }}><X size={15} /> Reset</button>}
+        {(files.length > 0 || base64Input) && <button type="button" className="img-secondary" disabled={busy} onClick={() => { void updateFiles([]); setBase64Input(''); setBase64OutputText(''); setDecodedMeta(null); setOutputs([]); setStatus(''); setError(''); setShapes([]); setSelectedShape(null); setPreviewChoice('source'); setStudioPanel('upload') }}><X size={15} /> Reset</button>}
         {outputs.length > 1 && <button type="button" className="img-secondary" disabled={zipBusy} onClick={() => void downloadZip()}><FileArchive size={15} />{zipBusy ? 'Preparing ZIP…' : 'Download all as ZIP'}</button>}
       </div>
       {slug === 'image-compressor' && compressionStats.length > 0 && <dl className="img-stats">{compressionStats.map(({ output, original, saved, reduction, size, format, compressionStatus }) => <div key={output.name}><dt>{original?.name || output.name}</dt><dd>{formatFileSize(original?.size || 0)} → {formatFileSize(output.blob.size)}{saved > 0 ? ` · saved ${formatFileSize(saved)} (${reduction.toFixed(1)}%)` : ''} · {format}{size ? ` · ${size.width} × ${size.height}` : ''}{compressionStatus ? ` · ${compressionStatus}` : ''}</dd></div>)}</dl>}
       {slug === 'image-to-base64' && base64Mode === 'encode' && outputs.length > 0 && <>
         <dl className="img-stats"><div><dt>Image</dt><dd>{files[0] ? formatFileSize(files[0].size) : '—'}</dd></div><div><dt>Base64 text</dt><dd>{formatFileSize(outputs[0].blob.size)}</dd></div></dl>
-        <div className="img-action-row"><button type="button" className="img-secondary" onClick={async () => { try { await navigator.clipboard.writeText(base64OutputText); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setError('Clipboard access was unavailable. Select and copy the text preview instead.') } }}>{copied ? <Check size={15} /> : <Clipboard size={15} />} {copied ? 'Copied' : 'Copy Base64'}</button></div>
+        <div className="img-action-row"><button type="button" className="img-secondary" onClick={async () => { try { await navigator.clipboard.writeText(base64OutputText); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setError('Clipboard access was unavailable. Select and copy the text preview instead.') } }}>{copied ? <Check size={15} /> : <Clipboard size={15} />} {copied ? 'Copied' : 'Copy data URL'}</button><button type="button" className="img-secondary" onClick={async () => { try { await navigator.clipboard.writeText(base64OutputText.replace(/^data:[^,]+,/, '')); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setError('Clipboard access was unavailable. Select and copy the text preview instead.') } }}><Clipboard size={15} /> Copy raw Base64</button></div>
         <div className="img-base64-text" aria-label="Base64 output preview">{base64OutputText.slice(0, 4000)}{base64OutputText.length > 4000 ? '…' : ''}</div>
       </>}
       {outputs.length > 0 && <div className="img-output-list">{outputs.map(output => <StudioOutputCard key={output.name} output={output} />)}</div>}
@@ -1027,12 +1103,13 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         </>}
         preview={preview}
       >
-        {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : exportPanel}
+        {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : studioPanel === 'shapes' ? shapesPanel : exportPanel}
       </ImageStudioShell>
       {fullPreviewOpen && fullPreviewUrl && <ImageFullPreview title={`${tool.name} — full preview`} caption={slug === 'favicon-generator' && previewChoice === 'result' ? `Largest generated icon (${largestFavicon?.name || 'source'}) with watermark.` : showingResult || (slug === 'image-cropper' && resultUrl) || (slug === 'image-to-base64' && base64Mode === 'decode') ? 'Processed result with watermark at its true proportions.' : 'Source image with watermark at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
         <FullPreviewFrame width={slug === 'image-cropper' ? (imageMeta?.width || frameWidth) * (resultUrl ? crop.width : 1) : frameWidth} height={slug === 'image-cropper' ? (imageMeta?.height || frameHeight) * (resultUrl ? crop.height : 1) : frameHeight} className={slug === 'image-resizer' && !showingResult ? 'img-full-frame-fill' : ''}>
           <img src={fullPreviewUrl} alt={`${tool.name} full preview`} style={slug === 'social-media-resizer' && !showingResult ? { objectFit: socialFit === 'fill' ? 'cover' : 'contain', objectPosition: `${socialX}% ${socialY}%`, background: socialFit === 'fit' ? socialBackground : undefined } : undefined} />
           {!showingResult && !(slug === 'image-cropper' && resultUrl) && !(slug === 'image-to-base64' && base64Mode === 'decode') && !(slug === 'favicon-generator' && previewChoice === 'result') && hasWatermark(studioWatermark) && <WatermarkOverlay value={fullWatermark} onChange={changeWatermark} interactive={false} color="#ffffff" />}
+          {!showingResult && !(slug === 'image-cropper' && resultUrl) && !(slug === 'image-to-base64' && base64Mode === 'decode') && !(slug === 'favicon-generator' && previewChoice === 'result') && shapes.length > 0 && <ShapePackOverlay shapes={fullShapes} interactive={false} />}
         </FullPreviewFrame>
       </ImageFullPreview>}
     </>

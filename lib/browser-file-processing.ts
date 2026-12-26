@@ -1,3 +1,7 @@
+import { drawShapesCanvas, type ShapeAnnotation } from '@/lib/shape-annotations'
+
+export type { ShapeAnnotation }
+
 export type LocalOutput = { name: string; blob: Blob; kind: 'pdf' | 'image' | 'text'; compressionStatus?: string }
 export type ProgressUpdate = (status: string, current: number, total: number) => void
 export type PdfPagePreview = { page: number; src: string; width: number; height: number; rotation: number }
@@ -88,11 +92,18 @@ export async function mergePdfs(files: File[], onProgress: ProgressUpdate): Prom
   return { name: 'merged-document.pdf', blob: new Blob([await merged.save({ useObjectStreams: true })], { type: 'application/pdf' }), kind: 'pdf' }
 }
 
-export async function splitPdf(file: File, selectedPages: number[], onProgress: ProgressUpdate): Promise<LocalOutput[]> {
+export async function splitPdf(file: File, selectedPages: number[], onProgress: ProgressUpdate, mode: 'separate' | 'combined' = 'separate'): Promise<LocalOutput[]> {
   const { PDFDocument } = await import('pdf-lib')
   const source = await PDFDocument.load(await file.arrayBuffer())
   const pages = [...new Set(selectedPages.filter(page => Number.isInteger(page) && page >= 1 && page <= source.getPageCount()))].sort((a, b) => a - b)
   if (!pages.length) throw new Error('Select at least one valid page to extract.')
+  if (mode === 'combined') {
+    const output = await PDFDocument.create()
+    const copied = await output.copyPages(source, pages.map(page => page - 1))
+    copied.forEach(page => output.addPage(page))
+    onProgress('Extracting selected pages', pages.length, pages.length)
+    return [{ name: 'extracted-pages.pdf', blob: new Blob([await output.save({ useObjectStreams: true })], { type: 'application/pdf' }), kind: 'pdf' }]
+  }
   const results: LocalOutput[] = []
   for (let index = 0; index < pages.length; index += 1) {
     const pageNumber = pages[index]
@@ -105,7 +116,7 @@ export async function splitPdf(file: File, selectedPages: number[], onProgress: 
   return results
 }
 
-export async function compressPdf(file: File, quality: 'low' | 'medium' | 'high', onProgress: ProgressUpdate): Promise<{ output: LocalOutput; originalSize: number }> {
+export async function compressPdf(file: File, quality: 'low' | 'medium' | 'high', onProgress: ProgressUpdate, grayscale = false): Promise<{ output: LocalOutput; originalSize: number }> {
   const { PDFDocument } = await import('pdf-lib')
   const { document: source, destroy } = await openPdf(file)
   const scale = quality === 'low' ? 2 : quality === 'medium' ? 1.4 : 1.05
@@ -124,6 +135,13 @@ export async function compressPdf(file: File, quality: 'low' | 'medium' | 'high'
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, canvas.width, canvas.height)
     await page.render({ canvas, canvasContext: context, viewport, background: '#ffffff' }).promise
+    if (grayscale) {
+      const gray = document.createElement('canvas')
+      gray.width = canvas.width; gray.height = canvas.height
+      const grayContext = gray.getContext('2d')
+      if (grayContext) { grayContext.filter = 'grayscale(1)'; grayContext.drawImage(canvas, 0, 0); context.drawImage(gray, 0, 0) }
+      gray.width = 0; gray.height = 0
+    }
     const jpeg = await canvasBlob(canvas, 'image/jpeg', jpegQuality)
     const image = await result.embedJpg(await jpeg.arrayBuffer())
     const outputPage = result.addPage([viewport.width / cappedScale, viewport.height / cappedScale])
@@ -138,10 +156,10 @@ export async function compressPdf(file: File, quality: 'low' | 'medium' | 'high'
   return { output: { name: 'compressed-document.pdf', blob: new Blob([bytes], { type: 'application/pdf' }), kind: 'pdf' }, originalSize: file.size }
 }
 
-export type ImagePdfOptions = { pageSize: 'a4' | 'letter' | 'fit'; orientation: 'portrait' | 'landscape'; margin: number; scaling: 'fit' | 'fill' }
+export type ImagePdfOptions = { pageSize: 'a4' | 'letter' | 'fit'; orientation: 'portrait' | 'landscape'; margin: number; scaling: 'fit' | 'fill'; background?: string }
 export async function imagesToPdf(files: File[], options: ImagePdfOptions, onProgress: ProgressUpdate): Promise<LocalOutput> {
   if (!files.length) throw new Error('Choose at least one JPG or PNG image.')
-  const { PDFDocument } = await import('pdf-lib')
+  const { PDFDocument, rgb } = await import('pdf-lib')
   const document = await PDFDocument.create()
   const a4: [number, number] = [595.28, 841.89]
   const letter: [number, number] = [612, 792]
@@ -152,6 +170,7 @@ export async function imagesToPdf(files: File[], options: ImagePdfOptions, onPro
     let [pageWidth, pageHeight] = options.pageSize === 'a4' ? a4 : options.pageSize === 'letter' ? letter : [image.width, image.height]
     if (options.pageSize !== 'fit' && options.orientation === 'landscape') [pageWidth, pageHeight] = [pageHeight, pageWidth]
     const page = document.addPage([pageWidth, pageHeight])
+    if (options.background && options.background !== '#ffffff') { const bg = parseHexColor(options.background); page.drawRectangle({ x: 0, y: 0, width: pageWidth, height: pageHeight, color: rgb(bg.r / 255, bg.g / 255, bg.b / 255) }) }
     const margin = Math.min(Math.max(0, Number.isFinite(options.margin) ? options.margin : 0) * 72 / 25.4, Math.max(0, Math.min(pageWidth, pageHeight) / 2 - 18))
     const boxWidth = Math.max(1, pageWidth - margin * 2)
     const boxHeight = Math.max(1, pageHeight - margin * 2)
@@ -164,7 +183,7 @@ export async function imagesToPdf(files: File[], options: ImagePdfOptions, onPro
   return { name: 'images-to-pdf.pdf', blob: new Blob([await document.save({ useObjectStreams: true })], { type: 'application/pdf' }), kind: 'pdf' }
 }
 
-export async function pdfToJpg(file: File, selectedPages: number[], scale: number, quality: number, onProgress: ProgressUpdate, watermark?: StudioWatermark): Promise<LocalOutput[]> {
+export async function pdfToJpg(file: File, selectedPages: number[], scale: number, quality: number, onProgress: ProgressUpdate, watermark?: StudioWatermark, options: { format?: 'jpeg' | 'png'; shapes?: ShapeAnnotation[] } = {}): Promise<LocalOutput[]> {
   const { document: pdf, destroy } = await openPdf(file)
   const pages = [...new Set(selectedPages.filter(page => Number.isInteger(page) && page >= 1 && page <= pdf.numPages))].sort((a, b) => a - b)
   if (!pages.length) { await destroy(); throw new Error('Select at least one valid page to convert.') }
@@ -185,8 +204,10 @@ export async function pdfToJpg(file: File, selectedPages: number[], scale: numbe
     context.fillRect(0, 0, canvas.width, canvas.height)
     await page.render({ canvas, canvasContext: context, viewport, background: '#ffffff' }).promise
     if (watermark && hasStudioWatermark(watermark)) await drawStudioWatermarkCanvas(context, canvas.width, canvas.height, watermark)
-    results.push({ name: `page-${String(pageNumber).padStart(3, '0')}.jpg`, blob: await canvasBlob(canvas, 'image/jpeg', safeQuality), kind: 'image' })
-    onProgress('Converting PDF pages to JPG', index + 1, pages.length)
+    drawShapesCanvas(context, options.shapes, canvas.width, canvas.height)
+    const asPng = options.format === 'png'
+    results.push({ name: `page-${String(pageNumber).padStart(3, '0')}.${asPng ? 'png' : 'jpg'}`, blob: await canvasBlob(canvas, asPng ? 'image/png' : 'image/jpeg', safeQuality), kind: 'image' })
+    onProgress(asPng ? 'Converting PDF pages to PNG' : 'Converting PDF pages to JPG', index + 1, pages.length)
     page.cleanup()
     canvas.width = 0
     canvas.height = 0
@@ -206,7 +227,7 @@ export async function rotatePdf(file: File, rotations: Record<number, number>, o
   return { name: 'rotated-document.pdf', blob: new Blob([await document.save({ useObjectStreams: true })], { type: 'application/pdf' }), kind: 'pdf' }
 }
 
-export type PageNumberOptions = { start: number; pages: number[]; position: 'top' | 'bottom'; align: 'left' | 'center' | 'right'; size: number; color: string }
+export type PageNumberOptions = { start: number; pages: number[]; position: 'top' | 'bottom'; align: 'left' | 'center' | 'right'; size: number; color: string; format?: 'plain' | 'page' | 'of'; opacity?: number }
 export async function addPdfPageNumbers(file: File, options: PageNumberOptions, onProgress: ProgressUpdate): Promise<LocalOutput> {
   const { PDFDocument, rgb, degrees } = await import('pdf-lib')
   const document = await PDFDocument.load(await file.arrayBuffer())
@@ -217,11 +238,12 @@ export async function addPdfPageNumbers(file: File, options: PageNumberOptions, 
     if (!chosen.has(index + 1)) { onProgress('Adding page numbers', index + 1, pages.length); continue }
     const page = pages[index]
     const size = Math.max(6, Math.min(48, Number.isFinite(options.size) ? options.size : 12))
-    const text = String(number++)
+    const current = number++
+    const text = options.format === 'page' ? `Page ${current}` : options.format === 'of' ? `${current} of ${options.start + chosen.size - 1}` : String(current)
     const textWidth = text.length * size * 0.55
     const placed = placeOnRotatedPage(page, options.align === 'left' ? 0.05 : options.align === 'right' ? 0.95 : 0.5, options.position === 'top' ? 0.045 : 0.955, textWidth, size)
     const color = parseHexColor(options.color)
-    page.drawText(text, { x: placed.x, y: placed.y, size, color: rgb(color.r / 255, color.g / 255, color.b / 255), rotate: degrees(placed.rotation) })
+    page.drawText(text, { x: placed.x, y: placed.y, size, color: rgb(color.r / 255, color.g / 255, color.b / 255), opacity: Math.max(0.05, Math.min(1, options.opacity ?? 1)), rotate: degrees(placed.rotation) })
     onProgress('Adding page numbers', index + 1, pages.length)
   }
   return { name: 'numbered-document.pdf', blob: new Blob([await document.save({ useObjectStreams: true })], { type: 'application/pdf' }), kind: 'pdf' }
@@ -370,6 +392,40 @@ export async function applyStudioWatermarkToPdf(output: LocalOutput, value: Stud
   return { ...output, blob: new Blob([await document.save({ useObjectStreams: true })], { type: 'application/pdf' }) }
 }
 
+/** Bake shape annotations onto selected pages (default: every page) of a PDF. */
+export async function applyShapesToPdf(output: LocalOutput, shapes: ShapeAnnotation[], pages?: number[]): Promise<LocalOutput> {
+  if (!shapes.length || output.kind !== 'pdf') return output
+  const { PDFDocument, degrees } = await import('pdf-lib')
+  const document = await PDFDocument.load(await output.blob.arrayBuffer())
+  const chosen = pages && pages.length ? new Set(pages) : null
+  const cache = new Map<string, Awaited<ReturnType<typeof document.embedPng>>>()
+  for (const [index, page] of document.getPages().entries()) {
+    if (chosen && !chosen.has(index + 1)) continue
+    const rotation = ((page.getRotation().angle % 360) + 360) % 360
+    const { width, height } = page.getSize()
+    const visualWidth = rotation === 90 || rotation === 270 ? height : width
+    const visualHeight = rotation === 90 || rotation === 270 ? width : height
+    const key = `${Math.round(visualWidth)}x${Math.round(visualHeight)}`
+    let image = cache.get(key)
+    if (!image) {
+      const scale = Math.min(3, Math.max(1, 1600 / Math.max(1, visualWidth)))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(2, Math.ceil(visualWidth * scale))
+      canvas.height = Math.max(2, Math.ceil(visualHeight * scale))
+      const context = canvas.getContext('2d')
+      if (!context) return output
+      drawShapesCanvas(context, shapes, canvas.width, canvas.height)
+      const blob = await canvasBlob(canvas, 'image/png')
+      canvas.width = 0; canvas.height = 0
+      image = await document.embedPng(new Uint8Array(await blob.arrayBuffer()))
+      cache.set(key, image)
+    }
+    const placed = placeOnRotatedPage(page, 0.5, 0.5, visualWidth, visualHeight, 0)
+    page.drawImage(image, { x: placed.x, y: placed.y, width: visualWidth, height: visualHeight, rotate: degrees(placed.rotation) })
+  }
+  return { ...output, blob: new Blob([await document.save({ useObjectStreams: true })], { type: 'application/pdf' }) }
+}
+
 /** Draw the studio watermark (with copies) onto a canvas export. */
 export async function drawStudioWatermarkCanvas(context: CanvasRenderingContext2D, width: number, height: number, value: StudioWatermark) {
   const rendered = await studioWatermarkPng(value)
@@ -433,13 +489,16 @@ export async function drawImageWatermark(context: CanvasRenderingContext2D, widt
   context.restore()
 }
 
-export type ImageOperationOptions = { watermark?: ImageWatermark; output: string; quality: number; targetBytes?: number; onProgress?: ProgressUpdate; width?: number; height?: number; crop?: { x: number; y: number; width: number; height: number }; background?: string; tolerance?: number; edge?: number; fitMode?: 'fit' | 'fill'; offsetX?: number; offsetY?: number; mode?: 'compress' | 'resize' | 'convert' | 'crop' | 'remove-background' | 'social' }
+export type ImageAdjustments = { brightness?: number; contrast?: number; saturation?: number; grayscale?: number; blur?: number }
+export type ImageOperationOptions = { shapes?: ShapeAnnotation[]; adjustments?: ImageAdjustments; watermark?: ImageWatermark; output: string; quality: number; targetBytes?: number; onProgress?: ProgressUpdate; width?: number; height?: number; crop?: { x: number; y: number; width: number; height: number }; background?: string; tolerance?: number; edge?: number; fitMode?: 'fit' | 'fill'; offsetX?: number; offsetY?: number; mode?: 'compress' | 'resize' | 'convert' | 'crop' | 'remove-background' | 'social' }
 
 export async function processImage(file: File, options: ImageOperationOptions): Promise<LocalOutput> {
   const image = await decodeImage(file)
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d', { willReadFrequently: options.mode === 'remove-background' })
   if (!context) throw new Error('Your browser could not process this image.')
+  const adjust = options.adjustments
+  const filter = adjust ? `brightness(${adjust.brightness ?? 100}%) contrast(${adjust.contrast ?? 100}%) saturate(${adjust.saturation ?? 100}%) grayscale(${adjust.grayscale ?? 0}%) blur(${adjust.blur ?? 0}px)` : 'none'
   const crop = options.crop
   if (options.mode === 'crop' && crop) {
     // Clamp the selection to the source so rounding can never read outside it.
@@ -447,10 +506,12 @@ export async function processImage(file: File, options: ImageOperationOptions): 
     const cropY = Math.max(0, Math.min(image.height - 1, Math.round(crop.y)))
     canvas.width = Math.max(1, Math.min(image.width - cropX, Math.round(crop.width)))
     canvas.height = Math.max(1, Math.min(image.height - cropY, Math.round(crop.height)))
+    context.filter = filter
     context.drawImage(image, cropX, cropY, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height)
   } else if (options.mode === 'resize') {
     canvas.width = Math.max(1, Math.round(options.width || image.width))
     canvas.height = Math.max(1, Math.round(options.height || image.height))
+    context.filter = filter
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
   } else if (options.mode === 'social' && options.width && options.height) {
     canvas.width = options.width
@@ -464,17 +525,21 @@ export async function processImage(file: File, options: ImageOperationOptions): 
     const rangeY = canvas.height - drawHeight
     const offsetX = Math.max(0, Math.min(100, options.offsetX ?? 50)) / 100
     const offsetY = Math.max(0, Math.min(100, options.offsetY ?? 50)) / 100
+    context.filter = filter
     context.drawImage(image, rangeX * offsetX, rangeY * offsetY, drawWidth, drawHeight)
   } else {
     canvas.width = image.width
     canvas.height = image.height
+    context.filter = filter
     context.drawImage(image, 0, 0)
   }
   if (canvas.width * canvas.height > 64_000_000) { image.close(); throw new Error('That output is larger than 64 megapixels, which browsers cannot encode reliably. Choose smaller dimensions.') }
   if (options.mode === 'remove-background') removeBackground(context, canvas.width, canvas.height, options.tolerance || 40, options.edge || 12, options.background || 'transparent')
   // Watermark is drawn before encoding, so compression targets and quality
   // measurements include it exactly as downloaded.
+  context.filter = 'none'
   if (options.watermark) await drawImageWatermark(context, canvas.width, canvas.height, options.watermark)
+  drawShapesCanvas(context, options.shapes, canvas.width, canvas.height)
   const format = options.output === 'jpeg' ? 'image/jpeg' : options.output === 'png' ? 'image/png' : options.output === 'webp' ? 'image/webp' : options.output === 'avif' ? 'image/avif' : file.type || 'image/png'
   let outputCanvas = canvas
   if (format === 'image/jpeg') {
@@ -511,7 +576,7 @@ export async function processImage(file: File, options: ImageOperationOptions): 
   } else {
     blob = await encode(options.quality)
   }
-  if (options.mode === 'compress' && blob.size > file.size && !hasImageWatermark(options.watermark)) {
+  if (options.mode === 'compress' && blob.size > file.size && !hasImageWatermark(options.watermark) && !options.shapes?.length && filter === 'none') {
     blob = file
     compressionStatus = 'No reduction was achieved. The original file is kept because encoding would make it larger.'
   } else if (options.mode === 'compress' && !compressionStatus) {
@@ -587,7 +652,7 @@ export async function canEncode(type: string): Promise<boolean> {
 
 export const FAVICON_SIZES = [16, 32, 48, 64, 128, 180, 192, 512]
 
-export async function makeFavicons(file: File, onProgress: ProgressUpdate, options: { watermark?: ImageWatermark; sizes?: number[] } = {}): Promise<LocalOutput[]> {
+export async function makeFavicons(file: File, onProgress: ProgressUpdate, options: { watermark?: ImageWatermark; sizes?: number[]; shapes?: ShapeAnnotation[]; background?: string; padding?: number; mask?: 'none' | 'circle' | 'rounded' } = {}): Promise<LocalOutput[]> {
   const image = await decodeImage(file)
   const sizes = (options.sizes?.length ? options.sizes : FAVICON_SIZES).filter(size => FAVICON_SIZES.includes(size)).sort((a, b) => a - b)
   // Compose once at 512px with the source contained (never stretched) on a
@@ -600,11 +665,22 @@ export async function makeFavicons(file: File, onProgress: ProgressUpdate, optio
   if (!masterContext) { image.close(); throw new Error('Your browser could not generate favicon previews.') }
   masterContext.imageSmoothingEnabled = true
   masterContext.imageSmoothingQuality = 'high'
-  const fit = Math.min(512 / image.width, 512 / image.height)
+  if (options.background && options.background !== 'transparent') { masterContext.fillStyle = options.background; masterContext.fillRect(0, 0, 512, 512) }
+  if (options.mask && options.mask !== 'none') {
+    masterContext.beginPath()
+    if (options.mask === 'circle') masterContext.arc(256, 256, 256, 0, Math.PI * 2)
+    else if (typeof masterContext.roundRect === 'function') masterContext.roundRect(0, 0, 512, 512, 112)
+    else masterContext.rect(0, 0, 512, 512)
+    masterContext.clip()
+    if (options.background && options.background !== 'transparent') { masterContext.fillStyle = options.background; masterContext.fillRect(0, 0, 512, 512) }
+  }
+  const padding = Math.max(0, Math.min(40, options.padding ?? 0)) / 100
+  const fit = Math.min(512 / image.width, 512 / image.height) * (1 - padding * 2)
   const drawWidth = Math.max(1, Math.round(image.width * fit))
   const drawHeight = Math.max(1, Math.round(image.height * fit))
   masterContext.drawImage(image, Math.round((512 - drawWidth) / 2), Math.round((512 - drawHeight) / 2), drawWidth, drawHeight)
   if (options.watermark) await drawImageWatermark(masterContext, 512, 512, options.watermark)
+  drawShapesCanvas(masterContext, options.shapes, 512, 512)
   image.close()
   const results: LocalOutput[] = []
   for (let index = 0; index < sizes.length; index += 1) {
