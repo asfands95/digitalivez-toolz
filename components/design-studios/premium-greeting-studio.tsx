@@ -16,6 +16,7 @@ import {
 import { encodeGif } from './gif-encoder'
 import { WatermarkControls, WatermarkOverlay, clearedWatermark, hasWatermark, type WatermarkValue } from '@/components/watermark'
 import { useMobileAppShell } from '@/components/mobile-app-shell'
+import { useProgressAutoScroll } from '@/components/progress-auto-scroll'
 import { SHAPE_DEFS, ShapeColorChips, ShapeGlyph, drawShapeCanvas, type ShapeKind } from './shape-elements'
 
 export type StudioFonts = Record<string, string>
@@ -1069,6 +1070,15 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const [fullPreviewZoom, setFullPreviewZoom] = useState(100)
   const [animate, setAnimate] = useState(false)
   const [busy, setBusy] = useState(false)
+  const progressRef = useProgressAutoScroll(busy)
+  // Processing auto-scroll (owner 2026-12-27): expand the window on
+  // mobile when an export/render starts so the progress banner (scrolled
+  // into view by useProgressAutoScroll) is fully visible.
+  const wasBusyRef = useRef(false)
+  useEffect(() => {
+    if (busy && !wasBusyRef.current && window.matchMedia('(max-width: 900px)').matches) setPanelExpanded(true)
+    wasBusyRef.current = busy
+  }, [busy])
   const [status, setStatus] = useState('')
   const [stickerList, setStickerList] = useState<Sticker[]>([])
   const [stickerSearch, setStickerSearch] = useState('')
@@ -2102,6 +2112,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
             <button type="button" onClick={clearProject} className="mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[10px] font-semibold text-[#7c8880] hover:bg-white hover:text-[#9b4138]"><RotateCcw size={13} /> New project</button>
           </div>
           <div className="min-h-[500px] flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+            {busy && <div ref={progressRef} data-progress-anchor="true" className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>{status || 'Working on your card…'}</span></div><span className="processing-indeterminate" aria-hidden="true" /></div>}
             {tab === 'design' && <>
                <div className="rounded-xl border border-[#dfe2d8] bg-white p-3.5">
                  <p className={labelClass}>Project layout</p>

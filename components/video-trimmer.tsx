@@ -5,6 +5,7 @@ import type { CSSProperties } from 'react'
 import type { Conversion, Input, Output } from 'mediabunny'
 import { Camera, Check, Download, FileVideo2, Film, Pause, Play, Redo2, Repeat, RotateCcw, Scissors, ShieldCheck, Undo2, Upload, Volume2, X } from 'lucide-react'
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
+import { useProgressAutoScroll } from '@/components/progress-auto-scroll'
 import { useStudioHistory } from '@/components/studio-history'
 
 type OutputFormat = 'mp4' | 'webm'
@@ -502,6 +503,7 @@ export function VideoTrimmer() {
     void loadVideo(nextFile)
   }
 
+  const progressRef = useProgressAutoScroll(exporting)
   const canExport = Boolean(selectionValid && !exporting && availableFormats.includes(format))
   const showingResult = previewChoice === 'result' && Boolean(resultUrl)
   const panels = [
@@ -631,7 +633,7 @@ export function VideoTrimmer() {
         <div className="img-action-row"><button type="button" className="img-primary" disabled={!canExport} onClick={() => void exportVideo()}>{exporting ? 'Processing…' : 'Trim video'}</button></div>
       </>}
     {loading && <div className="vid-progress" role="progressbar" aria-label="Reading video metadata"><div className="vid-progress-track"><span className="vid-progress-indeterminate" /></div></div>}
-    {exporting && <div className="vid-progress"><div className="vid-progress-heading"><span>Processing your video</span><span>{progress}%</span></div><div className="vid-progress-track" role="progressbar" aria-label="Video export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div><p className="img-note">Creating a {prettyDuration(selectedDuration)} clip with the selected boundaries, on this device.</p><div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void cancelExport()}><X size={15} /> Cancel export</button></div></div>}
+    {exporting && <div ref={progressRef} data-progress-anchor="true" className="vid-progress"><div className="vid-progress-heading"><span>Processing your video</span><span>{progress}%</span></div><div className="vid-progress-track" role="progressbar" aria-label="Video export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div><p className="img-note">Creating a {prettyDuration(selectedDuration)} clip with the selected boundaries, on this device.</p><div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void cancelExport()}><X size={15} /> Cancel export</button></div></div>}
     {(resultUrl || directSaved) && <div className="vid-success" role="status"><Check size={18} /><span><strong>Your video is ready!</strong><br />{resultName} · {prettyDuration(selectedDuration)}{resultSize ? ` · ${prettyBytes(resultSize)}` : ''}</span></div>}
     {resultUrl && <div className="img-action-row"><button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Download video</button><button type="button" className="img-secondary" onClick={() => setPreviewChoice(showingResult ? 'source' : 'result')}>{showingResult ? 'View original' : 'View trimmed clip'}</button></div>}
     {directSaved && <p className="img-note">Saved to your selected location.</p>}
@@ -650,6 +652,8 @@ export function VideoTrimmer() {
       panels={panels}
       activePanel={panel}
       onPanelChange={setPanel}
+      progressActive={exporting}
+      progressPanelId="export"
       headerAction={<>
         <button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16} /></button>
         <button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16} /></button>

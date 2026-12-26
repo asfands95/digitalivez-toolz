@@ -10,6 +10,7 @@ import { WatermarkControls, WatermarkOverlay, defaultWatermark, hasWatermark, ty
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
 import { ShapePackControls, ShapePackOverlay, type ShapeAnnotation } from '@/components/shape-pack'
 import { runBgRemoval, type BgRemovalMode } from '@/components/bg-remover-worker-client'
+import { useProgressAutoScroll } from '@/components/progress-auto-scroll'
 import { addPdfPageNumbers, applyShapesToPdf, applyStudioWatermarkToPdf, canEncode, compressPdf, countPdfPages, imageDimensions, imagesToPdf, inspectPdf, makeFavicons, renderPdfPagePreview, mergePdfs, pdfToJpg, processImage, rotatePdf, sniffImageType, splitPdf, zipOutputs, type ImageOperationOptions, type LocalOutput, type PdfPagePreview, type ProgressUpdate } from '@/lib/browser-file-processing'
 
 const PDF_ACCEPT = '.pdf,application/pdf'
@@ -131,6 +132,10 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [dimensions, setDimensions] = useState<Record<string, { width: number; height: number; pages?: number }>>({})
   const [outputs, setOutputs] = useState<LocalOutput[]>([])
   const [busy, setBusy] = useState(false)
+  // True only for an actual process() run (not file reading), so the
+  // shell opens the Export progress panel when processing starts.
+  const [progressRun, setProgressRun] = useState(false)
+  const progressRef = useProgressAutoScroll(progressRun)
   const [progress, setProgress] = useState<number | null>(null)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -525,6 +530,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setError('')
     setOutputs([])
     setBusy(true)
+    setProgressRun(true)
     setProgress(null)
     setStatus('Preparing preview')
     try {
@@ -712,6 +718,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       setProgress(null)
     } finally {
       setBusy(false)
+      setProgressRun(false)
     }
   }
 
@@ -1051,7 +1058,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     </>
     const exportPanel = <>
       <h3>Export</h3>
-      {busy && <div className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>{status || 'Processing locally'}</span>{progress !== null && <strong>{progress}%</strong>}</div>{progress !== null ? <progress max={100} value={progress} aria-label={`${status}: ${progress}%`} /> : <span className="processing-indeterminate" aria-hidden="true" />}</div>}
+      {busy && <div ref={progressRef} data-progress-anchor="true" className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>{status || 'Processing locally'}</span>{progress !== null && <strong>{progress}%</strong>}</div>{progress !== null ? <progress max={100} value={progress} aria-label={`${status}: ${progress}%`} /> : <span className="processing-indeterminate" aria-hidden="true" />}</div>}
       {error && <p className="file-error" role="alert">{error}</p>}
       {status && !busy && <p className="processing-complete" role="status"><Check size={16} />{status}</p>}
       <div className="img-action-row">
@@ -1073,6 +1080,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         panels={panels}
         activePanel={studioPanel}
         onPanelChange={setStudioPanel}
+        progressActive={progressRun}
+        progressPanelId="export"
         headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => void process()} disabled={!canProcess}><Download size={15} /> {busy ? 'Processing…' : processLabel}</button></>}
         stageLabel={showingResult ? 'Result preview' : 'Live preview'}
         stageActions={<>
@@ -1286,7 +1295,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     </>
     const exportPanel = <>
       <h3>Export</h3>
-      {busy && <div className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>{status || 'Processing locally'}</span>{progress !== null && <strong>{progress}%</strong>}</div>{progress !== null ? <progress max={100} value={progress} aria-label={`${status}: ${progress}%`} /> : <span className="processing-indeterminate" aria-hidden="true" />}</div>}
+      {busy && <div ref={progressRef} data-progress-anchor="true" className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>{status || 'Processing locally'}</span>{progress !== null && <strong>{progress}%</strong>}</div>{progress !== null ? <progress max={100} value={progress} aria-label={`${status}: ${progress}%`} /> : <span className="processing-indeterminate" aria-hidden="true" />}</div>}
       {busy && slug === 'background-remover' && backgroundMode !== 'solid' && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => bgAbortRef.current?.abort()}>Cancel AI processing</button></div>}
       {error && <p className="file-error" role="alert">{error}</p>}
       {status && !busy && <p className="processing-complete" role="status"><Check size={16} />{status}</p>}
@@ -1314,6 +1323,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         panels={panels}
         activePanel={studioPanel}
         onPanelChange={setStudioPanel}
+        progressActive={progressRun}
+        progressPanelId="export"
         headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => void process()} disabled={!canProcess}><Download size={15} /> {busy ? 'Processing…' : processLabel}</button></>}
         stageLabel={showingResult ? 'Result preview' : slug === 'image-cropper' ? 'Crop preview' : 'Live preview'}
         stageActions={<>
@@ -1370,7 +1381,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     {isPdf && slug === 'split-pdf' && <div className="file-action-row"><button type="button" className="secondary-button" onClick={() => setSelectedPages(Array.from({ length: pageCount }, (_, index) => index + 1))}>Split every page</button></div>}
     {slug === 'image-to-base64' && base64Mode === 'encode' && files[0] && <p className="file-hint">File size: {formatFileSize(files[0].size)}. Base64 output is approximately 33% larger than the source.</p>}
 
-    {busy && <div className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>{status || 'Processing locally'}</span>{progress !== null && <strong>{progress}%</strong>}</div>{progress !== null ? <progress max={100} value={progress} aria-label={`${status}: ${progress}%`}/> : <span className="processing-indeterminate" aria-hidden="true"/>}</div>}
+    {busy && <div ref={progressRef} data-progress-anchor="true" className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>{status || 'Processing locally'}</span>{progress !== null && <strong>{progress}%</strong>}</div>{progress !== null ? <progress max={100} value={progress} aria-label={`${status}: ${progress}%`}/> : <span className="processing-indeterminate" aria-hidden="true"/>}</div>}
     {error && (files.length > 0 || slug === 'image-to-base64') && <p className="file-error" role="alert">{error}</p>}
     {status && !busy && <p className="processing-complete" role="status"><Check size={16}/>{status}</p>}
     <div className="file-tool-actions"><button type="button" className="primary-button" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : slug === 'image-compressor' ? 'Compress image' : slug === 'image-cropper' ? 'Crop image' : 'Preview result'}</button>{(files.length > 0 || base64Input) && <button type="button" className="secondary-button" onClick={() => { void updateFiles([]); setWatermarkFile([]); setBase64Input(''); setBase64OutputText(''); setDecodedMeta(null); setPageRange(''); setOutputs([]); setStatus(''); setError('') }} disabled={busy}><X size={15}/> Reset</button>}</div>

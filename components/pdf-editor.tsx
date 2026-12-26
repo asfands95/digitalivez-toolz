@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Copy, Download, FileText, ImagePlus, LoaderCircle, Pencil, Redo2, RotateCw, SlidersHorizontal, Stamp, Trash2, Undo2, Upload, X } from 'lucide-react'
 import { BrandedFilePicker, formatFileSize } from '@/components/branded-file-picker'
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
+import { useProgressAutoScroll } from '@/components/progress-auto-scroll'
 import { placeOnRotatedPage } from '@/lib/browser-file-processing'
 import { SHAPE_DEFS, ShapeColorChips, ShapeGlyph, drawShapeCanvas, type ShapeKind } from '@/components/design-studios/shape-elements'
 
@@ -45,6 +46,8 @@ export function PdfEditor() {
   const [bold, setBold] = useState(false)
   const [italic, setItalic] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const progressRef = useProgressAutoScroll(exporting)
   const [error, setError] = useState('')
   const [state, setState] = useState<EditorState>({ marks: [], selected: null })
   const [history, setHistory] = useState<EditorState[]>([])
@@ -289,6 +292,7 @@ export function PdfEditor() {
     if (!file) return
     setState(current => ({ ...current, selected: null }))
     setBusy(true)
+    setExporting(true)
     setError('')
     try {
       const { PDFDocument, StandardFonts, rgb, degrees } = await import('pdf-lib')
@@ -373,7 +377,7 @@ export function PdfEditor() {
       URL.revokeObjectURL(url)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The PDF could not be exported. The original document is unchanged.')
-    } finally { setBusy(false) }
+    } finally { setBusy(false); setExporting(false) }
   }
 
   const selectedCentreX = selectedMark ? selectedMark.x + selectedMark.w / 2 : null
@@ -474,6 +478,7 @@ export function PdfEditor() {
   </>
   const exportPanel = <>
     <h3>Export</h3>
+    {exporting && <div ref={progressRef} data-progress-anchor="true" className="processing-status" role="status" aria-live="polite"><div className="processing-label"><span>Preparing your edited PDF locally…</span></div><span className="processing-indeterminate" aria-hidden="true" /></div>}
     {error && <p className="file-error" role="alert">{error}</p>}
     <dl className="img-stats">
       <div><dt>Document</dt><dd>{file ? `${file.name} · ${pages.length} pages` : 'No PDF chosen'}</dd></div>
@@ -501,6 +506,8 @@ export function PdfEditor() {
       ]}
       activePanel={studioPanel}
       onPanelChange={setStudioPanel}
+      progressActive={exporting}
+      progressPanelId="export"
       headerAction={<><button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.length} onClick={undo}><Undo2 size={16} /></button><button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!future.length} onClick={redo}><Redo2 size={16} /></button><button type="button" className="img-gold-primary" onClick={() => void exportPdf()} disabled={!canExport}><Download size={15} /> {busy ? 'Preparing…' : 'Download PDF'}</button></>}
       stageLabel="Live preview"
       stageActions={<>
