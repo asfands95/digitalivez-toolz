@@ -1017,3 +1017,11 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
   .receipt-studio-header>div:first-child,.quotation-studio-header>div:first-child,.invoice-studio-header>div:first-child,.qr-studio-header>div:first-child{flex:1 1 100%}
   .receipt-header-actions,.quotation-header-actions,.invoice-header-actions,.qr-header-actions{flex:1 1 100%;justify-content:flex-end}
 }
+
+/* Processing auto-scroll (owner 2026-12-27): progress blocks are scrolled
+   into view when a run starts; keep clear of panel heads and pulse once
+   so the eye lands on status / % / ETA / Cancel. */
+[data-progress-anchor]{scroll-margin-top:18px;scroll-margin-bottom:18px}
+@keyframes progress-auto-scroll-pulse{0%{box-shadow:0 0 0 0 rgba(8,126,100,.45)}100%{box-shadow:0 0 0 14px rgba(8,126,100,0)}}
+.progress-auto-scroll-flash{animation:progress-auto-scroll-pulse .8s ease-out 2}
+@media (prefers-reduced-motion: reduce){.progress-auto-scroll-flash{animation:none}.processing-indeterminate:after{animation:none;left:0;width:100%;opacity:.45}}

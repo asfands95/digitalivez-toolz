@@ -15,7 +15,7 @@ import { useMobileAppShell } from '@/components/mobile-app-shell'
  */
 export type StudioPanelDef = { id: string; label: string; icon: ReactNode }
 
-export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePanel, onPanelChange, headerAction, stageLabel, stageActions, preview, children, studioKind = 'image', stageUpload }: {
+export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePanel, onPanelChange, headerAction, stageLabel, stageActions, preview, children, studioKind = 'image', stageUpload, progressActive = false, progressPanelId }: {
   slug: string
   studioKind?: 'image' | 'pdf' | 'video'
   title: string
@@ -39,6 +39,17 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
    * preview (buttons, inputs, links, video controls, …) are ignored.
    */
   stageUpload?: { accept: string; multiple?: boolean; label: string; empty: boolean; onFiles: (files: File[]) => void }
+  /**
+   * Processing auto-scroll (owner 2026-12-27): when a run starts
+   * (`progressActive` flips true) open the panel window, switch to
+   * `progressPanelId` (the panel holding the progress bar, usually
+   * Export) and expand the window on mobile, so progress / ETA /
+   * Cancel are in front of the user. The progress block itself is
+   * scrolled into view by useProgressAutoScroll. Fires once per run;
+   * the user can close/switch panels mid-run without being yanked back.
+   */
+  progressActive?: boolean
+  progressPanelId?: string
 }) {
   const [appOpen, setAppOpen] = useState(false)
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
@@ -52,6 +63,18 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
   // (preview + bottom rail only); tapping a rail option opens it. Desktop unchanged (panel open).
   useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setPanelOpen(false) } }, [])
   useMobileAppShell(appOpen, activePanel, '.img-panel-scroll')
+  const wasProgressActiveRef = useRef(false)
+  useEffect(() => {
+    if (progressActive && !wasProgressActiveRef.current) {
+      setPanelOpen(true)
+      if (progressPanelId && progressPanelId !== activePanel) onPanelChange(progressPanelId)
+      if (window.matchMedia('(max-width: 900px)').matches) setPanelExpanded(true)
+    }
+    wasProgressActiveRef.current = progressActive
+    // activePanel/onPanelChange intentionally not deps: only the run-start
+    // transition may move the user, never their own mid-run panel taps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [progressActive, progressPanelId])
   // Stage upload: hidden input + drag highlight. The input value is
   // reset after every selection so re-choosing the same file refires.
   const stageUploadInputRef = useRef<HTMLInputElement>(null)

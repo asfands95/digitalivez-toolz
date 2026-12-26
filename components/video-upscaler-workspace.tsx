@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Camera, Check, Download, FileVideo2, LoaderCircle, Redo2, ShieldCheck, SlidersHorizontal, Sparkles, Undo2, Upload, Volume2, X } from 'lucide-react'
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
+import { useProgressAutoScroll } from '@/components/progress-auto-scroll'
 import { useStudioHistory } from '@/components/studio-history'
 import type { Conversion, Input, Output } from 'mediabunny'
 import { backendLabel, cancelUpscale, createUpscalerWorker, deviceHints, estimateSeconds, formatEstimate, hasWebGpuApi, probeWebGpu, runUpscale, type UpscaleBackend, type UpscaleMode, type WebGpuProbe } from '@/components/upscaler-worker-client'
@@ -628,6 +629,7 @@ export function VideoUpscalerWorkspace() {
 
   const progressValue = modelProgress?.total ? Math.min(100, (modelProgress.loaded / modelProgress.total) * 100) : null
   const showingResult = previewChoice === 'result' && Boolean(resultUrl)
+  const progressRef = useProgressAutoScroll(processing)
   const canProcess = Boolean(file && metadata && !processing && supportedFactor(factor))
   const panels = [
     { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
@@ -736,7 +738,7 @@ export function VideoUpscalerWorkspace() {
         {modeBlockReason(mode) && <p className="vid-warning" role="alert">{modeBlockReason(mode)}</p>}
         <div className="img-action-row"><button type="button" className="img-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={16} /> {processing ? 'Processing…' : `Upscale video ${factorLabel(factor)}`}</button></div>
       </>}
-    {processing && <div className="vid-progress" role="status" aria-live="polite">
+    {processing && <div ref={progressRef} data-progress-anchor="true" className="vid-progress" role="status" aria-live="polite">
       <div className="vid-progress-heading"><span><LoaderCircle size={16} className="vid-spin" /> {status}</span><span>{progress}%</span></div>
       <p className="img-note">{engineStatus}</p>
       {modelProgress && <><div className="vid-progress-track" role="progressbar" aria-label="AI model download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressValue ?? undefined}><span style={{ width: `${progressValue ?? 0}%` }} /></div><p className="img-note">Model: {modelProgress.total ? `${formatBytes(modelProgress.loaded)} / ${formatBytes(modelProgress.total)}` : `${formatBytes(modelProgress.loaded)} downloaded`}</p></>}
@@ -771,6 +773,8 @@ export function VideoUpscalerWorkspace() {
       panels={panels}
       activePanel={panel}
       onPanelChange={setPanel}
+      progressActive={processing}
+      progressPanelId="export"
       headerAction={<>
         <button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16} /></button>
         <button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16} /></button>

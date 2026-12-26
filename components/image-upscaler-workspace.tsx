@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Clipboard, Download, ImagePlus, LoaderCircle, Minus, Plus, RotateCcw, Shapes, ShieldCheck, SlidersHorizontal, Sparkles, Stamp, Upload, X } from 'lucide-react'
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
+import { useProgressAutoScroll } from '@/components/progress-auto-scroll'
 import { WatermarkControls, WatermarkOverlay, defaultWatermark, drawWatermarkCanvas, hasWatermark, type WatermarkValue } from '@/components/watermark'
 import { backendLabel, cancelUpscale, createUpscalerWorker, deviceHints, estimateSeconds, formatEstimate, hasWebGpuApi, probeWebGpu, runUpscale, warmUpscaler, type UpscaleBackend, type UpscaleMode, type WebGpuProbe } from '@/components/upscaler-worker-client'
 import { ShapePackControls, ShapePackOverlay, type ShapeAnnotation } from '@/components/shape-pack'
@@ -348,6 +349,7 @@ export function ImageUpscalerWorkspace() {
     } catch { setError('Clipboard copy was unavailable in this browser. Download the enhanced image instead.') }
   }
 
+  const progressRef = useProgressAutoScroll(processing)
   const resultPercent = modelProgress?.total ? Math.min(100, (modelProgress.loaded / modelProgress.total) * 100) : null
   const factorCanRun = supportedFactor(factor)
 
@@ -382,7 +384,7 @@ export function ImageUpscalerWorkspace() {
           {watermarkOverlay}
           {shapesOverlay}
         </StudioFrame><p className="img-stage-caption">{file.name} · {info.width.toLocaleString()} × {info.height.toLocaleString()} px · {readableFormat(file)} · {formatBytes(file.size)} · expected {factor}× output {(info.width * factor).toLocaleString()} × {(info.height * factor).toLocaleString()} px</p></>
-  const progressBlock = processing && <div className="upscale-progress" role="status" aria-live="polite"><div className="upscale-progress-heading"><LoaderCircle size={17} className="upscale-spinner" aria-hidden="true" /><span>{status}</span></div>
+  const progressBlock = processing && <div ref={progressRef} data-progress-anchor="true" className="upscale-progress" role="status" aria-live="polite"><div className="upscale-progress-heading"><LoaderCircle size={17} className="upscale-spinner" aria-hidden="true" /><span>{status}</span></div>
     {modelProgress && <div className="upscale-progress-track"><progress max="100" value={resultPercent ?? undefined} aria-label="AI model download progress" /><small>{modelProgress.total ? `${formatBytes(modelProgress.loaded)} / ${formatBytes(modelProgress.total)}` : `${formatBytes(modelProgress.loaded)} downloaded`}</small></div>}
     {tileProgress && <div className="upscale-progress-track"><progress max={tileProgress.total} value={tileProgress.completed} aria-label="Image enhancement progress" /><small>{tileProgress.completed} of {tileProgress.total} tiles</small></div>}
     <button type="button" className="img-secondary" onClick={cancelProcessing}>Cancel</button>
@@ -396,6 +398,8 @@ export function ImageUpscalerWorkspace() {
       panels={panels}
       activePanel={panel}
       onPanelChange={setPanel}
+      progressActive={processing}
+      progressPanelId="export"
       headerAction={resultUrl
         ? <button type="button" className="img-gold-primary" onClick={downloadResult}><Download size={15} /> Download</button>
         : <button type="button" className="img-gold-primary" onClick={() => void startUpscaling()} disabled={!file || processing || !factorCanRun}><Sparkles size={15} /> {processing ? 'Enhancing…' : `Enhance ${factor}×`}</button>}
