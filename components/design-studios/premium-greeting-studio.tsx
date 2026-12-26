@@ -200,13 +200,13 @@ const TEMPLATE_PRESETS: { id: string; name: string; note: string; a: string; b: 
   { id: 'soft-sunrise', name: 'Soft Sunrise', note: 'Warm dawn · hopeful', a: '#f7d9b8', b: '#e0a173', accent: '#9c5a2e', title: '#4a2c1a', text: '#5c4033', pattern: 'ny-sunrise', occasions: ['new-year'] },
   { id: 'client-thank-you', name: 'Client Thank-You', note: 'Business · navy · gratitude', a: '#1d2f47', b: '#101c2c', accent: '#c4a46c', title: '#f8e8bf', text: '#e9e9ee', pattern: 'ny-client', occasions: ['new-year'] },
   { id: 'urdu-calligraphy-pearl', name: 'Urdu Calligraphy Pearl', note: 'Pearl · arch · Nastaliq-ready', a: '#f6efe0', b: '#e7dbc2', accent: '#8d6637', title: '#24473d', text: '#415348', pattern: 'ny-calligraphy', occasions: ['new-year'] },
-  { id: 'blank', name: 'Blank Canvas', note: 'Your palette · your rules', a: '#f9f8f4', b: '#e9e7e1', accent: '#b59a65', title: '#253b36', text: '#40504c', pattern: 'minimal' },
+  { id: 'blank', name: 'Blank Canvas', note: 'Plain white · start from scratch', a: '#ffffff', b: '#ffffff', accent: '#b59a65', title: '#253b36', text: '#40504c', pattern: 'none' },
 ]
 function templateGlyph(pattern: string) {
   const glyphs: Record<string, string> = {
     arch: '⌂', arabesque: '❀', lanterns: '🏮', crescent: '☾', 'moon-garden': '✦',
     wreath: '❧', poinsettia: '✿', victorian: '❖', ornaments: '◉', holly: '❦',
-    geometry: '✥', ornate: '❖', bloom: '✿', botanical: '❀', stars: '✧', confetti: '✦', glow: '✧', pearl: '❋', minimal: '○',
+    geometry: '✥', ornate: '❖', bloom: '✿', botanical: '❀', stars: '✧', confetti: '✦', glow: '✧', pearl: '❋', minimal: '○', none: '○',
     'ny-midnight': '2027', 'ny-fireworks': '✺', 'ny-pearl': '❋', 'ny-confetti': '✦', 'ny-champagne': '✧', 'ny-sunrise': '☀', 'ny-client': '❖', 'ny-calligraphy': '⌂',
   }
   return glyphs[pattern] || '✧'
@@ -318,6 +318,24 @@ function createProject(occasion: Occasion): Project {
     brand: { enabled: false, name: '', tagline: '', website: '', email: '', phone: '', address: '', cta: 'Visit our website', logo: '', qrEnabled: false },
     print: { paper: '5x7', bleed: 3, safeMargin: 5, cropMarks: true, foldGuides: true, duplex: 'flip-short', quality: '300', includeBack: true },
   }
+}
+// Blank means blank: plain background, no decor/border/divider defaults, no
+// text, layers, watermark or brand block on any face (card back and every
+// tri-fold panel included), so preview and every export start empty. Mode,
+// size and print settings are kept; brand details are kept but switched off.
+function blankDesign(): Design {
+  return {
+    template: 'blank', recipient: '', headline: '', message: '', sender: '',
+    fontId: 'script', headlineColor: '#253b36', textColor: '#40504c',
+    backgroundA: '#ffffff', backgroundB: '#ffffff', accent: '#b59a65',
+    align: 'center', bold: false, italic: false, headlineScale: 1, messageScale: 1, lineSpacing: 1.24,
+    shadow: false, outline: false, border: 'none', watermark: '', watermarkOn: false, watermarkOpacity: 0.4, watermarkType: 'text', watermarkImage: '', watermarkX: 82, watermarkY: 94, watermarkRotation: 0, watermarkScale: 1, layers: [],
+  }
+}
+function blankProject(project: Project): Project {
+  const faces = {} as Record<FaceKey, Design>
+  ;(['front', 'back', 'flap', 'insideLeft', 'insideCenter', 'insideRight'] as FaceKey[]).forEach(k => { faces[k] = blankDesign() })
+  return { ...project, faces, brand: { ...project.brand, enabled: false, qrEnabled: false } }
 }
 function watermarkValueOf(d: Design): WatermarkValue {
   return {
@@ -452,6 +470,7 @@ function drawThemeDecor(ctx: CanvasRenderingContext2D, w: number, h: number, occ
   const unit = Math.min(w, h)
   const preset = TEMPLATE_PRESETS.find(item => item.id === template)
   const pattern = preset?.pattern || template
+  if (template === 'blank' || pattern === 'none') return
   const glow = ctx.createRadialGradient(w * 0.52, h * 0.35, unit * 0.02, w * 0.52, h * 0.35, unit * 0.78)
   glow.addColorStop(0, 'rgba(255,255,255,.13)'); glow.addColorStop(0.5, 'rgba(255,255,255,.035)'); glow.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h)
@@ -753,13 +772,17 @@ function drawDesign(
   }
   ctx.fillStyle = defaultTitle
   if (d.shadow) { ctx.shadowColor = 'rgba(0,0,0,.36)'; ctx.shadowBlur = unit * 0.02; ctx.shadowOffsetY = unit * 0.005 }
-  if (d.outline) { ctx.strokeStyle = dark ? 'rgba(0,0,0,.68)' : 'rgba(255,255,255,.8)'; ctx.lineWidth = titleSize * 0.045; ctx.strokeText(d.headline, x, h * 0.37, maxWidth) }
-  ctx.fillText(d.headline, x, h * 0.37, maxWidth)
+  if (d.headline.trim()) {
+    if (d.outline) { ctx.strokeStyle = dark ? 'rgba(0,0,0,.68)' : 'rgba(255,255,255,.8)'; ctx.lineWidth = titleSize * 0.045; ctx.strokeText(d.headline, x, h * 0.37, maxWidth) }
+    ctx.fillText(d.headline, x, h * 0.37, maxWidth)
+  }
   ctx.shadowBlur = 0; ctx.shadowOffsetY = 0
   const dividerY = h * 0.45
-  ctx.strokeStyle = d.accent; ctx.lineWidth = Math.max(1, unit * 0.002)
-  ctx.beginPath(); ctx.moveTo(w * 0.36, dividerY); ctx.lineTo(w * 0.46, dividerY); ctx.moveTo(w * 0.54, dividerY); ctx.lineTo(w * 0.64, dividerY); ctx.stroke()
-  ctx.fillStyle = d.accent; ctx.beginPath(); ctx.arc(w * 0.5, dividerY, unit * 0.009, 0, Math.PI * 2); ctx.fill()
+  if (d.headline.trim() || d.message.trim()) {
+    ctx.strokeStyle = d.accent; ctx.lineWidth = Math.max(1, unit * 0.002)
+    ctx.beginPath(); ctx.moveTo(w * 0.36, dividerY); ctx.lineTo(w * 0.46, dividerY); ctx.moveTo(w * 0.54, dividerY); ctx.lineTo(w * 0.64, dividerY); ctx.stroke()
+    ctx.fillStyle = d.accent; ctx.beginPath(); ctx.arc(w * 0.5, dividerY, unit * 0.009, 0, Math.PI * 2); ctx.fill()
+  }
   const messageSizeFor = (direction: 'ltr' | 'rtl', scale: number) => unit * (direction === 'rtl' ? 0.041 : 0.035) * scale
   const familyForDirection = (direction: 'ltr' | 'rtl') => direction === 'rtl'
     ? (fonts[RTL_FONTS.includes(d.fontId) ? d.fontId : 'nastaliq'] || 'serif')
@@ -1117,6 +1140,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const canvasDisplayH = canvasDisplayW > 0 ? canvasDisplayW / cardAspect : 0
   const sheetInside = project.activeFace === 'insideLeft' || project.activeFace === 'insideCenter' || project.activeFace === 'insideRight'
   const currentSheet = sheetInside ? TRI_INSIDE : TRI_OUTSIDE
+  const sheetIsBlank = currentSheet.every(face => project.faces[face].template === 'blank')
   const availableGreetings = useMemo(() => {
     const all = GREETINGS[occasion]
     const eidKind = design.headline.toLowerCase().includes('adha') ? 'adha' : 'fitr'
@@ -1163,6 +1187,12 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
   const applyTemplate = (id: string) => {
     const preset = TEMPLATE_PRESETS.find(t => t.id === id)
     if (!preset) return
+    if (id === 'blank') {
+      historyRef.current.past.push(snapshot()); historyRef.current.future = []
+      setProject(old => blankProject(old)); setSelectedLayer(null)
+      setStatus('Blank canvas ready on every side and panel. Add your text in Content, colours in Design, and stickers or a photo in Stickers. Undo restores your previous design.')
+      return
+    }
     patchDesign({ template: id, backgroundA: preset.a, backgroundB: preset.b, accent: preset.accent, headlineColor: preset.title, textColor: preset.text, border: ['pearl', 'minimal', 'botanical', 'minimal-pearl-ny', 'soft-sunrise', 'urdu-calligraphy-pearl'].includes(id) ? 'thin' : 'double' }, true)
     setStatus(preset.name + ' applied to ' + faceName(project.activeFace, project.mode).toLowerCase() + '.')
   }
@@ -1440,7 +1470,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         const sheetWidth = 1440, sheetHeight = Math.round(sheetWidth / triFoldAspect)
         const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, sheetWidth, sheetHeight, project.print.foldGuides)
         canvas.width = sheet.width; canvas.height = sheet.height
-        const ctx = canvas.getContext('2d'); if (ctx) { ctx.drawImage(sheet, 0, 0); drawThemeDecor(ctx, canvas.width, canvas.height, occasion, theme.accent, 'stars', elapsed) }
+        const ctx = canvas.getContext('2d'); if (ctx) { ctx.drawImage(sheet, 0, 0); if (!sheetIsBlank) drawThemeDecor(ctx, canvas.width, canvas.height, occasion, theme.accent, 'stars', elapsed) }
       } else {
         const s = currentSize, scale = Math.min(1, 1600 / Math.max(s.w, s.h))
         canvas.width = Math.round(s.w * scale); canvas.height = Math.round(s.h * scale)
@@ -1704,7 +1734,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
         if (project.mode === 'trifold') {
           const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, s.w, s.h)
           ctx.drawImage(sheet, 0, 0)
-          drawThemeDecor(ctx, s.w, s.h, occasion, theme.accent, 'stars', i / 5)
+          if (!sheetIsBlank) drawThemeDecor(ctx, s.w, s.h, occasion, theme.accent, 'stars', i / 5)
         } else drawDesign(ctx, s.w, s.h, design, occasion, fonts, imagesRef.current, i / 5, project.brand, project.activeFace)
         frames.push({ data: ctx.getImageData(0, 0, s.w, s.h).data, delayCs: 16 })
         if (i % 5 === 0) await new Promise(resolve => setTimeout(resolve, 0))
@@ -1738,7 +1768,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
           const t = (now - start) / 1000
           if (project.mode === 'trifold') {
             const sheet = drawTriSheet(project, sheetInside, occasion, fonts, imagesRef.current, s.w, s.h)
-            ctx.drawImage(sheet, 0, 0); drawThemeDecor(ctx, s.w, s.h, occasion, theme.accent, 'stars', t)
+            ctx.drawImage(sheet, 0, 0); if (!sheetIsBlank) drawThemeDecor(ctx, s.w, s.h, occasion, theme.accent, 'stars', t)
           } else drawDesign(ctx, s.w, s.h, design, occasion, fonts, imagesRef.current, t, project.brand, project.activeFace)
           if (t < 4) requestAnimationFrame(tick); else resolve()
         }
@@ -1857,7 +1887,7 @@ export function PremiumGreetingStudio({ occasion, fonts }: { occasion: Occasion;
 
       <div className="greeting-navigation-row flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e5de] bg-[#f7f6f1] px-3 py-3 sm:px-5">
         <div className="greeting-tool-launchers flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Studio navigation">
-          {isAppStudio && <button type="button" onClick={() => { historyRef.current = { past: [], future: [] }; setProject(createProject(occasion)); setSelectedLayer(null); setPanelExpanded(false); setActivePanel(null); setStatus('A blank ' + theme.name + ' card is ready to design.') }} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d9bd7b]/60 bg-[#fff8e9] px-3.5 text-sm font-semibold text-[#785316] transition hover:bg-white"><Plus size={16}/> Start with Blank</button>}
+          {isAppStudio && <button type="button" onClick={() => { historyRef.current.past.push(snapshot()); historyRef.current.future = []; setProject(old => blankProject(old)); setSelectedLayer(null); setPanelExpanded(false); setActivePanel(null); setStatus('A blank ' + theme.name + ' canvas is ready on every side and panel. Add your text in Content. Undo restores your previous design.') }} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d9bd7b]/60 bg-[#fff8e9] px-3.5 text-sm font-semibold text-[#785316] transition hover:bg-white"><Plus size={16}/> Start with Blank</button>}
           <button type="button" onClick={() => setActivePanel(current => current === 'templates' ? null : 'templates')} aria-expanded={activePanel === 'templates'} aria-pressed={activePanel === 'templates'} className={'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ' + (activePanel === 'templates' ? 'bg-[#142f2c] text-[#fff3d5] shadow-lg shadow-[#122d2940]' : 'bg-white/70 text-[#51615d] hover:bg-white')}><LayoutTemplate size={16}/> Templates</button>
 
           {tabButton('design', 'Design', Palette)}
