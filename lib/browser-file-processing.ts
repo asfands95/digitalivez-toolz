@@ -19,6 +19,54 @@ async function openPdf(file: File) {
   return { document: await loadingTask.promise, destroy: () => loadingTask.destroy() }
 }
 
+const friendlyPdfError = (cause: unknown) => cause instanceof Error && /encrypt|password/i.test(cause.message)
+  ? new Error('This PDF is password-protected. Remove the password first, then try again.')
+  : cause instanceof Error && /parse|invalid|corrupt|header|xref|trailer/i.test(cause.message)
+    ? new Error('This PDF could not be read. It may be damaged or unsupported — try another copy.')
+    : cause
+
+async function loadPdfDocument(bytes: ArrayBuffer | Uint8Array) {
+  const { PDFDocument } = await import('pdf-lib')
+  try { return await PDFDocument.load(bytes) } catch (cause) { throw friendlyPdfError(cause) }
+}
+
+/** JPEG EXIF orientation (1-8), or 1 when absent/unreadable. Phone photos
+ *  are usually stored landscape with orientation 6/8; embedding the raw
+ *  bytes would put them sideways in the PDF while every preview (which
+ *  honours EXIF) shows them upright. */
+export function jpegExifOrientation(bytes: Uint8Array): number {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return 1
+  let offset = 2
+  while (offset + 4 <= bytes.length) {
+    if (bytes[offset] !== 0xff) return 1
+    const marker = bytes[offset + 1]
+    if (marker === 0xda || marker === 0xd9) return 1
+    const length = (bytes[offset + 2] << 8) | bytes[offset + 3]
+    if (length < 2 || offset + 2 + length > bytes.length) return 1
+    if (marker === 0xe1 && length >= 8 && bytes[offset + 4] === 0x45 && bytes[offset + 5] === 0x78 && bytes[offset + 6] === 0x69 && bytes[offset + 7] === 0x66) {
+      const tiff = offset + 10
+      const little = bytes[tiff] === 0x49 && bytes[tiff + 1] === 0x49
+      const u16 = (at: number) => little ? bytes[at] | (bytes[at + 1] << 8) : (bytes[at] << 8) | bytes[at + 1]
+      const u32 = (at: number) => little ? (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0 : ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0
+      if (tiff + 8 > bytes.length || u16(tiff + 2) !== 42) return 1
+      const ifd = tiff + u32(tiff + 4)
+      if (ifd + 2 > bytes.length) return 1
+      const entries = u16(ifd)
+      for (let index = 0; index < entries; index += 1) {
+        const entry = ifd + 2 + index * 12
+        if (entry + 12 > bytes.length) return 1
+        if (u16(entry) === 0x0112) {
+          const value = u16(entry + 8)
+          return value >= 1 && value <= 8 ? value : 1
+        }
+      }
+      return 1
+    }
+    offset += 2 + length
+  }
+  return 1
+}
+
 export async function countPdfPages(file: File) {
   const { document: pdf, destroy } = await openPdf(file)
   try { return pdf.numPages } finally { await destroy() }
@@ -31,10 +79,15 @@ function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number) {
 export async function inspectPdf(file: File, onProgress?: ProgressUpdate): Promise<{ pageCount: number; thumbnails: PdfPagePreview[] }> {
   const { document: pdf, destroy } = await openPdf(file)
   const thumbnails: PdfPagePreview[] = []
+  // Long documents: smaller thumbnails keep every page selectable without
+  // holding hundreds of 520px data URLs in phone memory. The stage page
+  // is re-rendered sharp separately (renderPdfPagePreview).
+  const thumbWidth = pdf.numPages > 200 ? 170 : pdf.numPages > 60 ? 280 : 520
+  try {
   for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
     const page = await pdf.getPage(pageNumber)
     const baseViewport = page.getViewport({ scale: 1 })
-    const viewport = page.getViewport({ scale: Math.min(0.9, 520 / baseViewport.width) })
+    const viewport = page.getViewport({ scale: Math.min(0.9, thumbWidth / baseViewport.width) })
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.ceil(viewport.width))
     canvas.height = Math.max(1, Math.ceil(viewport.height))
@@ -45,9 +98,8 @@ export async function inspectPdf(file: File, onProgress?: ProgressUpdate): Promi
     onProgress?.('Rendering page thumbnails', pageNumber, pdf.numPages)
     page.cleanup()
   }
-  const pageCount = pdf.numPages
-  await destroy()
-  return { pageCount, thumbnails }
+  return { pageCount: pdf.numPages, thumbnails }
+  } finally { await destroy() }
 }
 
 /** Sharp, readable render of one uploaded page for the live/full preview.
@@ -84,7 +136,7 @@ export async function mergePdfs(files: File[], onProgress: ProgressUpdate): Prom
   const { PDFDocument } = await import('pdf-lib')
   const merged = await PDFDocument.create()
   for (let index = 0; index < files.length; index += 1) {
-    const source = await PDFDocument.load(await files[index].arrayBuffer())
+    const source = await loadPdfDocument(await files[index].arrayBuffer())
     const pages = await merged.copyPages(source, source.getPageIndices())
     pages.forEach(page => merged.addPage(page))
     onProgress('Merging documents', index + 1, files.length)
@@ -94,7 +146,7 @@ export async function mergePdfs(files: File[], onProgress: ProgressUpdate): Prom
 
 export async function splitPdf(file: File, selectedPages: number[], onProgress: ProgressUpdate, mode: 'separate' | 'combined' = 'separate'): Promise<LocalOutput[]> {
   const { PDFDocument } = await import('pdf-lib')
-  const source = await PDFDocument.load(await file.arrayBuffer())
+  const source = await loadPdfDocument(await file.arrayBuffer())
   const pages = [...new Set(selectedPages.filter(page => Number.isInteger(page) && page >= 1 && page <= source.getPageCount()))].sort((a, b) => a - b)
   if (!pages.length) throw new Error('Select at least one valid page to extract.')
   if (mode === 'combined') {
@@ -119,6 +171,7 @@ export async function splitPdf(file: File, selectedPages: number[], onProgress: 
 export async function compressPdf(file: File, quality: 'low' | 'medium' | 'high', onProgress: ProgressUpdate, grayscale = false): Promise<{ output: LocalOutput; originalSize: number }> {
   const { PDFDocument } = await import('pdf-lib')
   const { document: source, destroy } = await openPdf(file)
+  try {
   const scale = quality === 'low' ? 2 : quality === 'medium' ? 1.4 : 1.05
   const jpegQuality = quality === 'low' ? 0.84 : quality === 'medium' ? 0.66 : 0.46
   const result = await PDFDocument.create()
@@ -151,9 +204,16 @@ export async function compressPdf(file: File, quality: 'low' | 'medium' | 'high'
     canvas.width = 0
     canvas.height = 0
   }
-  await destroy()
   const bytes = await result.save({ useObjectStreams: true })
+  // Rasterising an already-optimised/text PDF can make it bigger. Never
+  // hand back a larger "compressed" file: keep the original (its text
+  // stays selectable too). Grayscale is exempt — the user asked for a
+  // visual change even when it does not shrink the file.
+  if (!grayscale && bytes.length >= file.size) {
+    return { output: { name: 'compressed-document.pdf', blob: file, kind: 'pdf', compressionStatus: 'No reduction was achieved, so the original PDF is kept unchanged.' }, originalSize: file.size }
+  }
   return { output: { name: 'compressed-document.pdf', blob: new Blob([bytes], { type: 'application/pdf' }), kind: 'pdf' }, originalSize: file.size }
+  } finally { await destroy() }
 }
 
 export type ImagePdfOptions = { pageSize: 'a4' | 'letter' | 'fit'; orientation: 'portrait' | 'landscape'; margin: number; scaling: 'fit' | 'fill'; background?: string }
@@ -166,7 +226,27 @@ export async function imagesToPdf(files: File[], options: ImagePdfOptions, onPro
   for (let index = 0; index < files.length; index += 1) {
     const file = files[index]
     const bytes = await file.arrayBuffer()
-    const image = file.type === 'image/png' || /\.png$/i.test(file.name) ? await document.embedPng(bytes) : await document.embedJpg(bytes)
+    const isPng = file.type === 'image/png' || /\.png$/i.test(file.name)
+    // EXIF-rotated phone photos: decode with orientation applied and
+    // re-encode, so the PDF page matches the upright preview. Upright
+    // JPEGs embed byte-for-byte (no quality loss).
+    const orientation = isPng ? 1 : jpegExifOrientation(new Uint8Array(bytes))
+    let image
+    if (!isPng && orientation !== 1) {
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null)
+      if (!bitmap) throw new Error(`${file.name} could not be decoded by this browser.`)
+      const canvas = globalThis.document.createElement('canvas')
+      canvas.width = bitmap.width; canvas.height = bitmap.height
+      const context = canvas.getContext('2d')
+      if (!context) { bitmap.close(); throw new Error('Your browser could not prepare this image for the PDF.') }
+      context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(bitmap, 0, 0); bitmap.close()
+      const jpeg = await canvasBlob(canvas, 'image/jpeg', 0.92)
+      canvas.width = 0; canvas.height = 0
+      image = await document.embedJpg(await jpeg.arrayBuffer())
+    } else {
+      image = isPng ? await document.embedPng(bytes) : await document.embedJpg(bytes)
+    }
     let [pageWidth, pageHeight] = options.pageSize === 'a4' ? a4 : options.pageSize === 'letter' ? letter : [image.width, image.height]
     if (options.pageSize !== 'fit' && options.orientation === 'landscape') [pageWidth, pageHeight] = [pageHeight, pageWidth]
     const page = document.addPage([pageWidth, pageHeight])
@@ -190,6 +270,7 @@ export async function pdfToJpg(file: File, selectedPages: number[], scale: numbe
   const safeScale = Math.max(0.5, Math.min(4, Number.isFinite(scale) ? scale : 2))
   const safeQuality = Math.max(0.1, Math.min(1, Number.isFinite(quality) ? quality : 0.85))
   const results: LocalOutput[] = []
+  try {
   for (let index = 0; index < pages.length; index += 1) {
     const pageNumber = pages[index]
     const page = await pdf.getPage(pageNumber)
@@ -212,13 +293,13 @@ export async function pdfToJpg(file: File, selectedPages: number[], scale: numbe
     canvas.width = 0
     canvas.height = 0
   }
-  await destroy()
   return results
+  } finally { await destroy() }
 }
 
 export async function rotatePdf(file: File, rotations: Record<number, number>, onProgress: ProgressUpdate): Promise<LocalOutput> {
   const { PDFDocument, degrees } = await import('pdf-lib')
-  const document = await PDFDocument.load(await file.arrayBuffer())
+  const document = await loadPdfDocument(await file.arrayBuffer())
   document.getPages().forEach((page, index) => {
     const current = page.getRotation().angle
     page.setRotation(degrees((current + (rotations[index + 1] || 0) + 360) % 360))
@@ -229,21 +310,36 @@ export async function rotatePdf(file: File, rotations: Record<number, number>, o
 
 export type PageNumberOptions = { start: number; pages: number[]; position: 'top' | 'bottom'; align: 'left' | 'center' | 'right'; size: number; color: string; format?: 'plain' | 'page' | 'of'; opacity?: number }
 export async function addPdfPageNumbers(file: File, options: PageNumberOptions, onProgress: ProgressUpdate): Promise<LocalOutput> {
-  const { PDFDocument, rgb, degrees } = await import('pdf-lib')
-  const document = await PDFDocument.load(await file.arrayBuffer())
+  const { StandardFonts, rgb, degrees } = await import('pdf-lib')
+  const document = await loadPdfDocument(await file.arrayBuffer())
+  const font = await document.embedFont(StandardFonts.Helvetica)
   const pages = document.getPages()
-  const chosen = new Set(options.pages)
-  let number = Math.max(0, Math.min(999999, Math.floor(Number.isFinite(options.start) ? options.start : 1)))
+  // Only real pages count: an out-of-range entry must not inflate the
+  // "N of M" total or shift the numbering.
+  const chosen = new Set(options.pages.filter(page => Number.isInteger(page) && page >= 1 && page <= pages.length))
+  const start = Math.max(0, Math.min(999999, Math.floor(Number.isFinite(options.start) ? options.start : 1)))
+  let number = start
   for (let index = 0; index < pages.length; index += 1) {
     if (!chosen.has(index + 1)) { onProgress('Adding page numbers', index + 1, pages.length); continue }
     const page = pages[index]
     const size = Math.max(6, Math.min(48, Number.isFinite(options.size) ? options.size : 12))
     const current = number++
-    const text = options.format === 'page' ? `Page ${current}` : options.format === 'of' ? `${current} of ${options.start + chosen.size - 1}` : String(current)
-    const textWidth = text.length * size * 0.55
-    const placed = placeOnRotatedPage(page, options.align === 'left' ? 0.05 : options.align === 'right' ? 0.95 : 0.5, options.position === 'top' ? 0.045 : 0.955, textWidth, size)
+    const text = options.format === 'page' ? `Page ${current}` : options.format === 'of' ? `${current} of ${start + chosen.size - 1}` : String(current)
+    const textWidth = font.widthOfTextAtSize(text, size)
+    // Preview overlay anchors by edge (left/right 5%, top/bottom 4.5%);
+    // convert that edge anchor to the box centre placeOnRotatedPage wants,
+    // so the exported number sits exactly where the preview shows it.
+    const pageRotation = ((page.getRotation().angle % 360) + 360) % 360
+    const { width: pageWidth, height: pageHeight } = page.getSize()
+    const visualWidth = pageRotation === 90 || pageRotation === 270 ? pageHeight : pageWidth
+    const visualHeight = pageRotation === 90 || pageRotation === 270 ? pageWidth : pageHeight
+    const centreX = options.align === 'left' ? (visualWidth * 0.05 + textWidth / 2) / visualWidth
+      : options.align === 'right' ? 1 - (visualWidth * 0.05 + textWidth / 2) / visualWidth : 0.5
+    const centreY = options.position === 'top' ? (visualHeight * 0.045 + size / 2) / visualHeight
+      : 1 - (visualHeight * 0.045 + size / 2) / visualHeight
+    const placed = placeOnRotatedPage(page, centreX, centreY, textWidth, size)
     const color = parseHexColor(options.color)
-    page.drawText(text, { x: placed.x, y: placed.y, size, color: rgb(color.r / 255, color.g / 255, color.b / 255), opacity: Math.max(0.05, Math.min(1, options.opacity ?? 1)), rotate: degrees(placed.rotation) })
+    page.drawText(text, { x: placed.x, y: placed.y, size, font, color: rgb(color.r / 255, color.g / 255, color.b / 255), opacity: clampNumber(options.opacity ?? 1, 0.05, 1, 1), rotate: degrees(placed.rotation) })
     onProgress('Adding page numbers', index + 1, pages.length)
   }
   return { name: 'numbered-document.pdf', blob: new Blob([await document.save({ useObjectStreams: true })], { type: 'application/pdf' }), kind: 'pdf' }
@@ -251,28 +347,66 @@ export async function addPdfPageNumbers(file: File, options: PageNumberOptions, 
 
 export type WatermarkOptions = { text: string; size: number; color: string; opacity: number; rotation: number; position: 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; x?: number; y?: number; pages: number[] }
 export async function watermarkPdf(file: File, options: WatermarkOptions, imageFile: File | null, onProgress: ProgressUpdate): Promise<LocalOutput> {
-  const { PDFDocument, rgb, degrees } = await import('pdf-lib')
-  const document = await PDFDocument.load(await file.arrayBuffer())
+  const { StandardFonts, rgb, degrees } = await import('pdf-lib')
+  const document = await loadPdfDocument(await file.arrayBuffer())
   const pages = document.getPages()
-  const chosen = new Set(options.pages)
+  const chosen = new Set(options.pages.filter(page => Number.isInteger(page) && page >= 1 && page <= pages.length))
   const color = parseHexColor(options.color)
+  const opacity = clampNumber(options.opacity, 0, 1, 0.25)
+  const size = clampNumber(options.size, 6, 200, 36)
+  const rotation = clampNumber(options.rotation, -180, 180, 0)
   const imageBytes = imageFile ? await imageFile.arrayBuffer() : null
   const image = imageBytes ? imageFile?.type === 'image/png' || imageFile?.name.toLowerCase().endsWith('.png') ? await document.embedPng(imageBytes) : await document.embedJpg(imageBytes) : null
+  // Text the standard fonts cannot encode (Urdu, emoji, ...) is rendered
+  // to a transparent PNG in the chosen colour instead of throwing.
+  const text = options.text.trim()
+  let textFont: Awaited<ReturnType<typeof document.embedFont>> | null = null
+  let textImage: Awaited<ReturnType<typeof document.embedPng>> | null = null
+  let textAspect = 0.3
+  if (!image && text) {
+    const font = await document.embedFont(StandardFonts.HelveticaBold)
+    try { font.encodeText(text); textFont = font } catch { textFont = null }
+    if (!textFont) {
+      const rendered = await studioWatermarkPng({ type: 'text', text, image: '', opacity: 100, x: 50, y: 50, rotation: 0, scale: 1 }, options.color)
+      if (!rendered) throw new Error('This watermark text could not be rendered. Try shorter text or an image watermark.')
+      textImage = await document.embedPng(rendered.bytes)
+      textAspect = rendered.aspect
+    }
+  }
   for (let index = 0; index < pages.length; index += 1) {
     if (!chosen.has(index + 1)) { onProgress('Applying watermark', index + 1, pages.length); continue }
     const page = pages[index]
+    const pageRotation = ((page.getRotation().angle % 360) + 360) % 360
     const { width, height } = page.getSize()
+    const visualWidth = pageRotation === 90 || pageRotation === 270 ? height : width
+    const visualHeight = pageRotation === 90 || pageRotation === 270 ? width : height
+    // Centre of the watermark as a fraction of the page as the viewer
+    // shows it (honouring /Rotate); rotation is about that centre.
+    const centreFor = (boxWidth: number, boxHeight: number) => ({
+      x: options.x !== undefined ? clampNumber(options.x, 0, 100, 50) / 100
+        : options.position.includes('left') ? (28 + boxWidth / 2) / visualWidth
+        : options.position.includes('right') ? 1 - (28 + boxWidth / 2) / visualWidth : 0.5,
+      y: options.y !== undefined ? clampNumber(options.y, 0, 100, 50) / 100
+        : options.position.includes('top') ? (28 + boxHeight / 2) / visualHeight
+        : options.position.includes('bottom') ? 1 - (28 + boxHeight / 2) / visualHeight : 0.5,
+    })
     if (image) {
-      const drawWidth = Math.min(width * 0.45, image.width)
+      const drawWidth = Math.min(visualWidth * 0.45, image.width)
       const drawHeight = drawWidth * image.height / image.width
-      const x = options.x !== undefined ? Math.max(0, Math.min(width - drawWidth, (options.x / 100) * width - drawWidth / 2)) : options.position.includes('left') ? 28 : options.position.includes('right') ? width - drawWidth - 28 : (width - drawWidth) / 2
-      const y = options.y !== undefined ? Math.max(0, Math.min(height - drawHeight, height - (options.y / 100) * height - drawHeight / 2)) : options.position.includes('top') ? height - drawHeight - 28 : options.position.includes('bottom') ? 28 : (height - drawHeight) / 2
-      page.drawImage(image, { x, y, width: drawWidth, height: drawHeight, opacity: options.opacity, rotate: degrees(options.rotation) })
-    } else if (options.text.trim()) {
-      const textWidth = options.text.length * options.size * 0.56
-      const x = options.x !== undefined ? Math.max(0, Math.min(width - textWidth, (options.x / 100) * width - textWidth / 2)) : options.position.includes('left') ? 28 : options.position.includes('right') ? width - textWidth - 28 : (width - textWidth) / 2
-      const y = options.y !== undefined ? Math.max(options.size, Math.min(height - 28, height - (options.y / 100) * height - options.size / 2)) : options.position.includes('top') ? height - options.size - 28 : options.position.includes('bottom') ? 28 : height / 2
-      page.drawText(options.text, { x, y, size: options.size, color: rgb(color.r / 255, color.g / 255, color.b / 255), opacity: options.opacity, rotate: degrees(options.rotation) })
+      const centre = centreFor(drawWidth, drawHeight)
+      const placed = placeOnRotatedPage(page, centre.x, centre.y, drawWidth, drawHeight, rotation)
+      page.drawImage(image, { x: placed.x, y: placed.y, width: drawWidth, height: drawHeight, opacity, rotate: degrees(placed.rotation) })
+    } else if (textImage) {
+      const drawWidth = Math.min(visualWidth * 0.8, size * text.length * 0.62)
+      const drawHeight = drawWidth * textAspect
+      const centre = centreFor(drawWidth, drawHeight)
+      const placed = placeOnRotatedPage(page, centre.x, centre.y, drawWidth, drawHeight, rotation)
+      page.drawImage(textImage, { x: placed.x, y: placed.y, width: drawWidth, height: drawHeight, opacity, rotate: degrees(placed.rotation) })
+    } else if (textFont && text) {
+      const textWidth = textFont.widthOfTextAtSize(text, size)
+      const centre = centreFor(textWidth, size)
+      const placed = placeOnRotatedPage(page, centre.x, centre.y, textWidth, size, rotation)
+      page.drawText(text, { x: placed.x, y: placed.y, size, font: textFont, color: rgb(color.r / 255, color.g / 255, color.b / 255), opacity, rotate: degrees(placed.rotation) })
     }
     onProgress('Applying watermark', index + 1, pages.length)
   }
@@ -327,7 +461,7 @@ export function placeOnRotatedPage(
   return { x, y, rotation: pdfRotation, visualWidth, visualHeight }
 }
 
-async function studioWatermarkPng(value: StudioWatermark): Promise<{ bytes: Uint8Array; aspect: number } | null> {
+async function studioWatermarkPng(value: StudioWatermark, textColor = '#667085'): Promise<{ bytes: Uint8Array; aspect: number } | null> {
   if (value.type === 'image') {
     const match = value.image.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/)
     if (!match) return null
@@ -359,7 +493,7 @@ async function studioWatermarkPng(value: StudioWatermark): Promise<{ bytes: Uint
   const context = canvas.getContext('2d')
   if (!context) return null
   context.font = `800 ${fontSize}px Arial, sans-serif`
-  context.fillStyle = '#667085'
+  context.fillStyle = textColor
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   context.fillText(text, canvas.width / 2, canvas.height / 2)
@@ -373,7 +507,7 @@ export async function applyStudioWatermarkToPdf(output: LocalOutput, value: Stud
   const rendered = await studioWatermarkPng(value)
   if (!rendered) return output
   const { PDFDocument, degrees } = await import('pdf-lib')
-  const document = await PDFDocument.load(await output.blob.arrayBuffer())
+  const document = await loadPdfDocument(await output.blob.arrayBuffer())
   const image = await document.embedPng(rendered.bytes)
   const chosen = pages && pages.length ? new Set(pages) : null
   const placements = [{ x: value.x, y: value.y, rotation: value.rotation, scale: value.scale }, ...(value.copies || [])]
@@ -396,7 +530,7 @@ export async function applyStudioWatermarkToPdf(output: LocalOutput, value: Stud
 export async function applyShapesToPdf(output: LocalOutput, shapes: ShapeAnnotation[], pages?: number[]): Promise<LocalOutput> {
   if (!shapes.length || output.kind !== 'pdf') return output
   const { PDFDocument, degrees } = await import('pdf-lib')
-  const document = await PDFDocument.load(await output.blob.arrayBuffer())
+  const document = await loadPdfDocument(await output.blob.arrayBuffer())
   const chosen = pages && pages.length ? new Set(pages) : null
   const cache = new Map<string, Awaited<ReturnType<typeof document.embedPng>>>()
   for (const [index, page] of document.getPages().entries()) {
@@ -409,7 +543,7 @@ export async function applyShapesToPdf(output: LocalOutput, shapes: ShapeAnnotat
     let image = cache.get(key)
     if (!image) {
       const scale = Math.min(3, Math.max(1, 1600 / Math.max(1, visualWidth)))
-      const canvas = document.createElement('canvas')
+      const canvas = globalThis.document.createElement('canvas')
       canvas.width = Math.max(2, Math.ceil(visualWidth * scale))
       canvas.height = Math.max(2, Math.ceil(visualHeight * scale))
       const context = canvas.getContext('2d')
@@ -808,6 +942,13 @@ async function pngsToIco(pngs: Blob[]) {
 export async function zipOutputs(outputs: LocalOutput[]): Promise<Blob> {
   const JSZip = (await import('jszip')).default
   const zip = new JSZip()
-  outputs.forEach(output => zip.file(output.name, output.blob))
+  const seen = new Map<string, number>()
+  outputs.forEach(output => {
+    const count = (seen.get(output.name) || 0) + 1
+    seen.set(output.name, count)
+    const dot = output.name.lastIndexOf('.')
+    const name = count === 1 ? output.name : dot > 0 ? `${output.name.slice(0, dot)}-${count}${output.name.slice(dot)}` : `${output.name}-${count}`
+    zip.file(name, output.blob)
+  })
   return zip.generateAsync({ type: 'blob' })
 }

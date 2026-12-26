@@ -32,7 +32,7 @@ type SaveFileWindow = Window & {
 const MEMORY_EXPORT_LIMIT = 350 * 1024 * 1024
 
 function timestamp(seconds: number) {
-  const safe = Math.max(0, seconds)
+  const safe = Math.round(Math.max(0, seconds) * 1000) / 1000
   const hours = Math.floor(safe / 3600)
   const minutes = Math.floor((safe % 3600) / 60)
   const wholeSeconds = Math.floor(safe % 60)
@@ -41,12 +41,16 @@ function timestamp(seconds: number) {
 }
 
 function parseTimestamp(value: string) {
-  const match = value.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/)
+  const text = value.trim()
+  // Beginners type 1:30 or 90.5, not only HH:MM:SS.mmm — accept all three.
+  const plain = text.match(/^(\d+(?:\.\d{1,3})?)$/)
+  if (plain) return Number(plain[1])
+  const match = text.match(/^(?:(\d{1,3}):)?(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$/)
   if (!match) return null
-  const [, hours, minutes, seconds, milliseconds = '0'] = match
+  const [, hours = '0', minutes, seconds, milliseconds = '0'] = match
   const mins = Number(minutes)
   const secs = Number(seconds)
-  if (mins > 59 || secs > 59) return null
+  if (secs > 59 || (match[1] !== undefined && mins > 59)) return null
   return Number(hours) * 3600 + mins * 60 + secs + Number(milliseconds.padEnd(3, '0')) / 1000
 }
 
@@ -108,6 +112,7 @@ export function VideoTrimmer() {
   const previewUrlRef = useRef('')
   const resultUrlRef = useRef('')
   const snapshotUrlRef = useRef('')
+  const loadRunRef = useRef(0)
 
   useEffect(() => () => {
     void conversionRef.current?.cancel()
@@ -180,6 +185,11 @@ export function VideoTrimmer() {
   }
 
   const loadVideo = async (nextFile: File) => {
+    if (exporting) { setError('Wait for the current export to finish, or cancel it, before choosing another video.'); return }
+    const runId = ++loadRunRef.current
+    if (snapshotUrlRef.current) URL.revokeObjectURL(snapshotUrlRef.current)
+    snapshotUrlRef.current = ''
+    setSnapshotUrl('')
     inputRef.current?.dispose()
     inputRef.current = null
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
@@ -231,6 +241,7 @@ export function VideoTrimmer() {
         audioIsPresent ? canEncodeAudio('opus') : Promise.resolve(true),
       ])
       if (!mp4Video && !webmVideo) throw new Error('This browser cannot encode this video as MP4 or WebM.')
+      if (runId !== loadRunRef.current) return
       const detected: VideoMetadata = { duration, width, height, hasAudio: audioIsPresent, mimeType, codec: codec || 'Unknown', frameRate }
       setMetadata(detected)
       setEncoders({ mp4Video, mp4Audio, webmVideo, webmAudio })
@@ -244,17 +255,19 @@ export function VideoTrimmer() {
       focusPanel('trim')
       setStatus('Video ready. Adjust the range, preview your clip, and export when you are satisfied.')
     } catch (cause) {
+      if (runId !== loadRunRef.current) return
       const message = cause instanceof Error ? cause.message : 'This video could not be read. Try another file or a different browser.'
       setError(message)
       setStatus('The file could not be prepared for trimming.')
       inputRef.current?.dispose()
       inputRef.current = null
     } finally {
-      setLoading(false)
+      if (runId === loadRunRef.current) setLoading(false)
     }
   }
 
   const clearVideo = async () => {
+    loadRunRef.current += 1
     if (conversionRef.current) await conversionRef.current.cancel().catch(() => undefined)
     conversionRef.current = null
     outputRef.current = null
@@ -302,7 +315,7 @@ export function VideoTrimmer() {
   const onTimeUpdate = () => {
     const player = videoRef.current
     if (!player) return
-    setPlayhead(Math.round(player.currentTime * 10) / 10)
+    setPlayhead(player.currentTime)
     if (previewingSelection && player.currentTime >= (parsedEnd ?? Infinity)) {
       if (loop) {
         player.currentTime = parsedStart ?? 0
@@ -460,15 +473,15 @@ export function VideoTrimmer() {
         setStatus('Your trimmed video is ready to download.')
       }
     } catch (cause) {
-      if (cause instanceof DOMException && cause.name === 'AbortError') {
-        setStatus('Save cancelled. Your original video is unchanged.')
-      } else if (cause instanceof Error && cause.name === 'ConversionCanceledError') {
+      await writable?.abort().catch(() => undefined)
+      if (cancelRequestedRef.current || (cause instanceof Error && cause.name === 'ConversionCanceledError')) {
         setStatus('Export cancelled. Your original video is unchanged.')
+      } else if (cause instanceof DOMException && cause.name === 'AbortError') {
+        setStatus('Save cancelled. Your original video is unchanged.')
       } else {
         const message = cause instanceof Error ? cause.message : 'The video could not be exported. Check browser support and try again.'
         setError(message)
         setStatus('Export could not be completed.')
-        await writable?.abort().catch(() => undefined)
       }
     } finally {
       conversionRef.current = null
@@ -488,7 +501,9 @@ export function VideoTrimmer() {
     const anchor = document.createElement('a')
     anchor.href = resultUrl
     anchor.download = resultName
+    document.body.append(anchor)
     anchor.click()
+    anchor.remove()
   }
 
   // Preview click/drop upload (owner 2026-12-27): same accept list as
@@ -580,7 +595,7 @@ export function VideoTrimmer() {
           <label className="file-field"><span>Start time</span><input type="text" inputMode="decimal" aria-label="Start time, hours minutes seconds and milliseconds" value={startText} onChange={event => { const value = event.target.value; setStartText(value); const seconds = parseTimestamp(value); if (seconds !== null && seconds >= 0 && seconds < end) { setStart(seconds); setPreviewingSelection(false); revokeResult() } }} onBlur={() => { const seconds = parseTimestamp(startText); if (seconds !== null && seconds <= end) setStartText(timestamp(seconds)) }} /></label>
           <label className="file-field"><span>End time</span><input type="text" inputMode="decimal" aria-label="End time, hours minutes seconds and milliseconds" value={endText} onChange={event => { const value = event.target.value; setEndText(value); const seconds = parseTimestamp(value); if (seconds !== null && seconds > start && seconds <= metadata.duration) { setEnd(seconds); setPreviewingSelection(false); revokeResult() } }} onBlur={() => { const seconds = parseTimestamp(endText); if (seconds !== null && seconds >= start) setEndText(timestamp(seconds)) }} /></label>
         </div>
-        <p className="img-note">Exact times use HH:MM:SS.mmm. Drag the timeline handles under the preview to see that frame, or set a boundary from the playhead:</p>
+        <p className="img-note">Exact times accept HH:MM:SS.mmm, MM:SS, or plain seconds (for example 1:30 or 90.5). Drag the timeline handles under the preview to see that frame, or set a boundary from the playhead:</p>
         <div className="img-action-row">
           <button type="button" className="img-secondary" disabled={playhead >= end} onClick={() => updateSelection(Math.max(0, playhead), end)}>Set start to playhead</button>
           <button type="button" className="img-secondary" disabled={playhead <= start} onClick={() => updateSelection(start, Math.min(metadata.duration, playhead))}>Set end to playhead</button>

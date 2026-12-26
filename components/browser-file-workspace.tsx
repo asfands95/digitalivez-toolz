@@ -28,8 +28,8 @@ const numberRange = (text: string, max: number) => {
   for (const part of text.split(',')) {
     const range = part.trim().match(/^(\d+)\s*-\s*(\d+)$/)
     if (range) {
-      const start = Math.max(1, Number(range[1]))
-      const end = Math.min(max, Number(range[2]))
+      const start = Math.max(1, Math.min(Number(range[1]), Number(range[2])))
+      const end = Math.min(max, Math.max(Number(range[1]), Number(range[2])))
       for (let value = start; value <= end; value += 1) values.add(value)
     } else if (/^\d+$/.test(part.trim())) {
       const page = Number(part.trim())
@@ -141,6 +141,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   // shell opens the Export progress panel when processing starts.
   const [progressRun, setProgressRun] = useState(false)
   const progressRef = useProgressAutoScroll(progressRun)
+  const updateRunRef = useRef(0)
+  const outputSettingsKeyRef = useRef('')
   const [progress, setProgress] = useState<number | null>(null)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -419,7 +421,28 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setProgress(total > 0 ? Math.round(Math.max(0, Math.min(1, current / total)) * 100) : null)
   }, [])
 
-  const resetOutput = () => { setOutputs([]); setOutputsStale(false); processedSettings.current = null; setError(''); setFaviconTags('') }
+  // A result is only valid for the exact files/order/settings that made
+  // it. Changing any of them afterwards must not leave a stale download
+  // behind the "Download result" button (watermark/shapes already warned;
+  // compression level, page size, split mode etc. silently did not).
+  const pdfSettingsKey = PDF_STUDIO_SLUGS.has(slug) ? JSON.stringify({
+    files: files.map(fileKey), selectedPages, rotations, compression, compressGray,
+    pageSize, orientation, margin, scaling, jpgBackground, resolution, quality,
+    pdfImageFormat, pageNumberStart, numberPosition, numberAlign, numberSize,
+    numberColor, numberFormat, numberOpacity, splitMode, studioWatermark, shapes,
+  }) : ''
+  useEffect(() => {
+    if (!outputs.length || !outputSettingsKeyRef.current || outputSettingsKeyRef.current === pdfSettingsKey) return
+    outputSettingsKeyRef.current = ''
+    processedSettings.current = null
+    setOutputsStale(false)
+    setOutputs([])
+    setPreviewChoice('source')
+    setStatus('Settings changed — run the tool again to update the download.')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdfSettingsKey])
+
+  const resetOutput = () => { outputSettingsKeyRef.current = ''; processedSettings.current = null; setOutputsStale(false); setOutputs([]); setError(''); setFaviconTags('') }
   const changeShapes = (next: ShapeAnnotation[], selected: string | null) => {
     setShapes(next); setSelectedShape(selected)
     if (outputs.length) { setPreviewChoice('source'); setStatus('Shapes changed — run the tool again to update the download.') }
@@ -433,6 +456,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
 
   async function updateFiles(nextFiles: File[]) {
     const next = isMulti ? nextFiles : nextFiles.slice(0, 1)
+    if (next.some(file => file.size === 0)) { setError('That file is empty (0 bytes). Choose a file with content.'); focusPanel('upload'); return }
+    const runId = ++updateRunRef.current
     setFiles(next)
     resetOutput()
     setThumbnails([])
@@ -443,7 +468,6 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     setPreviewChoice('source')
     if (slug === 'image-cropper') setCrop({ x: 0.1, y: 0.1, width: 0.8, height: 0.8 })
     if (!next.length) { setStatus(''); setProgress(null); return }
-    if (next.some(file => file.size === 0)) { setError('That file is empty (0 bytes). Choose a file with content.'); focusPanel('upload'); return }
     setBusy(true)
     setError('')
     setStatus('Reading file details')
@@ -485,6 +509,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         setFormats(supportedFormats)
         if (outputFormat !== 'original' && !supportedFormats.includes(outputFormat) && supportedFormats[0]) setOutputFormat(supportedFormats[0])
       }
+      if (runId !== updateRunRef.current) return
       setDimensions(current => ({ ...current, ...nextDimensions }))
       // Step 2 auto-opens (mobile window too). Base64 has no settings
       // panel, so open its Task window — otherwise the sticky Encode
@@ -493,6 +518,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       setStatus('File ready. Check the settings, then tap the big button pinned below.')
       setProgress(null)
     } catch (cause) {
+      if (runId !== updateRunRef.current) return
       setError(cause instanceof Error ? (/password|encrypted/i.test(cause.message) ? 'This PDF is password-protected. Remove the password first, then try again.' : cause.message) : 'The file could not be read. Try another file.')
       // The error lives inside the panel; on mobile that window may be
       // closed (preview upload), so open it or the user sees nothing.
@@ -500,7 +526,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       setStatus('')
       setProgress(null)
     } finally {
-      setBusy(false)
+      if (runId === updateRunRef.current) setBusy(false)
     }
   }
 
@@ -528,13 +554,24 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const stageUpload = { accept, multiple: isMulti, label: uploadLabel, empty: files.length === 0, onFiles: stageUploadFiles }
   function removeFile(index: number) { void updateFiles(files.filter((_, fileIndex) => fileIndex !== index)) }
   function moveFile(from: number, to: number) {
-    setFiles(current => {
-      const next = [...current]
-      const [moved] = next.splice(from, 1)
-      next.splice(to, 0, moved)
-      return next
-    })
+    const next = [...files]
+    const [moved] = next.splice(from, 1)
+    if (!moved) return
+    next.splice(to, 0, moved)
+    setFiles(next)
     resetOutput()
+    // The stage preview shows the first merge file; re-read it when the
+    // order change puts a different file first (it previously kept
+    // showing the old first file under the new first file's name).
+    if (slug === 'merge-pdf' && next[0] && next[0] !== files[0]) {
+      const runId = ++updateRunRef.current
+      setPreviewPage(1)
+      void inspectPdf(next[0]).then(inspect => {
+        if (runId !== updateRunRef.current) return
+        setPageCount(inspect.pageCount)
+        setThumbnails(inspect.thumbnails)
+      }).catch(() => { /* keep previous thumbnails; merge itself re-reads every file */ })
+    }
   }
 
   function togglePage(page: number) {
@@ -733,6 +770,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         const dot = output.name.lastIndexOf('.')
         return { ...output, name: dot > 0 ? `${output.name.slice(0, dot)}-${count}${output.name.slice(dot)}` : `${output.name}-${count}` }
       })
+      outputSettingsKeyRef.current = pdfSettingsKey
       processedSettings.current = { ...settingsSnapshot }
       setOutputs(generated)
       setOutputsStale(false)
@@ -943,7 +981,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
 
   if (PDF_STUDIO_SLUGS.has(slug)) {
     const settingsLabel = slug === 'merge-pdf' ? 'Order' : slug === 'split-pdf' ? 'Pages' : slug === 'compress-pdf' ? 'Compress' : slug === 'jpg-to-pdf' ? 'Page' : slug === 'pdf-to-jpg' ? 'Convert' : slug === 'rotate-pdf' ? 'Rotate' : slug === 'add-page-numbers' ? 'Numbers' : 'Pages'
-    const processLabel = slug === 'merge-pdf' ? 'Merge PDFs' : slug === 'split-pdf' ? 'Split PDF' : slug === 'compress-pdf' ? 'Compress PDF' : slug === 'jpg-to-pdf' ? 'Create PDF' : slug === 'pdf-to-jpg' ? 'Convert to JPG' : slug === 'rotate-pdf' ? 'Rotate PDF' : slug === 'add-page-numbers' ? 'Add numbers' : 'Apply watermark'
+    const processLabel = slug === 'merge-pdf' ? 'Merge PDFs' : slug === 'split-pdf' ? 'Split PDF' : slug === 'compress-pdf' ? 'Compress PDF' : slug === 'jpg-to-pdf' ? 'Create PDF' : slug === 'pdf-to-jpg' ? (pdfImageFormat === 'png' ? 'Convert to PNG' : 'Convert to JPG') : slug === 'rotate-pdf' ? 'Rotate PDF' : slug === 'add-page-numbers' ? 'Add numbers' : 'Apply watermark'
     const panels = [
       { id: 'upload', label: '1 Upload', icon: <Upload size={18} /> },
       { id: 'settings', label: `2 ${settingsLabel}`, icon: <SlidersHorizontal size={18} /> },
@@ -951,11 +989,11 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       { id: 'watermark', label: 'Watermark', icon: <Stamp size={18} /> },
       { id: 'shapes', label: 'Shapes', icon: <Shapes size={18} /> },
     ]
+    const thumb = thumbnails[Math.min(Math.max(1, previewPage), Math.max(1, thumbnails.length)) - 1]
     const changeWatermark = (next: WatermarkValue) => { setStudioWatermark(next); if (outputs.length) { setPreviewChoice('source'); setStatus('Watermark changed — run the tool again to update the download.') } }
     const watermarkOverlay = hasWatermark(studioWatermark) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} onDelete={() => setStudioWatermark({ ...studioWatermark, text: '', image: '', copies: undefined })} color="#667085" allowCopy />
     const shapesOverlay = shapes.length > 0 && (slug !== 'pdf-watermark' && slug !== 'add-page-numbers' || !thumb || selectedPages.includes(thumb.page)) && <ShapePackOverlay shapes={shapes} selectedId={selectedShape} onChange={changeShapes} />
     const centerGuides = hasWatermark(studioWatermark) ? { x: Math.abs(studioWatermark.x - 50) < 2, y: Math.abs(studioWatermark.y - 50) < 2 } : undefined
-    const thumb = thumbnails[Math.min(Math.max(1, previewPage), Math.max(1, thumbnails.length)) - 1]
     const thumbSrc = thumb && sharpPreview && files[0] && sharpPreview.key === `${fileKey(files[0])}#${thumb.page}` ? sharpPreview.src : thumb?.src
     const pageIncluded = !pageTool || !thumb || selectedPages.includes(thumb.page)
     const rotation = slug === 'rotate-pdf' && thumb ? (rotations[thumb.page] || 0) : 0
@@ -977,7 +1015,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         </StudioFrame><p className="img-stage-caption">{outputs[0].name} · {formatFileSize(outputs[0].blob.size)}{outputs.length > 1 ? ` · +${outputs.length - 1} more in Export` : ''}</p></>
       : slug === 'jpg-to-pdf' && sourceUrl
         ? <><StudioFrame width={frameWidth} height={frameHeight} guides={{ x: centerGuides?.x || shapeGuides?.x, y: centerGuides?.y || shapeGuides?.y }}>
-            <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / 2.1)}%`, background: jpgBackground }}>
+            <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / (sheetWidth * 25.4 / 72) * 100)}%`, background: jpgBackground }}>
               <img src={sourceUrl} alt="First image on its PDF page" draggable={false} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} />
             </div>
             {watermarkOverlay}
@@ -986,7 +1024,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         : thumb
           ? <><StudioFrame width={frameWidth} height={frameHeight} guides={{ x: centerGuides?.x || shapeGuides?.x, y: centerGuides?.y || shapeGuides?.y }} className={pageIncluded ? '' : 'pdf-frame-excluded'}>
               <img src={thumbSrc} alt={`PDF page ${thumb.page} preview`} draggable={false} style={rotation ? { transform: `rotate(${rotation}deg)`, objectFit: 'contain' } : undefined} />
-              {slug === 'add-page-numbers' && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: `clamp(10px, ${numberSize / 6}vw, ${numberSize * 1.6}px)`, color: numberColor, opacity: numberOpacity } as CSSProperties}>{numberFormat === 'page' ? `Page ${numberForPage}` : numberFormat === 'of' ? `${numberForPage} of ${pageNumberStart + selectedPages.length - 1}` : numberForPage}</span>}
+              {slug === 'add-page-numbers' && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: thumb ? `${numberSize / Math.max(1, thumb.width) * 100}cqw` : `${numberSize}px`, color: numberColor, opacity: numberOpacity } as CSSProperties}>{numberFormat === 'page' ? `Page ${numberForPage}` : numberFormat === 'of' ? `${numberForPage} of ${pageNumberStart + selectedPages.length - 1}` : numberForPage}</span>}
               {!pageIncluded && <span className="pdf-excluded-badge">Not included</span>}
               {watermarkOverlay}
               {shapesOverlay}
@@ -1017,7 +1055,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
       </>}
       {slug === 'split-pdf' && <>
         <ChipGroup label="Split result" value={splitMode} onChange={value => setSplitMode(value as typeof splitMode)} options={[{ value: 'separate', label: 'One PDF per page' }, { value: 'combined', label: 'Extract as one PDF' }]} />
-        <label className="file-field"><span>Page range</span><div className="file-inline-control"><input value={pageRange} onChange={event => setPageRange(event.target.value)} placeholder="1-3, 5" aria-label="Page range to extract" /><button type="button" className="img-secondary" onClick={applyRange}>Use range</button></div><small>Enter pages like 1-3, 5 — reversed ranges and duplicates are tidied automatically. Or tap pages below. Each selected page becomes its own PDF.</small></label>
+        <label className="file-field"><span>Page range</span><div className="file-inline-control"><input value={pageRange} onChange={event => setPageRange(event.target.value)} placeholder="1-3, 5" aria-label="Page range to extract" /><button type="button" className="img-secondary" onClick={applyRange}>Use range</button></div><small>Enter pages like 1-3, 5 — reversed ranges and duplicates are tidied automatically. Or tap pages below. “One PDF per page” downloads each selected page separately; “Extract as one PDF” combines them in page order.</small></label>
         {pagePicker}
       </>}
       {slug === 'compress-pdf' && <>
@@ -1119,7 +1157,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
             : outputs.length > 0 && !outputsStale
               ? <button type="button" className="img-primary" onClick={() => focusPanel('export')}><Download size={16} /> Step 3 · Download result</button>
               : <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{outputsStale ? `${processLabel} again` : processLabel}</button>}
-          <small>{busy ? 'Keep this tab open.' : outputsStale ? 'Settings changed since the last result. Re-run so the download matches.' : outputs.length > 0 ? 'Result ready in Step 3.' : 'Settings are preselected. Change only what you need, then tap this button.'}</small>
+          <small>{busy ? 'Keep this tab open.' : outputsStale ? 'Settings changed since the last result. Re-run so the download matches.' : outputs.length > 0 ? 'Result ready in Step 3.' : slug === 'merge-pdf' && files.length < 2 ? 'Add one more PDF in Upload to merge.' : slug === 'rotate-pdf' && !Object.values(rotations).some(value => value !== 0) ? 'Rotate at least one page in Rotate settings first.' : pageTool && files.length > 0 && selectedPages.length === 0 ? 'Select at least one page in settings first.' : slug === 'pdf-watermark' && !hasWatermark(studioWatermark) ? 'Add watermark text or an image in the Watermark panel first.' : 'Settings are preselected. Change only what you need, then tap this button.'}</small>
         </> : undefined}
         headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => focusPanel(outputs.length > 0 && !outputsStale ? 'export' : files.length > 0 && slug !== 'image-to-base64' ? 'settings' : 'upload')}><Download size={15} /> {outputs.length > 0 && !outputsStale ? 'Download' : files.length > 0 ? 'Options' : 'Upload'}</button></>}
         stageLabel={showingResult ? 'Result preview' : 'Live preview'}
@@ -1145,9 +1183,9 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           ? <iframe className="pdf-full-frame" src={`${firstOutputUrl}#toolbar=0&navpanes=0`} title={`${tool.name} full preview`} />
           : <FullPreviewFrame width={frameWidth} height={frameHeight} className="img-full-frame-pdf">
               {slug === 'jpg-to-pdf' && !showingResult
-                ? <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / 2.1)}%`, background: jpgBackground }}><img src={sourceUrl} alt={`${tool.name} full preview`} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} /></div>
+                ? <div className="pdf-page-sheet" style={{ padding: pageSize === 'fit' ? 0 : `${Math.min(19, margin / (sheetWidth * 25.4 / 72) * 100)}%`, background: jpgBackground }}><img src={sourceUrl} alt={`${tool.name} full preview`} style={{ objectFit: scaling === 'fill' ? 'cover' : 'contain' }} /></div>
                 : <img src={showingResult ? firstOutputUrl : thumbSrc || sourceUrl} alt={`${tool.name} full preview`} style={rotation && !showingResult ? { transform: `rotate(${rotation}deg)` } : undefined} />}
-              {slug === 'add-page-numbers' && !showingResult && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: `clamp(10px, ${numberSize / 6}vw, ${numberSize * 1.6}px)`, color: numberColor, opacity: numberOpacity } as CSSProperties}>{numberFormat === 'page' ? `Page ${numberForPage}` : numberFormat === 'of' ? `${numberForPage} of ${pageNumberStart + selectedPages.length - 1}` : numberForPage}</span>}
+              {slug === 'add-page-numbers' && !showingResult && numberForPage !== null && <span className="pdf-number-overlay" style={{ [numberPosition === 'top' ? 'top' : 'bottom']: '4.5%', left: numberAlign === 'left' ? '5%' : numberAlign === 'right' ? undefined : '50%', right: numberAlign === 'right' ? '5%' : undefined, transform: numberAlign === 'center' ? 'translateX(-50%)' : undefined, fontSize: thumb ? `${numberSize / Math.max(1, thumb.width) * 100}cqw` : `${numberSize}px`, color: numberColor, opacity: numberOpacity } as CSSProperties}>{numberFormat === 'page' ? `Page ${numberForPage}` : numberFormat === 'of' ? `${numberForPage} of ${pageNumberStart + selectedPages.length - 1}` : numberForPage}</span>}
               {!showingResult && hasWatermark(studioWatermark) && (slug !== 'pdf-watermark' || !thumb || selectedPages.includes(thumb.page)) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} interactive={false} color="#667085" />}
               {!showingResult && shapes.length > 0 && (slug !== 'pdf-watermark' && slug !== 'add-page-numbers' || !thumb || selectedPages.includes(thumb.page)) && <ShapePackOverlay shapes={shapes} interactive={false} />}
             </FullPreviewFrame>}
