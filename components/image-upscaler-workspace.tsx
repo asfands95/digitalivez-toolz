@@ -249,7 +249,7 @@ export function ImageUpscalerWorkspace() {
   useEffect(() => {
     const bitmap = rawResultRef.current
     if (!bitmap || processing) return
-    const key = `${format}|${quality}|${JSON.stringify(watermark)}|${JSON.stringify(shapes)}`
+    const key = `${format}|${quality}|${JSON.stringify({ ...watermark, image: watermark.image ? `image:${watermark.image.length}` : '' })}|${JSON.stringify(shapes)}`
     if (key === encodedKeyRef.current) return
     const timer = window.setTimeout(() => {
       void encodeResult(bitmap, format, quality, watermark, shapes)
@@ -315,7 +315,7 @@ export function ImageUpscalerWorkspace() {
       rawResultRef.current?.close()
       rawResultRef.current = enhanced.image
       const blob = await encodeResult(enhanced.image, format, quality, watermark, shapes)
-      encodedKeyRef.current = `${format}|${quality}|${JSON.stringify(watermark)}|${JSON.stringify(shapes)}`
+      encodedKeyRef.current = `${format}|${quality}|${JSON.stringify({ ...watermark, image: watermark.image ? `image:${watermark.image.length}` : '' })}|${JSON.stringify(shapes)}`
       applyEncodedResult(blob, enhanced.width, enhanced.height)
       setResultFactor(factor)
       setResultMode(mode)

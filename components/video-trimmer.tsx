@@ -328,12 +328,19 @@ export function VideoTrimmer() {
     }
   }
 
+  const seekTimerRef = useRef<number | null>(null)
   const seekPreviewToSelectionPoint = (seconds: number) => {
     const player = videoRef.current
     if (!player) return
     player.pause()
     setPreviewingSelection(false)
-    player.currentTime = Math.max(0, Math.min(seconds, metadata?.duration ?? seconds))
+    // Throttle decoder seeks while scrubbing the timeline thumbs.
+    if (seekTimerRef.current !== null) window.clearTimeout(seekTimerRef.current)
+    seekTimerRef.current = window.setTimeout(() => {
+      seekTimerRef.current = null
+      const target = Math.max(0, Math.min(seconds, metadata?.duration ?? seconds))
+      if (Math.abs(player.currentTime - target) > 0.04) player.currentTime = target
+    }, 90)
   }
 
   const saveSnapshot = () => {

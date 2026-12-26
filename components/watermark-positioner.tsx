@@ -96,8 +96,9 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
   useEffect(() => {
     const move = (event: PointerEvent) => {
       const current = gesture.current
+      if (!current || current.pointerId !== event.pointerId) return
       const bounds = stage.current?.parentElement?.getBoundingClientRect()
-      if (!current || !bounds || current.pointerId !== event.pointerId) return
+      if (!bounds) return
       if (current.mode === 'move') {
         const snapStep = latest.current.snapToGrid ? 5 : 0
         // Delta mapping against the artwork's live bounds: correct inside a
@@ -149,6 +150,7 @@ export function WatermarkPositioner({ x, y, rotation, onMove, onRotate, scale: c
   }, [controlledSelected, localSelected])
 
   const begin = (event: React.PointerEvent<HTMLElement>, mode: Gesture['mode'], direction?: ResizeDirection) => {
+    if (gesture.current) return
     setLocalSelected(true)
     onSelect?.()
     const bounds = stage.current?.parentElement?.getBoundingClientRect()
