@@ -35,6 +35,7 @@ Digitalivez Tools offers practical planning calculators, business document build
 - [Video Trimmer](https://tools.digitalivez.com/video-tools/video-trimmer): Trim supported video files locally in a desktop browser.
 - [AI Image Upscaler](https://tools.digitalivez.com/image-tools/image-upscaler): Upscale supported images locally in the browser.
 - [AI Video Upscaler](https://tools.digitalivez.com/video-tools/video-upscaler): Upscale supported video frames locally in a desktop browser.
+- [Background Remover](https://tools.digitalivez.com/image-tools/background-remover): Remove a flat background colour locally in the browser and download a transparent PNG.
 - [Robots.txt Generator](https://tools.digitalivez.com/website-tools/robots-txt-generator): Generate crawler instructions from user-provided rules.
 - [Sitemap XML Generator](https://tools.digitalivez.com/website-tools/sitemap-xml-generator): Generate an XML sitemap from user-provided page URLs.
 - [LLMs.txt Generator](https://tools.digitalivez.com/website-tools/llms-txt-generator): Create an AI-readable site index from user-provided content and links.

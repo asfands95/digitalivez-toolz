@@ -17,7 +17,7 @@ export type StudioPanelDef = { id: string; label: string; icon: ReactNode }
 
 export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePanel, onPanelChange, headerAction, stageLabel, stageActions, preview, children, studioKind = 'image' }: {
   slug: string
-  studioKind?: 'image' | 'pdf'
+  studioKind?: 'image' | 'pdf' | 'video'
   title: string
   subtitle: string
   icon: ReactNode
@@ -51,7 +51,7 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
     if (panelOpen && panelId === activePanel) setPanelOpen(false)
     else { onPanelChange(panelId); setPanelOpen(true) }
   }
-  return <section className={`img-studio img-studio-${slug}${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}${panelOpen ? '' : ' is-panel-closed'}${panelOpen && panelExpanded ? ' is-panel-expanded' : ''}`} aria-label={`${title} studio`} data-image-studio={studioKind === 'image' ? slug : undefined} data-pdf-studio={studioKind === 'pdf' ? slug : undefined} data-studio={slug}>
+  return <section className={`img-studio img-studio-${slug}${appOpen ? ' is-mobile-app' : ''}${previewCollapsed ? ' is-preview-collapsed' : ''}${panelOpen ? '' : ' is-panel-closed'}${panelOpen && panelExpanded ? ' is-panel-expanded' : ''}`} aria-label={`${title} studio`} data-image-studio={studioKind === 'image' ? slug : undefined} data-pdf-studio={studioKind === 'pdf' ? slug : undefined} data-video-studio={studioKind === 'video' ? slug : undefined} data-studio={slug}>
     <header className="img-studio-header">
       <div className="img-studio-title">
         <span className="img-studio-mark" aria-hidden="true">{icon}</span>
@@ -126,14 +126,14 @@ export function StudioFrame({ width, height, guides, className = '', children, o
 export function ChipGroup({ label, value, options, onChange, disabled }: {
   label: string
   value: string
-  options: { value: string; label: string; detail?: string }[]
+  options: { value: string; label: string; detail?: string; disabled?: boolean }[]
   onChange: (value: string) => void
   disabled?: boolean
 }) {
   return <div className="img-field">
     <span>{label}</span>
     <div className="img-chip-row" role="group" aria-label={label}>
-      {options.map(option => <button key={option.value} type="button" disabled={disabled} className={`img-chip${option.value === value ? ' is-active' : ''}`} aria-pressed={option.value === value} onClick={() => onChange(option.value)}>{option.label}{option.detail && <small>{option.detail}</small>}</button>)}
+      {options.map(option => <button key={option.value} type="button" disabled={disabled || option.disabled} className={`img-chip${option.value === value ? ' is-active' : ''}`} aria-pressed={option.value === value} onClick={() => onChange(option.value)}>{option.label}{option.detail && <small>{option.detail}</small>}</button>)}
     </div>
   </div>
 }

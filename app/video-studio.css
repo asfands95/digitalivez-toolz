@@ -1,0 +1,45 @@
+/* Video Tools category studio standard (owner, 2026-12-26) — same
+   letterhead shell as image/PDF studios (image-tools-studio.css): blue
+   header, gold primary, 76px rail / mobile bottom rail, no-scroll desktop,
+   default mobile App view with windows initially closed, letterhead Full
+   Preview. This file only adds the video stage/panel pieces. */
+
+.vid-frame{background:#101b1a;background-image:none}
+.vid-frame>video{display:block;width:100%;height:100%;object-fit:contain;background:#101b1a}
+.img-full-frame>video{display:block;width:100%;height:100%;object-fit:contain;background:#101b1a}
+.vid-stage-timeline{flex:none;padding:10px 12px 4px;border:1px solid #d8e0e9;border-radius:10px;background:#fff}
+.vid-stage-timeline .video-timeline{margin-inline:5px}
+.vid-timeline-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:2px}
+.vid-timeline-heading strong{font-size:12px;color:#243b59}
+.vid-timeline-heading span{font-size:11px;color:#647482;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vid-dropzone{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;padding:26px 18px;border:1.5px dashed #b8cbc3;border-radius:12px;background:#fbfdfc;text-align:center;cursor:pointer}
+.vid-dropzone:hover{border-color:#087e64;background:#f1faf5}
+.vid-dropzone:focus-within{outline:3px solid #28a987;outline-offset:3px}
+.vid-dropzone input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}
+.vid-dropzone strong{font-size:15px;color:#172b3c}
+.vid-dropzone>span{font-size:12px;color:#647482}
+.vid-dropzone small{font-size:11px;line-height:1.55;color:#73818c}
+.vid-drop-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:15px;background:#e5f3ee;color:#087e64}
+.vid-status{margin:0;font-size:12px;line-height:1.55;color:#52636c}
+.vid-error{margin:0;padding:10px 12px;border:1px solid #f0d3d0;border-radius:9px;background:#fff7f6;color:#9a4038;font-size:12px;line-height:1.55}
+.vid-warning{margin:0;padding:10px 12px;border:1px solid #f0d9c9;border-radius:9px;background:#fff8f1;color:#8a5a2b;font-size:12px;line-height:1.55}
+.vid-success{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #cfe8da;border-radius:10px;background:#f2faf5;font-size:12.5px;color:#1b4d3d}
+.vid-progress{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #dbe9e2;border-radius:10px;background:#f7fbf9}
+.vid-progress-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;font-weight:700;color:#23443a}
+.vid-progress-track{height:8px;overflow:hidden;border-radius:99px;background:#eaf0ed}
+.vid-progress-track>span{display:block;height:100%;border-radius:inherit;background:#087e64;transition:width .2s}
+.vid-progress-indeterminate{width:35%;animation:vid-progress 1.4s ease-in-out infinite alternate}
+@keyframes vid-progress{from{transform:translateX(-5%)}to{transform:translateX(195%)}}
+.vid-spin{animation:vid-spin 1s linear infinite}
+@keyframes vid-spin{to{transform:rotate(360deg)}}
+.vid-time-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.vid-snapshot-thumb{display:block;width:100%;border:1px solid #d8e0e9;border-radius:9px}
+.vid-compare-labels{display:flex;justify-content:space-between;font-size:10px;font-weight:750;letter-spacing:.1em;color:#647482;text-transform:uppercase}
+@media(max-width:900px){
+  .vid-stage-timeline{padding:8px 10px 2px}
+  .vid-dropzone{padding:20px 14px}
+}
+@media(prefers-reduced-motion:reduce){
+  .vid-spin,.vid-progress-indeterminate{animation:none}
+  .vid-progress-track>span{transition:none}
+}

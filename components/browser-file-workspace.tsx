@@ -16,7 +16,7 @@ const IMAGE_ACCEPT = '.jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/web
 const PAGE_TOOLS = new Set(['split-pdf', 'pdf-to-jpg', 'rotate-pdf', 'add-page-numbers', 'pdf-watermark'])
 const MULTI_TOOLS = new Set(['merge-pdf', 'jpg-to-pdf', 'image-compressor', 'image-converter'])
 const PDF_STUDIO_SLUGS = new Set(['merge-pdf', 'split-pdf', 'compress-pdf', 'jpg-to-pdf', 'pdf-to-jpg', 'rotate-pdf', 'add-page-numbers', 'pdf-watermark'])
-const IMAGE_STUDIO_SLUGS = new Set(['favicon-generator', 'image-compressor', 'image-converter', 'image-cropper', 'image-resizer', 'image-to-base64', 'social-media-resizer'])
+const IMAGE_STUDIO_SLUGS = new Set(['background-remover', 'favicon-generator', 'image-compressor', 'image-converter', 'image-cropper', 'image-resizer', 'image-to-base64', 'social-media-resizer'])
 const FAVICON_SIZE_OPTIONS = [16, 32, 48, 64, 128, 180, 192, 512]
 const FORMAT_NAMES: Record<string, string> = { original: 'Keep original', jpeg: 'JPG', png: 'PNG', webp: 'WebP', avif: 'AVIF' }
 const MIME_TYPES: Record<string, string> = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', avif: 'image/avif' }
@@ -585,7 +585,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         for (let index = 0; index < items.length; index += 1) {
           setMeasuredProgress(items.length > 1 ? `Processing image ${index + 1} of ${items.length}` : mode === 'compress' ? 'Compressing image' : mode === 'resize' ? 'Resizing image' : mode === 'crop' ? 'Cropping image' : mode === 'remove-background' ? 'Removing flat background color' : mode === 'social' ? 'Preparing social media image' : 'Converting image', 0, 0)
           const item = items[index]
-          const selectedFormat = slug === 'background-remover' ? 'png' : outputFormat === 'original' ? (item.type.split('/')[1] === 'jpeg' ? 'jpeg' : item.type.split('/')[1] || 'png') : outputFormat
+          const selectedFormat = slug === 'background-remover' ? (outputFormat === 'webp' ? 'webp' : 'png') : outputFormat === 'original' ? (item.type.split('/')[1] === 'jpeg' ? 'jpeg' : item.type.split('/')[1] || 'png') : outputFormat
           if (selectedFormat !== 'jpeg' && selectedFormat !== 'png' && selectedFormat !== 'webp' && selectedFormat !== 'avif') throw new Error('Choose a supported image format.')
           if (formats.length && !formats.includes(selectedFormat)) throw new Error(`${FORMAT_NAMES[selectedFormat] || selectedFormat} is not supported by this browser.`)
           const original = dimensions[fileKey(item)] || await imageDimensions(item)
@@ -1047,8 +1047,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   }
 
   if (IMAGE_STUDIO_SLUGS.has(slug)) {
-    const settingsLabel = slug === 'image-compressor' ? 'Compress' : slug === 'image-resizer' ? 'Resize' : slug === 'image-converter' ? 'Convert' : slug === 'image-cropper' ? 'Crop' : slug === 'favicon-generator' ? 'Icons' : slug === 'social-media-resizer' ? 'Presets' : 'Task'
-    const processLabel = slug === 'image-compressor' ? 'Compress image' : slug === 'image-cropper' ? 'Crop image' : slug === 'favicon-generator' ? 'Generate icons' : slug === 'image-to-base64' ? (base64Mode === 'encode' ? 'Encode image' : 'Decode image') : 'Preview result'
+    const settingsLabel = slug === 'image-compressor' ? 'Compress' : slug === 'image-resizer' ? 'Resize' : slug === 'image-converter' ? 'Convert' : slug === 'image-cropper' ? 'Crop' : slug === 'favicon-generator' ? 'Icons' : slug === 'social-media-resizer' ? 'Presets' : slug === 'background-remover' ? 'Remove' : 'Task'
+    const processLabel = slug === 'image-compressor' ? 'Compress image' : slug === 'image-cropper' ? 'Crop image' : slug === 'favicon-generator' ? 'Generate icons' : slug === 'background-remover' ? 'Remove background' : slug === 'image-to-base64' ? (base64Mode === 'encode' ? 'Encode image' : 'Decode image') : 'Preview result'
     const panels = [
       { id: 'upload', label: slug === 'image-to-base64' ? 'Task' : 'Upload', icon: <Upload size={18} /> },
       ...(slug === 'image-to-base64' ? [] : [{ id: 'settings', label: settingsLabel, icon: <SlidersHorizontal size={18} /> }]),
@@ -1188,6 +1188,18 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         <ChipGroup label="Output format" value={outputFormat} onChange={setOutputFormat} options={formatOptions(true)} />
         <label className="file-field"><span>Encoding quality · {Math.round(quality * 100)}%</span><input type="range" min="0.3" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))} /></label>
         <dl className="img-stats"><div><dt>Preset</dt><dd>{activePreset.platform} · {activePreset.name}</dd></div><div><dt>Output</dt><dd>{activePreset.width} × {activePreset.height} px</dd></div></dl>
+      </>}
+      {slug === 'background-remover' && <>
+        <label className="file-field"><span>Background tolerance · {backgroundTolerance}</span><input type="range" min="0" max="160" step="1" value={backgroundTolerance} aria-label="Background tolerance" onChange={event => setBackgroundTolerance(Number(event.target.value))} /><small>Raise it if background colour remains; lower it if parts of the subject disappear.</small></label>
+        <label className="file-field"><span>Edge softness · {backgroundEdge}</span><input type="range" min="1" max="80" step="1" value={backgroundEdge} aria-label="Edge softness" onChange={event => setBackgroundEdge(Number(event.target.value))} /><small>Feathers the cut-out boundary so it blends naturally on a new background.</small></label>
+        <div className="img-field"><span>Background output</span><div className="img-chip-row" role="group" aria-label="Background output">
+          <button type="button" className={`img-chip${backgroundReplacement === 'transparent' ? ' is-active' : ''}`} aria-pressed={backgroundReplacement === 'transparent'} onClick={() => setBackgroundReplacement('transparent')}>Transparent</button>
+          {[['#ffffff', 'White'], ['#000000', 'Black'], ['#087e64', 'Green']].map(([color, label]) => <button key={color} type="button" className={`img-chip${backgroundReplacement === color ? ' is-active' : ''}`} aria-pressed={backgroundReplacement === color} onClick={() => setBackgroundReplacement(color)}><span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 999, background: color, border: '1px solid rgba(0,0,0,.2)', verticalAlign: -2 }} /> {label}</button>)}
+          <label className={`img-chip${backgroundReplacement === 'custom' ? ' is-active' : ''}`} style={{ cursor: 'pointer' }}>Custom <input type="color" aria-label="Custom replacement background colour" value={backgroundColor} onChange={event => { setBackgroundColor(event.target.value); setBackgroundReplacement('custom') }} style={{ width: 22, height: 18, padding: 0, border: 'none', background: 'none', verticalAlign: -4 }} /></label>
+        </div><small>Transparent keeps the cut-out on a checkerboard preview; a colour replaces the background in the download.</small></div>
+        <ChipGroup label="Output format" value={outputFormat === 'webp' ? 'webp' : 'png'} onChange={setOutputFormat} options={[{ value: 'png', label: 'PNG', detail: 'Lossless transparency' }, { value: 'webp', label: 'WebP', detail: formats.includes('webp') ? 'Smaller file' : 'Not supported here', disabled: !formats.includes('webp') }]} />
+        {outputFormat === 'webp' && <label className="file-field"><span>WebP quality · {Math.round(quality * 100)}%</span><input type="range" min="0.3" max="1" step="0.05" value={quality} onChange={event => setQuality(Number(event.target.value))} /></label>}
+        <p className="img-note">Colour-based removal estimates the background from the four corners. It works best on flat, evenly lit backgrounds (product photos, logos, plain walls) and is not AI segmentation — busy scenes and similar-coloured subjects will not separate cleanly. Compare Original and Result, then fine-tune tolerance and edge.</p>
       </>}
       {slug !== 'favicon-generator' && adjustControls}
       <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{busy ? 'Processing…' : processLabel}</button></div>

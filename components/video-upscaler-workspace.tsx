@@ -1,11 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, Download, FileVideo2, LoaderCircle, MonitorX, ShieldCheck, Sparkles, X } from 'lucide-react'
+import type { CSSProperties } from 'react'
+import { Camera, Check, Download, FileVideo2, LoaderCircle, MonitorX, Redo2, ShieldCheck, SlidersHorizontal, Sparkles, Undo2, Upload, Volume2, X } from 'lucide-react'
+import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
+import { useStudioHistory } from '@/components/studio-history'
 import type { Conversion, Input, Output } from 'mediabunny'
 import { cancelUpscale, createUpscalerWorker, runUpscale } from '@/components/upscaler-worker-client'
 
 type OutputFormat = 'mp4' | 'webm'
+type QualityLevel = 'medium' | 'high' | 'very-high'
+type AudioMode = 'keep' | 'remove'
 type VideoMetadata = { duration: number; width: number; height: number; hasAudio: boolean; mimeType: string; codec: string; frameRate: number | null }
 type FileHandle = { createWritable(): Promise<FileSystemWritableFileStream>; getFile(): Promise<File> }
 type SaveWindow = Window & { showSaveFilePicker?: (options?: { suggestedName?: string; types?: { description: string; accept: Record<string, string[]> }[] }) => Promise<FileHandle> }
@@ -62,6 +67,15 @@ export function VideoUpscalerWorkspace() {
   const [resultBytes, setResultBytes] = useState(0)
   const [elapsed, setElapsed] = useState(0)
   const [directSaved, setDirectSaved] = useState(false)
+  const [panel, setPanel] = useState('upload')
+  const [quality, setQuality] = useState<QualityLevel>('high')
+  const [audioMode, setAudioMode] = useState<AudioMode>('keep')
+  const [volume, setVolume] = useState(100)
+  const [previewChoice, setPreviewChoice] = useState<'source' | 'result'>('source')
+  const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
+  const [snapshotUrl, setSnapshotUrl] = useState('')
+  const stageVideoRef = useRef<HTMLVideoElement>(null)
+  const snapshotUrlRef = useRef('')
 
   useEffect(() => {
     setDevice(isMobileOrTablet() ? 'unsupported' : 'desktop')
@@ -72,9 +86,22 @@ export function VideoUpscalerWorkspace() {
     workerRef.current?.terminate()
     if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current)
     if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
+    if (snapshotUrlRef.current) URL.revokeObjectURL(snapshotUrlRef.current)
   }, [])
 
   const supportedFactor = (value: 2 | 4) => Boolean(metadata && metadata.width * metadata.height * value * value <= MAX_OUTPUT_PIXELS)
+
+  const history = useStudioHistory(
+    { factor, format, quality, audioMode, volume },
+    snapshot => {
+      setFactor(snapshot.factor as 2 | 4)
+      setFormat(snapshot.format as OutputFormat)
+      setQuality(snapshot.quality as QualityLevel)
+      setAudioMode(snapshot.audioMode as AudioMode)
+      setVolume(snapshot.volume)
+      releaseResult()
+    },
+  )
 
   const releaseResult = () => {
     if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
@@ -152,6 +179,9 @@ export function VideoUpscalerWorkspace() {
       setFile(nextFile)
       setProcessedFrames(0)
       processedFramesRef.current = 0
+      history.reset({ factor: 2, format: available.includes('mp4') ? 'mp4' : 'webm', quality, audioMode, volume })
+      setPreviewChoice('source')
+      setPanel('enhance')
       setStatus('Video ready. Choose a supported enlargement factor and process the clip.')
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'This video could not be prepared for local processing.'
@@ -181,7 +211,29 @@ export function VideoUpscalerWorkspace() {
     setError('')
     setEngineStatus('The AI model loads only when processing starts.')
     setStatus('Choose a supported video to begin. Processing stays on this device.')
+    setPreviewChoice('source')
+    setPanel('upload')
+    history.reset({ factor: 2, format, quality, audioMode, volume })
     releaseResult()
+  }
+
+  const saveSnapshot = () => {
+    const player = stageVideoRef.current
+    if (!player || !metadata) return
+    const canvas = document.createElement('canvas')
+    canvas.width = player.videoWidth || metadata.width
+    canvas.height = player.videoHeight || metadata.height
+    const context = canvas.getContext('2d')
+    if (!context || !canvas.width || !canvas.height) { setError('This frame could not be captured. Play or seek the video first, then try again.'); return }
+    try { context.drawImage(player, 0, 0, canvas.width, canvas.height) } catch { setError('This frame could not be captured in this browser.'); return }
+    canvas.toBlob(blob => {
+      if (!blob) { setError('The frame snapshot could not be created.'); return }
+      if (snapshotUrlRef.current) URL.revokeObjectURL(snapshotUrlRef.current)
+      const url = URL.createObjectURL(blob)
+      snapshotUrlRef.current = url
+      setSnapshotUrl(url)
+      setStatus('Frame captured as a PNG — download it from the Enhance panel.')
+    }, 'image/png')
   }
 
   const startProcessing = async () => {
@@ -189,6 +241,7 @@ export function VideoUpscalerWorkspace() {
     setError('')
     releaseResult()
     setProcessing(true)
+    setPanel('export')
     setProgress(0)
     setProcessedFrames(0)
     processedFramesRef.current = 0
@@ -234,7 +287,7 @@ export function VideoUpscalerWorkspace() {
         target = new BufferTarget()
       }
 
-      const { ALL_FORMATS, BlobSource, BufferTarget, Conversion: MediaConversion, Input: MediaInput, Mp4OutputFormat, Output: MediaOutput, Quality, WebMOutputFormat } = await import('mediabunny')
+      const { ALL_FORMATS, AudioSample, BlobSource, BufferTarget, Conversion: MediaConversion, Input: MediaInput, Mp4OutputFormat, Output: MediaOutput, Quality, WebMOutputFormat } = await import('mediabunny')
       input = new MediaInput({ formats: ALL_FORMATS, source: new BlobSource(file) })
       if (!(await input.canRead())) throw new Error('The selected video could not be read. Choose another supported file.')
       const videoTrack = await input.getPrimaryVideoTrack()
@@ -290,18 +343,43 @@ export function VideoUpscalerWorkspace() {
         copy: false,
         video: {
           codec: format === 'mp4' ? 'avc' : 'vp8',
-          quality: new Quality('high'),
+          quality: new Quality(quality),
           processedWidth: metadata.width * factor,
           processedHeight: metadata.height * factor,
           maximumPacketCount: 1,
           process: processFrame,
         },
-        ...(audioTrack ? { audio: { codec: format === 'mp4' ? 'aac' as const : 'opus' as const, quality: new Quality('high') } } : {}),
+        ...(audioTrack
+          ? audioMode === 'remove'
+            ? { audio: { discard: true } }
+            : {
+                audio: {
+                  codec: format === 'mp4' ? 'aac' as const : 'opus' as const,
+                  quality: new Quality(quality),
+                  ...(volume !== 100
+                    ? {
+                        process: (sample: import('mediabunny').AudioSample) => {
+                          const channels = sample.numberOfChannels
+                          const frames = sample.numberOfFrames
+                          const data = new Float32Array(frames * channels)
+                          for (let channel = 0; channel < channels; channel += 1) {
+                            sample.copyTo(data.subarray(channel * frames, (channel + 1) * frames), { planeIndex: channel, format: 'f32-planar' })
+                          }
+                          const gain = volume / 100
+                          for (let index = 0; index < data.length; index += 1) data[index] = Math.max(-1, Math.min(1, data[index] * gain))
+                          return new AudioSample({ data, format: 'f32-planar', numberOfChannels: channels, sampleRate: sample.sampleRate, timestamp: sample.timestamp })
+                        },
+                      }
+                    : {}),
+                },
+              }
+          : {}),
       })
       conversionRef.current = conversion
       if (!conversion.isValid) throw new Error('The selected output format cannot encode all required tracks.')
-      const discardedRequiredTrack = conversion.discardedTracks.some(({ track }) => track === videoTrack || (audioTrack && track === audioTrack))
-      if (!conversion.utilizedTracks.includes(videoTrack) || (audioTrack && !conversion.utilizedTracks.includes(audioTrack)) || discardedRequiredTrack) {
+      const expectedAudio = audioMode === 'keep' ? audioTrack : null
+      const discardedRequiredTrack = conversion.discardedTracks.some(({ track, reason }) => track === videoTrack || (expectedAudio && track === expectedAudio && reason !== 'discarded_by_user'))
+      if (!conversion.utilizedTracks.includes(videoTrack) || (expectedAudio && !conversion.utilizedTracks.includes(expectedAudio)) || discardedRequiredTrack) {
         throw new Error('The browser could not keep the video and detected audio tracks in the selected output. Choose another format or desktop browser.')
       }
       if (cancelRef.current) throw new Error('Processing cancelled.')
@@ -333,6 +411,7 @@ export function VideoUpscalerWorkspace() {
       setResultName(outputName)
       setResultBytes(result.size)
       setElapsed((performance.now() - started) / 1000)
+      setPreviewChoice('result')
       setStatus(`Video enhancement complete. ${processedFramesRef.current} frames were processed and the file is ready.`)
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') {
@@ -370,27 +449,166 @@ export function VideoUpscalerWorkspace() {
     anchor.click()
   }
 
-  if (device === 'checking') return <div className="upscale-device-check" role="status"><LoaderCircle size={18} className="upscale-spinner" /> Checking device support…</div>
-  if (device === 'unsupported') return <section className="upscale-device-block" role="alert"><MonitorX size={30} aria-hidden="true" /><div><h2>Video upscaling is not available on this device</h2><p>PC ONLY — The Digitalivez Video Upscaler is a browser-based video processing tool designed for desktop and laptop computers. It currently does not support mobile phones or tablets. Please open this page on a PC to upscale your videos.</p></div></section>
-
   const progressValue = modelProgress?.total ? Math.min(100, (modelProgress.loaded / modelProgress.total) * 100) : null
+  const showingResult = previewChoice === 'result' && Boolean(resultUrl)
+  const canProcess = Boolean(device === 'desktop' && file && metadata && !processing && supportedFactor(factor))
+  const panels = [
+    { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
+    { id: 'enhance', label: 'Enhance', icon: <SlidersHorizontal size={18} /> },
+    { id: 'audio', label: 'Audio', icon: <Volume2 size={18} /> },
+    { id: 'export', label: 'Export', icon: <Download size={18} /> },
+  ]
 
-  return <section className="upscale-workspace video-upscale-workspace" aria-label="Desktop AI video upscaler workspace">
-    <header className="upscale-workspace-head"><div className="upscale-workspace-title"><span className="upscale-icon"><Sparkles size={19} aria-hidden="true" /></span><div><span className="eyebrow">LOCAL AI VIDEO ENHANCEMENT</span><h2>Upscale your video</h2><p>Real-ESRGAN enhances each decoded frame. Your video is never uploaded.</p></div></div><span className="upscale-privacy"><ShieldCheck size={15} aria-hidden="true" /> On-device processing</span></header>
-    {error && <p className="upscale-error" role="alert">{error}</p>}
-    {!file ? <div className="upscale-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const dropped = event.dataTransfer.files[0]; if (dropped) void loadVideo(dropped) }}>
-      <input ref={inputRef} className="upscale-file-input" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm,.m4v,.mkv" onChange={event => { const selected = event.target.files?.[0]; if (selected) void loadVideo(selected); event.currentTarget.value = '' }} aria-label="Choose a video to upscale" />
-      <span className="upscale-upload-icon"><FileVideo2 size={28} aria-hidden="true" /></span><h3>Drop a video here</h3><p>MP4, WebM, or compatible MOV · up to 100 MB</p><button type="button" className="upscale-primary-button" onClick={() => inputRef.current?.click()}>Browse video</button><small>Limits: 12 seconds, 1080p input, 30 fps, and 300 frames. Model download is about 5 MB.</small>
-    </div> : <div className="video-upscale-editor">
-      <div className="upscale-source-summary"><div className="upscale-file-details"><span className="upscale-video-file-icon"><FileVideo2 size={22} /></span><div><strong>{file.name}</strong><span>{metadata ? `${metadata.width.toLocaleString()} × ${metadata.height.toLocaleString()} px · ${metadata.frameRate ? `${metadata.frameRate.toFixed(1)} fps` : 'frame rate not reported'} · ${formatTime(metadata.duration)} · ${formatBytes(file.size)} · ${metadata.hasAudio ? 'audio track detected' : 'no audio track'}` : 'Reading video details…'}</span></div></div><button type="button" className="upscale-icon-button" onClick={() => void clearVideo()} disabled={processing} aria-label="Remove video"><X size={17} /></button></div>
-      <div className="video-upscale-preview-grid"><div><span className="upscale-preview-label">ORIGINAL</span><video src={sourceUrl} controls playsInline preload="metadata" aria-label="Original video preview" /></div>{resultUrl && <div><span className="upscale-preview-label">ENHANCED</span><video src={resultUrl} controls playsInline preload="metadata" aria-label="Enhanced video preview" />{directSaved && <span className="upscale-saved-note"><Check size={14} /> Saved to the selected location</span>}</div>}</div>
-      {!resultUrl && <div className="upscale-settings"><fieldset className="upscale-factor-field"><legend>Upscaling factor</legend><div className="upscale-choice-row">{([2, 4] as const).map(value => <button key={value} type="button" className={`upscale-choice${factor === value ? ' is-selected' : ''}`} aria-pressed={factor === value} disabled={!supportedFactor(value) || processing} onClick={() => setFactor(value)}><strong>{value}×</strong><span>{value === 4 ? 'Native model output' : 'Model output, downsampled'}</span></button>)}</div><small>Maximum output: 16 megapixels. Unsupported output sizes are disabled; no frame-rate increase is applied.</small></fieldset>
-        <div className="video-upscale-format"><label htmlFor="video-upscale-format">Output format</label><select id="video-upscale-format" value={format} onChange={event => setFormat(event.target.value as OutputFormat)} disabled={processing}>{formats.map(item => <option value={item} key={item}>{item.toUpperCase()} {item === 'mp4' ? '(H.264 video, AAC audio)' : '(VP8 video, Opus audio)'}</option>)}</select><small>Audio is re-encoded and included when present and when the selected browser encoders support it.</small></div>
-        <div className="upscale-action-row"><button type="button" className="upscale-primary-button" onClick={() => void startProcessing()} disabled={processing || !supportedFactor(factor) || !metadata}><Sparkles size={16} aria-hidden="true" /> Upscale video {factor}×</button><span>Output: {metadata ? `${(metadata.width * factor).toLocaleString()} × ${(metadata.height * factor).toLocaleString()} px` : '—'} · actual file size depends on the source and encoder</span></div>
-      </div>}
-      {processing && <div className="upscale-progress" role="status" aria-live="polite"><div className="upscale-progress-heading"><LoaderCircle size={17} className="upscale-spinner" aria-hidden="true" /><span>{status}</span></div><p>{engineStatus}</p>{modelProgress && <div className="upscale-progress-track"><progress max="100" value={progressValue ?? undefined} aria-label="AI model download progress" /><small>{modelProgress.total ? `${formatBytes(modelProgress.loaded)} / ${formatBytes(modelProgress.total)}` : `${formatBytes(modelProgress.loaded)} downloaded`}</small></div>}<div className="upscale-progress-track"><progress max="100" value={progress} aria-label="Video processing progress" /><small>{progress}% · {processedFrames} frames processed{metadata?.frameRate ? ` · estimated ${Math.ceil(metadata.duration * metadata.frameRate)} total frames` : ''}</small></div><button type="button" className="upscale-secondary-button" onClick={() => void cancelProcessing()}>Cancel processing</button></div>}
-      {resultUrl && metadata && <div className="upscale-result"><dl className="upscale-stats"><div><dt>Original</dt><dd>{metadata.width.toLocaleString()} × {metadata.height.toLocaleString()} px</dd><dd>{formatBytes(file.size)} · {formatTime(metadata.duration)}</dd></div><div><dt>Enhanced</dt><dd>{(metadata.width * factor).toLocaleString()} × {(metadata.height * factor).toLocaleString()} px · {factor}×</dd><dd>{formatBytes(resultBytes)} · {formatTime(metadata.duration)}</dd></div><div><dt>Processing</dt><dd>{elapsed.toFixed(1)} sec · {processedFrames} frames</dd><dd>{metadata.hasAudio ? 'Audio track retained' : 'No source audio track'}</dd></div></dl><div className="upscale-result-actions">{!directSaved && <button type="button" className="upscale-primary-button" onClick={downloadResult}><Download size={16} aria-hidden="true" /> Download enhanced video</button>}<button type="button" className="upscale-secondary-button" onClick={() => void clearVideo()}><Check size={16} aria-hidden="true" /> Process another video</button></div></div>}
+  const dropzone = <div className="vid-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const dropped = event.dataTransfer.files[0]; if (dropped) void loadVideo(dropped) }}>
+    <input ref={inputRef} type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm,.m4v,.mkv" onChange={event => { const selected = event.target.files?.[0]; if (selected) void loadVideo(selected); event.currentTarget.value = '' }} aria-label="Choose a video to upscale" />
+    <span className="vid-drop-icon"><FileVideo2 size={28} aria-hidden="true" /></span>
+    <strong>{file ? 'Replace video' : 'Drop a video here'}</strong>
+    <span>MP4, WebM, or compatible MOV · up to 100 MB</span>
+    <button type="button" className="img-primary" onClick={() => inputRef.current?.click()}>Browse video</button>
+    <small>Limits: 12 seconds, 1080p input, 30 fps, and 300 frames. The AI model (about 5 MB) loads only when processing starts.</small>
+  </div>
+
+  const preview = device === 'checking'
+    ? <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><LoaderCircle size={30} className="vid-spin" /><strong>Checking device support…</strong></div></div>
+    : device === 'unsupported'
+      ? <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><MonitorX size={30} /><strong>PC only — open this page on a desktop or laptop</strong><span>The Digitalivez Video Upscaler enhances every frame with AI in your browser and does not support mobile phones or tablets. Your video is never uploaded.</span></div></div>
+      : file && sourceUrl
+        ? <>
+            <StudioFrame width={metadata ? metadata.width * (showingResult ? factor : 1) : 16} height={metadata ? metadata.height * (showingResult ? factor : 1) : 9} className="vid-frame">
+              <video key={showingResult ? 'result' : 'source'} ref={stageVideoRef} src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label={showingResult ? 'Enhanced video preview' : 'Original video preview'} />
+            </StudioFrame>
+            <p className="img-stage-caption">{file.name}{metadata ? ` · ${metadata.width.toLocaleString()} × ${metadata.height.toLocaleString()} px${showingResult ? ` → ${(metadata.width * factor).toLocaleString()} × ${(metadata.height * factor).toLocaleString()} px enhanced` : ''} · ${formatTime(metadata.duration)} · ${formatBytes(file.size)}` : ''}</p>
+          </>
+        : <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><Sparkles size={30} /><strong>Choose a video to begin</strong><span>Real-ESRGAN enhances each decoded frame on this computer. Preview, progress and the result appear here complete at true proportions.</span></div></div>
+
+  const uploadPanel = <>
+    <h3>Upload</h3>
+    {device === 'unsupported'
+      ? <><p className="vid-warning">PC ONLY — The Digitalivez Video Upscaler is a browser-based video processing tool designed for desktop and laptop computers. It currently does not support mobile phones or tablets. Please open this page on a PC to upscale your videos.</p><p className="img-note">Current desktop Chrome or Edge is recommended, especially with WebGPU. Nothing is uploaded: frames are enhanced locally.</p></>
+      : <>
+        {dropzone}
+        {file && metadata && <dl className="img-stats">
+          <div><dt>File</dt><dd>{file.name}</dd></div>
+          <div><dt>Dimensions</dt><dd>{metadata.width.toLocaleString()} × {metadata.height.toLocaleString()} px</dd></div>
+          <div><dt>Duration</dt><dd>{formatTime(metadata.duration)}{metadata.frameRate ? ` · ${metadata.frameRate.toFixed(1)} fps · ~${Math.ceil(metadata.duration * metadata.frameRate)} frames` : ''}</dd></div>
+          <div><dt>Size</dt><dd>{formatBytes(file.size)}</dd></div>
+          <div><dt>Audio</dt><dd>{metadata.hasAudio ? 'Audio track detected' : 'No audio track'}</dd></div>
+          <div><dt>Codec</dt><dd>{metadata.codec}</dd></div>
+        </dl>}
+        {file && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void clearVideo()} disabled={processing}><X size={15} /> Remove video</button>{metadata && <button type="button" className="img-primary" onClick={() => setPanel('enhance')}>Enhance settings</button>}</div>}
+        <p className="img-note"><ShieldCheck size={14} /> On-device processing: your video is never uploaded. Only the AI model and runtime download, once, when processing starts.</p>
+      </>}
+    <p className="vid-status" role="status" aria-live="polite">{status}</p>
+    {error && <p className="vid-error" role="alert">{error}</p>}
+  </>
+
+  const enhancePanel = <>
+    <h3>Enhance</h3>
+    {!metadata
+      ? <p className="img-note">Choose a supported video in Upload first — scale, quality and frame snapshot options appear here.</p>
+      : <>
+        <ChipGroup label="Upscaling factor" value={String(factor)} onChange={value => { setFactor(Number(value) as 2 | 4); releaseResult() }} options={([2, 4] as const).map(value => ({ value: String(value), label: `${value}×`, detail: supportedFactor(value) ? `${(metadata.width * value).toLocaleString()} × ${(metadata.height * value).toLocaleString()} px` : 'Over 16 MP limit', disabled: !supportedFactor(value) || processing }))} />
+        <p className="img-note">4× is the model&apos;s native output; 2× is derived from it by high-quality downsampling. Maximum output is 16 megapixels per frame and the frame rate is never artificially increased.</p>
+        <ChipGroup label="Encoding quality" value={quality} onChange={value => { setQuality(value as QualityLevel); releaseResult() }} options={[{ value: 'medium', label: 'Medium', detail: 'Smaller file' }, { value: 'high', label: 'High', detail: 'Recommended' }, { value: 'very-high', label: 'Very high', detail: 'Largest file' }]} />
+        <dl className="img-stats">
+          <div><dt>Original</dt><dd>{metadata.width.toLocaleString()} × {metadata.height.toLocaleString()} px</dd></div>
+          <div><dt>Enhanced</dt><dd>{(metadata.width * factor).toLocaleString()} × {(metadata.height * factor).toLocaleString()} px · {factor}×</dd></div>
+          <div><dt>Model</dt><dd>{MODEL_NAME} · local</dd></div>
+        </dl>
+        <div className="img-action-row">
+          <button type="button" className="img-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={16} /> {processing ? 'Processing…' : `Upscale video ${factor}×`}</button>
+          <button type="button" className="img-secondary" onClick={saveSnapshot}><Camera size={15} /> Save frame PNG</button>
+        </div>
+        {snapshotUrl && <><img className="vid-snapshot-thumb" src={snapshotUrl} alt="Captured video frame" /><div className="img-action-row"><a className="img-secondary" href={snapshotUrl} download="digitalivez-video-frame.png"><Download size={15} /> Download frame</a></div></>}
+      </>}
+    <p className="vid-status" role="status" aria-live="polite">{status}</p>
+    {error && <p className="vid-error" role="alert">{error}</p>}
+  </>
+
+  const audioPanel = <>
+    <h3>Audio</h3>
+    {!metadata
+      ? <p className="img-note">Choose a video in Upload first — audio preservation options appear here.</p>
+      : !metadata.hasAudio
+        ? <p className="img-note">This video has no audio track, so the enhanced clip will be silent. Nothing to adjust here.</p>
+        : <>
+          <ChipGroup label="Audio in enhanced clip" value={audioMode} onChange={value => { setAudioMode(value as AudioMode); releaseResult() }} options={[{ value: 'keep', label: 'Keep audio', detail: 'Re-encoded in sync' }, { value: 'remove', label: 'Remove audio', detail: 'Silent clip' }]} />
+          {audioMode === 'keep' && <label className="file-field"><span>Volume · {volume}%</span><input type="range" min="0" max="200" step="5" value={volume} aria-label="Export volume percent" onChange={event => { setVolume(Number(event.target.value)); releaseResult() }} /><small>100% preserves the original level. The audio track is re-encoded and kept synchronized with the enhanced frames; unsupported codec combinations are rejected before export rather than silently dropping audio.</small></label>}
+          {audioMode === 'remove' && <p className="img-note">The enhanced clip will have no audio track.</p>}
+        </>}
+    <p className="vid-status" role="status" aria-live="polite">{status}</p>
+    {error && <p className="vid-error" role="alert">{error}</p>}
+  </>
+
+  const exportPanel = <>
+    <h3>Export</h3>
+    {!metadata
+      ? <p className="img-note">Choose a video in Upload and set the scale in Enhance — export and progress appear here.</p>
+      : <>
+        <ChipGroup label="Output format" value={format} onChange={value => { setFormat(value as OutputFormat); releaseResult() }} options={(['mp4', 'webm'] as const).map(value => ({ value, label: value.toUpperCase(), detail: formats.includes(value) ? (value === 'mp4' ? 'H.264 · AAC audio' : 'VP8 · Opus audio') : 'Not supported here', disabled: !formats.includes(value) || processing }))} />
+        <dl className="img-stats">
+          <div><dt>Output</dt><dd>{(metadata.width * factor).toLocaleString()} × {(metadata.height * factor).toLocaleString()} px · {factor}×</dd></div>
+          <div><dt>Audio</dt><dd>{!metadata.hasAudio ? 'None in source' : audioMode === 'remove' ? 'Removed' : `Kept · volume ${volume}%`}</dd></div>
+          <div><dt>Quality</dt><dd>{quality === 'very-high' ? 'Very high' : quality[0].toUpperCase() + quality.slice(1)}</dd></div>
+        </dl>
+        <div className="img-action-row"><button type="button" className="img-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={16} /> {processing ? 'Processing…' : `Upscale video ${factor}×`}</button></div>
+      </>}
+    {processing && <div className="vid-progress" role="status" aria-live="polite">
+      <div className="vid-progress-heading"><span><LoaderCircle size={16} className="vid-spin" /> {status}</span><span>{progress}%</span></div>
+      <p className="img-note">{engineStatus}</p>
+      {modelProgress && <><div className="vid-progress-track" role="progressbar" aria-label="AI model download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressValue ?? undefined}><span style={{ width: `${progressValue ?? 0}%` }} /></div><p className="img-note">Model: {modelProgress.total ? `${formatBytes(modelProgress.loaded)} / ${formatBytes(modelProgress.total)}` : `${formatBytes(modelProgress.loaded)} downloaded`}</p></>}
+      <div className="vid-progress-track" role="progressbar" aria-label="Video processing progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>
+      <p className="img-note">{processedFrames} frames processed{metadata?.frameRate ? ` · estimated ${Math.ceil(metadata.duration * metadata.frameRate)} total frames` : ''}. This can take several minutes on some computers — keep this tab open.</p>
+      <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void cancelProcessing()}>Cancel processing</button></div>
     </div>}
-    <p className="upscale-status" aria-live="polite">{status}</p>
-  </section>
+    {resultUrl && metadata && <>
+      <div className="vid-success" role="status"><Check size={18} /><span><strong>Enhancement complete!</strong><br />{resultName} · {formatBytes(resultBytes)} · {processedFrames} frames in {elapsed.toFixed(1)} sec{directSaved ? ' · saved to the selected location' : ''}</span></div>
+      <dl className="img-stats">
+        <div><dt>Original</dt><dd>{metadata.width.toLocaleString()} × {metadata.height.toLocaleString()} px · {file ? formatBytes(file.size) : ''}</dd></div>
+        <div><dt>Enhanced</dt><dd>{(metadata.width * factor).toLocaleString()} × {(metadata.height * factor).toLocaleString()} px · {formatBytes(resultBytes)}</dd></div>
+        <div><dt>Audio</dt><dd>{metadata.hasAudio ? (audioMode === 'remove' ? 'Removed' : 'Track retained') : 'No source audio track'}</dd></div>
+      </dl>
+      <div className="img-action-row">
+        {!directSaved && <button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Download enhanced video</button>}
+        <button type="button" className="img-secondary" onClick={() => setPreviewChoice(showingResult ? 'source' : 'result')}>{showingResult ? 'View original' : 'View enhanced'}</button>
+        <button type="button" className="img-secondary" onClick={() => void clearVideo()}><Check size={16} /> Process another video</button>
+      </div>
+    </>}
+    <p className="vid-status" role="status" aria-live="polite">{status}</p>
+    {error && <p className="vid-error" role="alert">{error}</p>}
+  </>
+
+  return <>
+    <ImageStudioShell
+      slug="video-upscaler"
+      studioKind="video"
+      title="AI Video Upscaler"
+      subtitle="PC only · local Real-ESRGAN enhancement · never uploaded"
+      icon={<Sparkles size={18} />}
+      panels={panels}
+      activePanel={panel}
+      onPanelChange={setPanel}
+      headerAction={<>
+        <button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16} /></button>
+        <button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16} /></button>
+        <button type="button" className="img-gold-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={15} /> {processing ? 'Processing…' : `Upscale ${factor}×`}</button>
+      </>}
+      stageLabel={showingResult ? 'Enhanced preview' : 'Original preview'}
+      stageActions={<>
+        {resultUrl && <div className="img-chip-row" role="group" aria-label="Preview choice">
+          <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
+          <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Enhanced</button>
+        </div>}
+        {(sourceUrl || resultUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
+      </>}
+      preview={preview}
+    >
+      {panel === 'upload' ? uploadPanel : panel === 'enhance' ? enhancePanel : panel === 'audio' ? audioPanel : exportPanel}
+    </ImageStudioShell>
+    {fullPreviewOpen && (showingResult ? resultUrl : sourceUrl) && <ImageFullPreview title="AI Video Upscaler — full preview" caption={showingResult ? 'Enhanced video at its true proportions.' : 'Original video at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
+      <FullPreviewFrame width={metadata ? metadata.width * (showingResult ? factor : 1) : 16} height={metadata ? metadata.height * (showingResult ? factor : 1) : 9}>
+        <video src={showingResult ? resultUrl : sourceUrl} controls playsInline preload="metadata" aria-label="Video full preview" />
+      </FullPreviewFrame>
+    </ImageFullPreview>}
+  </>
 }

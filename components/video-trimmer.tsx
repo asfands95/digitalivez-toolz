@@ -3,9 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { Conversion, Input, Output } from 'mediabunny'
-import { Check, Download, FileVideo2, Film, Pause, Play, RotateCcw, ShieldCheck, SlidersHorizontal, X } from 'lucide-react'
+import { Camera, Check, Download, FileVideo2, Film, Pause, Play, Redo2, Repeat, RotateCcw, Scissors, ShieldCheck, Undo2, Upload, Volume2, X } from 'lucide-react'
+import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
+import { useStudioHistory } from '@/components/studio-history'
 
 type OutputFormat = 'mp4' | 'webm'
+type QualityLevel = 'medium' | 'high' | 'very-high'
+type AudioMode = 'keep' | 'remove'
 type VideoMetadata = {
   duration: number
   width: number
@@ -15,6 +19,7 @@ type VideoMetadata = {
   codec: string
   frameRate: number | null
 }
+type Encoders = { mp4Video: boolean; mp4Audio: boolean; webmVideo: boolean; webmAudio: boolean }
 type ExportFileHandle = {
   createWritable(): Promise<FileSystemWritableFileStream>
   getFile(): Promise<File>
@@ -64,6 +69,7 @@ function safeBaseName(name: string) {
 }
 
 export function VideoTrimmer() {
+  const [panel, setPanel] = useState('upload')
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState('')
   const [metadata, setMetadata] = useState<VideoMetadata | null>(null)
@@ -72,7 +78,12 @@ export function VideoTrimmer() {
   const [start, setStart] = useState(0)
   const [end, setEnd] = useState(0)
   const [format, setFormat] = useState<OutputFormat>('mp4')
-  const [availableFormats, setAvailableFormats] = useState<OutputFormat[]>([])
+  const [encoders, setEncoders] = useState<Encoders | null>(null)
+  const [quality, setQuality] = useState<QualityLevel>('high')
+  const [audioMode, setAudioMode] = useState<AudioMode>('keep')
+  const [volume, setVolume] = useState(100)
+  const [loop, setLoop] = useState(false)
+  const [playhead, setPlayhead] = useState(0)
   const [status, setStatus] = useState('Choose a video to begin. Your file stays on this device.')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -82,7 +93,10 @@ export function VideoTrimmer() {
   const [resultName, setResultName] = useState('')
   const [resultSize, setResultSize] = useState(0)
   const [directSaved, setDirectSaved] = useState(false)
+  const [previewChoice, setPreviewChoice] = useState<'source' | 'result'>('source')
   const [previewingSelection, setPreviewingSelection] = useState(false)
+  const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
+  const [snapshotUrl, setSnapshotUrl] = useState('')
   const videoRef = useRef<HTMLVideoElement>(null)
   const inputRef = useRef<Input | null>(null)
   const conversionRef = useRef<Conversion | null>(null)
@@ -90,13 +104,39 @@ export function VideoTrimmer() {
   const outputRef = useRef<Output | null>(null)
   const previewUrlRef = useRef('')
   const resultUrlRef = useRef('')
+  const snapshotUrlRef = useRef('')
 
   useEffect(() => () => {
     void conversionRef.current?.cancel()
     inputRef.current?.dispose()
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
     if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
+    if (snapshotUrlRef.current) URL.revokeObjectURL(snapshotUrlRef.current)
   }, [])
+
+  // Preview player follows the export audio choice, so what you hear is
+  // what the trimmed clip will contain (volume above 100% can only be
+  // baked in, the player itself caps at 100%).
+  useEffect(() => {
+    const player = videoRef.current
+    if (!player) return
+    player.muted = audioMode === 'remove'
+    player.volume = Math.min(1, volume / 100)
+  }, [audioMode, volume, previewUrl, previewChoice])
+
+  const history = useStudioHistory(
+    { start, end, format, quality, audioMode, volume, loop },
+    snapshot => {
+      setStart(snapshot.start); setEnd(snapshot.end)
+      setStartText(timestamp(snapshot.start)); setEndText(timestamp(snapshot.end))
+      setFormat(snapshot.format as OutputFormat)
+      setQuality(snapshot.quality as QualityLevel)
+      setAudioMode(snapshot.audioMode as AudioMode)
+      setVolume(snapshot.volume); setLoop(snapshot.loop)
+      setPreviewingSelection(false)
+      revokeResult()
+    },
+  )
 
   const parsedStart = parseTimestamp(startText)
   const parsedEnd = parseTimestamp(endText)
@@ -109,13 +149,22 @@ export function VideoTrimmer() {
     return { '--start-percent': `${(start / metadata.duration) * 100}%`, '--end-percent': `${(end / metadata.duration) * 100}%` } as CSSProperties
   }, [metadata?.duration, start, end])
 
-  const revokeResult = () => {
+  // A format is offered when the video encoder exists and either the audio
+  // encoder exists, there is no audio, or the user removes the audio.
+  const availableFormats: OutputFormat[] = encoders ? ([
+    ...(encoders.mp4Video && (!metadata?.hasAudio || encoders.mp4Audio || audioMode === 'remove') ? ['mp4' as const] : []),
+    ...(encoders.webmVideo && (!metadata?.hasAudio || encoders.webmAudio || audioMode === 'remove') ? ['webm' as const] : []),
+  ]) : []
+  const audioEncoderMissing = Boolean(metadata?.hasAudio && audioMode === 'keep' && encoders && !availableFormats.length)
+
+  function revokeResult() {
     if (resultUrlRef.current) URL.revokeObjectURL(resultUrlRef.current)
     resultUrlRef.current = ''
     setResultUrl('')
     setResultName('')
     setResultSize(0)
     setDirectSaved(false)
+    setPreviewChoice('source')
   }
 
   const updateSelection = (nextStart: number, nextEnd: number) => {
@@ -135,7 +184,7 @@ export function VideoTrimmer() {
     revokeResult()
     setFile(nextFile)
     setMetadata(null)
-    setAvailableFormats([])
+    setEncoders(null)
     setError('')
     setLoading(true)
     setStatus('Reading video tracks and checking browser support…')
@@ -178,18 +227,18 @@ export function VideoTrimmer() {
         canEncodeVideo('vp8'),
         audioIsPresent ? canEncodeAudio('opus') : Promise.resolve(true),
       ])
-      const formats: OutputFormat[] = []
-      if (mp4Video && mp4Audio) formats.push('mp4')
-      if (webmVideo && webmAudio) formats.push('webm')
-      if (formats.length === 0) throw new Error(audioIsPresent ? 'This browser cannot encode the video and audio codecs needed for MP4 or WebM export.' : 'This browser cannot encode this video as MP4 or WebM.')
+      if (!mp4Video && !webmVideo) throw new Error('This browser cannot encode this video as MP4 or WebM.')
       const detected: VideoMetadata = { duration, width, height, hasAudio: audioIsPresent, mimeType, codec: codec || 'Unknown', frameRate }
       setMetadata(detected)
-      setAvailableFormats(formats)
-      setFormat(formats.includes('mp4') ? 'mp4' : 'webm')
+      setEncoders({ mp4Video, mp4Audio, webmVideo, webmAudio })
+      setFormat(mp4Video ? 'mp4' : 'webm')
       setStart(0)
       setEnd(duration)
       setStartText(timestamp(0))
       setEndText(timestamp(duration))
+      setPlayhead(0)
+      history.reset({ start: 0, end: duration, format: mp4Video ? 'mp4' : 'webm', quality, audioMode, volume, loop })
+      setPanel('trim')
       setStatus('Video ready. Adjust the range, preview your clip, and export when you are satisfied.')
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'This video could not be read. Try another file or a different browser.'
@@ -213,7 +262,7 @@ export function VideoTrimmer() {
     setPreviewUrl('')
     setFile(null)
     setMetadata(null)
-    setAvailableFormats([])
+    setEncoders(null)
     setStart(0)
     setEnd(0)
     setStartText(timestamp(0))
@@ -223,6 +272,8 @@ export function VideoTrimmer() {
     setExporting(false)
     setProgress(0)
     setPreviewingSelection(false)
+    setPanel('upload')
+    history.reset({ start: 0, end: 0, format, quality, audioMode, volume, loop })
     setStatus('Video cleared. Choose another file whenever you are ready.')
     revokeResult()
   }
@@ -230,6 +281,11 @@ export function VideoTrimmer() {
   const previewSelection = async () => {
     if (!selectionValid || !videoRef.current) return
     const player = videoRef.current
+    if (previewingSelection) {
+      player.pause()
+      setPreviewingSelection(false)
+      return
+    }
     player.currentTime = parsedStart as number
     setPreviewingSelection(true)
     try {
@@ -242,10 +298,17 @@ export function VideoTrimmer() {
 
   const onTimeUpdate = () => {
     const player = videoRef.current
-    if (previewingSelection && player && player.currentTime >= (parsedEnd ?? Infinity)) {
-      player.pause()
-      player.currentTime = parsedStart ?? 0
-      setPreviewingSelection(false)
+    if (!player) return
+    setPlayhead(Math.round(player.currentTime * 10) / 10)
+    if (previewingSelection && player.currentTime >= (parsedEnd ?? Infinity)) {
+      if (loop) {
+        player.currentTime = parsedStart ?? 0
+        void player.play().catch(() => setPreviewingSelection(false))
+      } else {
+        player.pause()
+        player.currentTime = parsedStart ?? 0
+        setPreviewingSelection(false)
+      }
     }
   }
 
@@ -257,8 +320,32 @@ export function VideoTrimmer() {
     player.currentTime = Math.max(0, Math.min(seconds, metadata?.duration ?? seconds))
   }
 
+  const saveSnapshot = () => {
+    const player = videoRef.current
+    if (!player || !metadata) return
+    const canvas = document.createElement('canvas')
+    canvas.width = player.videoWidth || metadata.width
+    canvas.height = player.videoHeight || metadata.height
+    const context = canvas.getContext('2d')
+    if (!context || !canvas.width || !canvas.height) { setError('This frame could not be captured. Play or seek the video first, then try again.'); return }
+    try {
+      context.drawImage(player, 0, 0, canvas.width, canvas.height)
+    } catch {
+      setError('This frame could not be captured in this browser.')
+      return
+    }
+    canvas.toBlob(blob => {
+      if (!blob) { setError('The frame snapshot could not be created.'); return }
+      if (snapshotUrlRef.current) URL.revokeObjectURL(snapshotUrlRef.current)
+      const url = URL.createObjectURL(blob)
+      snapshotUrlRef.current = url
+      setSnapshotUrl(url)
+      setStatus(`Frame at ${timestamp(player.currentTime)} captured as a PNG — download it from the Trim panel.`)
+    }, 'image/png')
+  }
+
   const exportVideo = async () => {
-    if (!file || !metadata || !selectionValid || exporting) return
+    if (!file || !metadata || !selectionValid || exporting || !availableFormats.includes(format)) return
     const saveWindow = window as SaveFileWindow
     const saveDirectly = estimatedOutputBytes > MEMORY_EXPORT_LIMIT && typeof saveWindow.showSaveFilePicker === 'function'
     if (estimatedOutputBytes > MEMORY_EXPORT_LIMIT && !saveDirectly) {
@@ -271,6 +358,7 @@ export function VideoTrimmer() {
     setProgress(0)
     cancelRequestedRef.current = false
     setExporting(true)
+    setPanel('export')
     setStatus('Preparing the video encoder…')
     let writable: FileSystemWritableFileStream | null = null
     let directFileHandle: ExportFileHandle | null = null
@@ -291,9 +379,10 @@ export function VideoTrimmer() {
         const { BufferTarget } = await import('mediabunny')
         target = new BufferTarget()
       }
-      const { Conversion, Mp4OutputFormat, Output, Quality, WebMOutputFormat } = await import('mediabunny')
+      const { AudioSample, Conversion, Mp4OutputFormat, Output, Quality, WebMOutputFormat } = await import('mediabunny')
       const output = new Output({ format: format === 'mp4' ? new Mp4OutputFormat() : new WebMOutputFormat(), target })
       outputRef.current = output
+      const gain = volume / 100
       const conversion = await Conversion.init({
         input: inputRef.current!,
         output,
@@ -301,14 +390,39 @@ export function VideoTrimmer() {
         trim: { start: parsedStart as number, end: parsedEnd as number },
         copy: false,
         tags: {},
-        video: { codec: format === 'mp4' ? 'avc' : 'vp8', quality: new Quality('high') },
-        ...(metadata.hasAudio ? { audio: { codec: format === 'mp4' ? 'aac' as const : 'opus' as const, quality: new Quality('high') } } : {}),
+        video: { codec: format === 'mp4' ? 'avc' : 'vp8', quality: new Quality(quality) },
+        ...(metadata.hasAudio
+          ? audioMode === 'remove'
+            ? { audio: { discard: true } }
+            : {
+                audio: {
+                  codec: format === 'mp4' ? 'aac' as const : 'opus' as const,
+                  quality: new Quality(quality),
+                  ...(volume !== 100
+                    ? {
+                        process: (sample: import('mediabunny').AudioSample) => {
+                          const channels = sample.numberOfChannels
+                          const frames = sample.numberOfFrames
+                          const data = new Float32Array(frames * channels)
+                          for (let channel = 0; channel < channels; channel += 1) {
+                            sample.copyTo(data.subarray(channel * frames, (channel + 1) * frames), { planeIndex: channel, format: 'f32-planar' })
+                          }
+                          for (let index = 0; index < data.length; index += 1) {
+                            data[index] = Math.max(-1, Math.min(1, data[index] * gain))
+                          }
+                          return new AudioSample({ data, format: 'f32-planar', numberOfChannels: channels, sampleRate: sample.sampleRate, timestamp: sample.timestamp })
+                        },
+                      }
+                    : {}),
+                },
+              }
+          : {}),
       })
       conversionRef.current = conversion
       if (!conversion.isValid) throw new Error('This video has tracks that cannot be encoded by the selected output format. Choose another supported format or video.')
       const primaryVideo = await inputRef.current!.getPrimaryVideoTrack()
-      const expectedAudio = metadata.hasAudio ? await inputRef.current!.getPrimaryAudioTrack() : null
-      const requiredTrackWasDiscarded = conversion.discardedTracks.some(({ track }) => track === primaryVideo || track === expectedAudio)
+      const expectedAudio = metadata.hasAudio && audioMode === 'keep' ? await inputRef.current!.getPrimaryAudioTrack() : null
+      const requiredTrackWasDiscarded = conversion.discardedTracks.some(({ track, reason }) => track === primaryVideo || (track === expectedAudio && reason !== 'discarded_by_user'))
       if (!conversion.utilizedTracks.includes(primaryVideo!) || (expectedAudio && !conversion.utilizedTracks.includes(expectedAudio)) || requiredTrackWasDiscarded) {
         const codecFailure = conversion.discardedTracks.some(({ reason }) => reason === 'no_encodable_target_codec')
         throw new Error(codecFailure
@@ -339,6 +453,7 @@ export function VideoTrimmer() {
         setResultUrl(url)
         setResultName(outputName)
         setResultSize(buffer.byteLength)
+        setPreviewChoice('result')
         setStatus('Your trimmed video is ready to download.')
       }
     } catch (cause) {
@@ -373,86 +488,175 @@ export function VideoTrimmer() {
     anchor.click()
   }
 
-  return (
-    <section className="video-trimmer" aria-label="Browser-based video trimmer">
-      <header className="video-trimmer-head">
-        <div className="video-trimmer-title">
-          <span className="video-trimmer-icon"><Film size={20} aria-hidden="true" /></span>
-          <div><span className="eyebrow">LOCAL VIDEO EDITOR</span><h2>Trim your video</h2><p>Choose the section to keep. Your original file never leaves your device.</p></div>
-        </div>
-        <div className="video-privacy-badges" aria-label="Privacy and access features">
-          <span><ShieldCheck size={14} /> Browser-based</span><span><Check size={14} /> No upload</span><span>No registration</span>
-        </div>
-      </header>
+  const canExport = Boolean(selectionValid && !exporting && availableFormats.includes(format))
+  const showingResult = previewChoice === 'result' && Boolean(resultUrl)
+  const panels = [
+    { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
+    { id: 'trim', label: 'Trim', icon: <Scissors size={18} /> },
+    { id: 'audio', label: 'Audio', icon: <Volume2 size={18} /> },
+    { id: 'export', label: 'Export', icon: <Download size={18} /> },
+  ]
 
-      {!file ? (
-        <label className="video-upload-zone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const droppedFile = event.dataTransfer.files[0]; if (droppedFile) void loadVideo(droppedFile) }}>
-          <input type="file" accept="video/*,.mp4,.mov,.webm,.m4v,.mkv" onChange={event => { const selected = event.target.files?.[0]; if (selected) void loadVideo(selected); event.currentTarget.value = '' }} />
-          <span className="video-upload-icon"><FileVideo2 size={26} aria-hidden="true" /></span>
-          <strong>{loading ? 'Reading your video…' : 'Upload Your Video'}</strong>
-          <span>Drag and drop your video here, or browse files from your device.</span>
-          <span className="video-upload-button">Browse video</span>
-          <small>MP4, MOV, WebM, M4V and MKV containers when supported by your browser and codecs.</small>
-        </label>
-      ) : (
-        <div className="video-workspace">
-          <div className="video-preview-panel">
-            <video
-              ref={videoRef}
-              src={previewUrl}
-              controls
-              playsInline
-              preload="metadata"
-              controlsList="nodownload"
-              onTimeUpdate={onTimeUpdate}
-              onEnded={() => setPreviewingSelection(false)}
-              onError={() => setError('This browser cannot preview this video container or codec. The file may still be readable for trimming if its codec is supported.')}
-              aria-label="Video preview"
-            />
-            {metadata && (
-              <div className="video-preview-timeline">
-                <div className="video-timeline-heading"><div><h3>Choose the clip to keep</h3><p>Drag either handle to preview that frame on the video above.</p></div><span className="video-format-chip">{metadata.mimeType || 'Video'} · {metadata.codec}</span></div>
-                <div className="video-timeline" style={selectionStyle}>
-                  <div className="video-timeline-track" aria-hidden="true"><span className="video-timeline-selected" /></div>
-                  <input aria-label="Set clip start time" type="range" min="0" max={metadata.duration} step={useFrameStep} value={start} onChange={event => { const value = Math.min(Number(event.target.value), end - useFrameStep); if (value >= 0) { updateSelection(value, end); seekPreviewToSelectionPoint(value) } }} />
-                  <input aria-label="Set clip end time" type="range" min="0" max={metadata.duration} step={useFrameStep} value={end} onChange={event => { const value = Math.max(Number(event.target.value), start + useFrameStep); if (value <= metadata.duration) { updateSelection(start, value); seekPreviewToSelectionPoint(value) } }} />
-                </div>
-                <div className="video-timeline-scale"><span>0:00</span><span>{prettyDuration(metadata.duration)}</span></div>
-              </div>
-            )}
-            <div className="video-file-summary">
-              <div><strong>{file.name}</strong><span>{prettyBytes(file.size)}{metadata ? ` · ${metadata.width} × ${metadata.height} · ${prettyDuration(metadata.duration)}` : ''}</span></div>
-              <button type="button" className="video-quiet-button" onClick={() => void clearVideo()} disabled={exporting}><RotateCcw size={15} /> Clear video</button>
-            </div>
+  const dropzone = <label className="vid-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const droppedFile = event.dataTransfer.files[0]; if (droppedFile) void loadVideo(droppedFile) }}>
+    <input type="file" accept="video/*,.mp4,.mov,.webm,.m4v,.mkv" onChange={event => { const selected = event.target.files?.[0]; if (selected) void loadVideo(selected); event.currentTarget.value = '' }} />
+    <span className="vid-drop-icon"><FileVideo2 size={26} aria-hidden="true" /></span>
+    <strong>{loading ? 'Reading your video…' : file ? 'Replace video' : 'Upload your video'}</strong>
+    <span>Drag and drop your video here, or browse files from your device.</span>
+    <span className="img-primary">Browse video</span>
+    <small>MP4, MOV, WebM, M4V and MKV containers when supported by your browser and codecs. No upload, no registration.</small>
+  </label>
+
+  const preview = file && previewUrl
+    ? <>
+        <StudioFrame width={metadata?.width || 16} height={metadata?.height || 9} className="vid-frame">
+          <video
+            key={showingResult ? 'result' : 'source'}
+            ref={showingResult ? undefined : videoRef}
+            src={showingResult ? resultUrl : previewUrl}
+            controls
+            playsInline
+            preload="metadata"
+            controlsList="nodownload"
+            onTimeUpdate={showingResult ? undefined : onTimeUpdate}
+            onEnded={() => setPreviewingSelection(false)}
+            onError={() => { if (!showingResult) setError('This browser cannot preview this video container or codec. The file may still be readable for trimming if its codec is supported.') }}
+            aria-label={showingResult ? 'Trimmed clip preview' : 'Video preview'}
+          />
+        </StudioFrame>
+        {metadata && !showingResult && <div className="vid-stage-timeline">
+          <div className="vid-timeline-heading"><strong>Clip to keep · {prettyDuration(selectedDuration)}</strong><span>{timestamp(start)} – {timestamp(end)}</span></div>
+          <div className="video-timeline" style={selectionStyle}>
+            <div className="video-timeline-track" aria-hidden="true"><span className="video-timeline-selected" /></div>
+            <input aria-label="Set clip start time" type="range" min="0" max={metadata.duration} step={useFrameStep} value={start} onChange={event => { const value = Math.min(Number(event.target.value), end - useFrameStep); if (value >= 0) { updateSelection(value, end); seekPreviewToSelectionPoint(value) } }} />
+            <input aria-label="Set clip end time" type="range" min="0" max={metadata.duration} step={useFrameStep} value={end} onChange={event => { const value = Math.max(Number(event.target.value), start + useFrameStep); if (value <= metadata.duration) { updateSelection(start, value); seekPreviewToSelectionPoint(value) } }} />
           </div>
+          <div className="video-timeline-scale"><span>0:00</span><span>Playhead {timestamp(playhead)}</span><span>{prettyDuration(metadata.duration)}</span></div>
+        </div>}
+        <p className="img-stage-caption">{file.name}{metadata ? ` · ${metadata.width} × ${metadata.height} · ${prettyDuration(metadata.duration)} · ${prettyBytes(file.size)}` : ''}{showingResult ? ' · trimmed result' : ''}</p>
+      </>
+    : <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.777, aspectRatio: '16 / 9' } as CSSProperties}><Film size={30} /><strong>Choose a video to begin</strong><span>Your video preview and trim timeline appear here complete at its true proportions. Processing stays on this device.</span></div></div>
 
-          {metadata && (
-            <div className="video-edit-panel">
-              <div className="video-time-fields">
-                <label className="field"><span>Start time</span><input className="text-input" type="text" inputMode="decimal" aria-label="Start time, hours minutes seconds and milliseconds" value={startText} onChange={event => { const value = event.target.value; setStartText(value); const seconds = parseTimestamp(value); if (seconds !== null && seconds >= 0 && seconds < end) { setStart(seconds); setPreviewingSelection(false); revokeResult() } }} onBlur={() => { const seconds = parseTimestamp(startText); if (seconds !== null && seconds <= end) setStartText(timestamp(seconds)) }} /></label>
-                <label className="field"><span>End time</span><input className="text-input" type="text" inputMode="decimal" aria-label="End time, hours minutes seconds and milliseconds" value={endText} onChange={event => { const value = event.target.value; setEndText(value); const seconds = parseTimestamp(value); if (seconds !== null && seconds > start && seconds <= metadata.duration) { setEnd(seconds); setPreviewingSelection(false); revokeResult() } }} onBlur={() => { const seconds = parseTimestamp(endText); if (seconds !== null && seconds >= start) setEndText(timestamp(seconds)) }} /></label>
-                <div className="video-selected-duration"><span>Selected clip</span><strong>{selectionValid ? prettyDuration(selectedDuration) : 'Check times'}</strong></div>
-              </div>
-              <div className="video-selection-summary"><span>Original <strong>{prettyDuration(metadata.duration)}</strong></span><span>Selected <strong>{timestamp(parsedStart ?? 0)} – {timestamp(parsedEnd ?? 0)}</strong></span><span>Clip length <strong>{prettyDuration(selectedDuration)}</strong></span></div>
-              {!selectionValid && <p className="video-inline-error" role="alert">Enter a start at or after 00:00:00.000 and an end after the start, no later than {timestamp(metadata.duration)}.</p>}
-              <div className="video-export-row">
-                <button type="button" className="secondary-button video-preview-selection" disabled={!selectionValid || exporting} onClick={() => void previewSelection()}>{previewingSelection ? <Pause size={16} /> : <Play size={16} />}{previewingSelection ? 'Previewing clip' : 'Preview selected clip'}</button>
-                <label className="video-format-select"><SlidersHorizontal size={16} /><span>Export as</span><select aria-label="Export format" value={format} onChange={event => { setFormat(event.target.value as OutputFormat); revokeResult() }}>{availableFormats.map(value => <option value={value} key={value}>{value === 'mp4' ? 'MP4 · H.264' : 'WebM · VP8'}</option>)}</select></label>
-                <button type="button" className="primary-button" disabled={!selectionValid || exporting || availableFormats.length === 0} onClick={() => void exportVideo()}>{exporting ? 'Processing…' : 'Trim Video'}</button>
-              </div>
-              {file.size > MEMORY_EXPORT_LIMIT && typeof (window as SaveFileWindow).showSaveFilePicker !== 'function' && <p className="video-memory-warning">This large source may require substantial memory. Shorten the selected section before exporting, or use a browser with direct-to-disk saving.</p>}
-            </div>
-          )}
+  const uploadPanel = <>
+    <h3>Upload</h3>
+    {dropzone}
+    {file && <dl className="img-stats">
+      <div><dt>File</dt><dd>{file.name}</dd></div>
+      <div><dt>Size</dt><dd>{prettyBytes(file.size)}</dd></div>
+      {metadata && <><div><dt>Dimensions</dt><dd>{metadata.width} × {metadata.height} px</dd></div>
+      <div><dt>Duration</dt><dd>{prettyDuration(metadata.duration)}{metadata.frameRate ? ` · ${metadata.frameRate.toFixed(1)} fps` : ''}</dd></div>
+      <div><dt>Audio</dt><dd>{metadata.hasAudio ? 'Audio track detected' : 'No audio track'}</dd></div>
+      <div><dt>Codec</dt><dd>{metadata.codec}</dd></div></>}
+    </dl>}
+    {file && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void clearVideo()} disabled={exporting}><RotateCcw size={15} /> Clear video</button>{metadata && <button type="button" className="img-primary" onClick={() => setPanel('trim')}>Trim settings</button>}</div>}
+    <p className="img-note"><ShieldCheck size={14} /> Browser-based and private: your original file never leaves this device, and there is no watermark or registration.</p>
+    <p className="vid-status" role="status" aria-live="polite">{status}</p>
+    {error && <p className="vid-error" role="alert">{error}</p>}
+  </>
+
+  const trimPanel = <>
+    <h3>Trim</h3>
+    {!metadata
+      ? <p className="img-note">Choose a video in Upload first — the timeline, exact times and loop preview appear here.</p>
+      : <>
+        <div className="vid-time-grid">
+          <label className="file-field"><span>Start time</span><input type="text" inputMode="decimal" aria-label="Start time, hours minutes seconds and milliseconds" value={startText} onChange={event => { const value = event.target.value; setStartText(value); const seconds = parseTimestamp(value); if (seconds !== null && seconds >= 0 && seconds < end) { setStart(seconds); setPreviewingSelection(false); revokeResult() } }} onBlur={() => { const seconds = parseTimestamp(startText); if (seconds !== null && seconds <= end) setStartText(timestamp(seconds)) }} /></label>
+          <label className="file-field"><span>End time</span><input type="text" inputMode="decimal" aria-label="End time, hours minutes seconds and milliseconds" value={endText} onChange={event => { const value = event.target.value; setEndText(value); const seconds = parseTimestamp(value); if (seconds !== null && seconds > start && seconds <= metadata.duration) { setEnd(seconds); setPreviewingSelection(false); revokeResult() } }} onBlur={() => { const seconds = parseTimestamp(endText); if (seconds !== null && seconds >= start) setEndText(timestamp(seconds)) }} /></label>
         </div>
-      )}
+        <p className="img-note">Exact times use HH:MM:SS.mmm. Drag the timeline handles under the preview to see that frame, or set a boundary from the playhead:</p>
+        <div className="img-action-row">
+          <button type="button" className="img-secondary" disabled={playhead >= end} onClick={() => updateSelection(Math.max(0, playhead), end)}>Set start to playhead</button>
+          <button type="button" className="img-secondary" disabled={playhead <= start} onClick={() => updateSelection(start, Math.min(metadata.duration, playhead))}>Set end to playhead</button>
+          <button type="button" className="img-secondary" onClick={() => updateSelection(0, metadata.duration)}>Reset range</button>
+        </div>
+        <dl className="img-stats">
+          <div><dt>Original</dt><dd>{prettyDuration(metadata.duration)}</dd></div>
+          <div><dt>Selected clip</dt><dd>{selectionValid ? `${timestamp(parsedStart ?? 0)} – ${timestamp(parsedEnd ?? 0)}` : 'Check times'}</dd></div>
+          <div><dt>Clip length</dt><dd>{selectionValid ? prettyDuration(selectedDuration) : '—'}</dd></div>
+        </dl>
+        {!selectionValid && <p className="vid-error" role="alert">Enter a start at or after 00:00:00.000 and an end after the start, no later than {timestamp(metadata.duration)}.</p>}
+        <ChipGroup label="Selection preview" value={loop ? 'loop' : 'once'} onChange={value => setLoop(value === 'loop')} options={[{ value: 'once', label: 'Play once' }, { value: 'loop', label: 'Loop clip', detail: 'Repeat selection' }]} />
+        <div className="img-action-row">
+          <button type="button" className="img-primary" disabled={!selectionValid || exporting} onClick={() => void previewSelection()}>{previewingSelection ? <Pause size={16} /> : loop ? <Repeat size={16} /> : <Play size={16} />}{previewingSelection ? 'Stop preview' : 'Preview selected clip'}</button>
+          <button type="button" className="img-secondary" onClick={saveSnapshot}><Camera size={15} /> Save frame PNG</button>
+        </div>
+        {snapshotUrl && <><img className="vid-snapshot-thumb" src={snapshotUrl} alt="Captured video frame" /><div className="img-action-row"><a className="img-secondary" href={snapshotUrl} download={`${safeBaseName(file?.name || 'video')}-frame.png`}><Download size={15} /> Download frame</a></div></>}
+      </>}
+    <p className="vid-status" role="status" aria-live="polite">{status}</p>
+    {error && <p className="vid-error" role="alert">{error}</p>}
+  </>
 
-      <p className="video-status" role="status" aria-live="polite">{status}</p>
-      {loading && <div className="video-progress-track" role="progressbar" aria-label="Reading video metadata" aria-valuemin={0} aria-valuemax={100}><span className="video-progress-indeterminate" /></div>}
-      {exporting && <div className="video-processing"><div className="video-progress-heading"><strong>Processing Your Video</strong><span>{progress}%</span></div><div className="video-progress-track" role="progressbar" aria-label="Video export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div><p>Creating a {prettyDuration(selectedDuration)} clip with the selected boundaries. The file is processed on this device.</p><button type="button" className="video-quiet-button" onClick={() => void cancelExport()}><X size={15} /> Cancel export</button></div>}
-      {error && <p className="video-error" role="alert">{error}</p>}
-      {(resultUrl || directSaved) && <div className="video-success" role="status"><span className="video-success-icon"><Check size={19} /></span><div><strong>Your Video Is Ready!</strong><p>{resultName} · {prettyDuration(selectedDuration)}{resultSize ? ` · ${prettyBytes(resultSize)}` : ''}</p></div>{resultUrl ? <button type="button" className="primary-button" onClick={downloadResult}><Download size={16} /> Download video</button> : <span className="video-saved-label">Saved to your selected location</span>}</div>}
-      {resultUrl && <div className="video-export-preview"><strong>Preview exported clip</strong><video src={resultUrl} controls playsInline preload="metadata" aria-label="Preview of exported video" /></div>}
-      <div className="video-capability-note"><ShieldCheck size={16} /><p>Precise trimming uses browser video encoders and may re-encode the selected section. Codec support varies by device; your source video is never uploaded.</p></div>
-    </section>
-  )
+  const audioPanel = <>
+    <h3>Audio</h3>
+    {!metadata
+      ? <p className="img-note">Choose a video in Upload first — audio options appear here when the file has an audio track.</p>
+      : !metadata.hasAudio
+        ? <p className="img-note">This video has no audio track, so the trimmed clip will be silent. Nothing to adjust here.</p>
+        : <>
+          <ChipGroup label="Audio in trimmed clip" value={audioMode} onChange={value => { setAudioMode(value as AudioMode); revokeResult() }} options={[{ value: 'keep', label: 'Keep audio' }, { value: 'remove', label: 'Remove audio', detail: 'Silent clip' }]} />
+          {audioMode === 'keep' && <label className="file-field"><span>Volume · {volume}%</span><input type="range" min="0" max="200" step="5" value={volume} aria-label="Export volume percent" onChange={event => { setVolume(Number(event.target.value)); revokeResult() }} /><small>100% keeps the original level. Above 100% boosts quiet audio (loud parts are capped to avoid clipping). The preview player follows this setting up to 100%.</small></label>}
+          {audioMode === 'remove' && <p className="img-note">The exported clip will have no audio track. The preview is muted so you hear exactly what will be exported.</p>}
+          {audioEncoderMissing && <p className="vid-warning">This browser cannot encode this video&apos;s audio for MP4 or WebM. Choose “Remove audio” to export a silent clip, or try another browser.</p>}
+        </>}
+    <p className="vid-status" role="status" aria-live="polite">{status}</p>
+    {error && <p className="vid-error" role="alert">{error}</p>}
+  </>
+
+  const exportPanel = <>
+    <h3>Export</h3>
+    {!metadata
+      ? <p className="img-note">Choose a video in Upload and set the range in Trim — export options appear here.</p>
+      : <>
+        <ChipGroup label="Export format" value={format} onChange={value => { setFormat(value as OutputFormat); revokeResult() }} options={(['mp4', 'webm'] as const).map(value => ({ value, label: value === 'mp4' ? 'MP4 · H.264' : 'WebM · VP8', disabled: !availableFormats.includes(value), detail: availableFormats.includes(value) ? (metadata.hasAudio && audioMode === 'keep' ? (value === 'mp4' ? 'AAC audio' : 'Opus audio') : 'No audio') : 'Not supported here' }))} />
+        {!availableFormats.includes(format) && <p className="vid-warning">{format.toUpperCase()} export is not available in this browser{metadata.hasAudio && audioMode === 'keep' ? ' with audio kept — remove the audio in the Audio panel or pick the other format' : ''}.</p>}
+        <ChipGroup label="Encoding quality" value={quality} onChange={value => { setQuality(value as QualityLevel); revokeResult() }} options={[{ value: 'medium', label: 'Medium', detail: 'Smaller file' }, { value: 'high', label: 'High', detail: 'Recommended' }, { value: 'very-high', label: 'Very high', detail: 'Largest file' }]} />
+        <dl className="img-stats">
+          <div><dt>Clip</dt><dd>{selectionValid ? `${prettyDuration(selectedDuration)} · ${metadata.width} × ${metadata.height}` : 'Check times'}</dd></div>
+          <div><dt>Audio</dt><dd>{!metadata.hasAudio ? 'None in source' : audioMode === 'remove' ? 'Removed' : `Kept · volume ${volume}%`}</dd></div>
+        </dl>
+        {file && file.size > MEMORY_EXPORT_LIMIT && typeof (window as SaveFileWindow).showSaveFilePicker !== 'function' && <p className="vid-warning">This large source may require substantial memory. Shorten the selected section before exporting, or use a browser with direct-to-disk saving.</p>}
+        <div className="img-action-row"><button type="button" className="img-primary" disabled={!canExport} onClick={() => void exportVideo()}>{exporting ? 'Processing…' : 'Trim video'}</button></div>
+      </>}
+    {loading && <div className="vid-progress" role="progressbar" aria-label="Reading video metadata"><div className="vid-progress-track"><span className="vid-progress-indeterminate" /></div></div>}
+    {exporting && <div className="vid-progress"><div className="vid-progress-heading"><span>Processing your video</span><span>{progress}%</span></div><div className="vid-progress-track" role="progressbar" aria-label="Video export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div><p className="img-note">Creating a {prettyDuration(selectedDuration)} clip with the selected boundaries, on this device.</p><div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void cancelExport()}><X size={15} /> Cancel export</button></div></div>}
+    {(resultUrl || directSaved) && <div className="vid-success" role="status"><Check size={18} /><span><strong>Your video is ready!</strong><br />{resultName} · {prettyDuration(selectedDuration)}{resultSize ? ` · ${prettyBytes(resultSize)}` : ''}</span></div>}
+    {resultUrl && <div className="img-action-row"><button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Download video</button><button type="button" className="img-secondary" onClick={() => setPreviewChoice(showingResult ? 'source' : 'result')}>{showingResult ? 'View original' : 'View trimmed clip'}</button></div>}
+    {directSaved && <p className="img-note">Saved to your selected location.</p>}
+    <p className="vid-status" role="status" aria-live="polite">{status}</p>
+    {error && <p className="vid-error" role="alert">{error}</p>}
+    <p className="img-note">Precise trimming uses browser video encoders and re-encodes the selected section at the original dimensions. Codec support varies by device; your source video is never uploaded.</p>
+  </>
+
+  return <>
+    <ImageStudioShell
+      slug="video-trimmer"
+      studioKind="video"
+      title="Video Trimmer"
+      subtitle="Private, in-browser trimming · files stay on this device"
+      icon={<Film size={18} />}
+      panels={panels}
+      activePanel={panel}
+      onPanelChange={setPanel}
+      headerAction={<>
+        <button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16} /></button>
+        <button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16} /></button>
+        <button type="button" className="img-gold-primary" disabled={!canExport} onClick={() => void exportVideo()}><Scissors size={15} /> {exporting ? 'Processing…' : 'Trim video'}</button>
+      </>}
+      stageLabel={showingResult ? 'Trimmed clip' : 'Live preview'}
+      stageActions={<>
+        {resultUrl && <div className="img-chip-row" role="group" aria-label="Preview choice">
+          <button type="button" className={`img-chip${previewChoice === 'source' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'source'} onClick={() => setPreviewChoice('source')}>Original</button>
+          <button type="button" className={`img-chip${previewChoice === 'result' ? ' is-active' : ''}`} aria-pressed={previewChoice === 'result'} onClick={() => setPreviewChoice('result')}>Result</button>
+        </div>}
+        {(previewUrl || resultUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
+      </>}
+      preview={preview}
+    >
+      {panel === 'upload' ? uploadPanel : panel === 'trim' ? trimPanel : panel === 'audio' ? audioPanel : exportPanel}
+    </ImageStudioShell>
+    {fullPreviewOpen && (showingResult ? resultUrl : previewUrl) && <ImageFullPreview title="Video Trimmer — full preview" caption={showingResult ? 'Trimmed clip at its true proportions.' : 'Original video at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>
+      <FullPreviewFrame width={metadata?.width || 16} height={metadata?.height || 9}>
+        <video src={showingResult ? resultUrl : previewUrl} controls playsInline preload="metadata" aria-label="Video full preview" />
+      </FullPreviewFrame>
+    </ImageFullPreview>}
+  </>
 }
