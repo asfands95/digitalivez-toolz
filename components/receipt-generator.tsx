@@ -5,6 +5,7 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Mi
 import { currencies } from '@/lib/tools'
 import { WatermarkControls, WatermarkOverlay, clearedWatermark, defaultWatermark, drawWatermarkCanvas, migrateWatermark, type WatermarkValue } from './watermark'
 import { useMobileAppShell } from './mobile-app-shell'
+import { DocShapeControls, DocShapeLayer, drawDocShapesCanvas, sanitizeDocShapes, type DocShape } from './document-shapes'
 
 type Line = { id: string; description: string; quantity: string; price: string }
 type Tab = 'details' | 'items' | 'payment' | 'design' | 'export'
@@ -44,7 +45,7 @@ type Draft = {
   business: string; businessEmail: string; businessAddress: string; client: string; clientEmail: string; clientAddress: string
   number: string; issued: string; paidOn: string; currency: string; lines: Line[]; tax: string; discount: string
   method: string; reference: string; status: Status; amountPaid: string; notes: string; receivedBy: string
-  template: string; accent: string; watermark: WatermarkValue; logo: string
+  template: string; accent: string; watermark: WatermarkValue; logo: string; shapes: DocShape[]
 }
 const defaultDraft = (): Draft => ({
   business: 'Your Business', businessEmail: '', businessAddress: '', client: 'Customer name', clientEmail: '', clientAddress: '',
@@ -52,7 +53,7 @@ const defaultDraft = (): Draft => ({
   lines: [{ id: 'line-1', description: 'Professional services', quantity: '1', price: '125' }],
   tax: '0', discount: '0', method: 'Cash', reference: '', status: 'Paid', amountPaid: '',
   notes: 'Thank you for your business.', receivedBy: '', template: 'Classic Navy', accent: '#243b59',
-  watermark: defaultWatermark({ opacity: 10, rotation: 0 }), logo: '',
+  watermark: defaultWatermark({ opacity: 10, rotation: 0 }), logo: '', shapes: [],
 })
 
 function totalsFor(draft: Draft) {
@@ -79,6 +80,7 @@ export function ReceiptGenerator() {
   // Owner 2026-12-25: app view is the default on mobile only; Close app returns to the page/SEO content. Desktop unchanged.
   useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); } }, [])
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
+  const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null)
   const openFullPreview = () => { setPreviewBackground('contrast'); setPreviewZoom(100); setPreviewOpen(true) }
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -110,6 +112,7 @@ export function ReceiptGenerator() {
           method: methods.includes(parsed.method as typeof methods[number]) ? String(parsed.method) : base.method,
           watermark: migrateWatermark(parsed.watermark, (parsed as { watermarkOpacity?: unknown }).watermarkOpacity, base.watermark),
           logo: typeof parsed.logo === 'string' && parsed.logo.startsWith('data:image/') ? parsed.logo : '',
+          shapes: sanitizeDocShapes(parsed.shapes),
         })
         setMessage('Draft restored from this browser.')
       }
@@ -138,9 +141,21 @@ export function ReceiptGenerator() {
   const paidWarning = draft.status === 'Partially paid' && amount(draft.amountPaid) > totals.total && totals.total > 0
 
   const updateLine = (id: string, patch: Partial<Line>) => setDraft(current => ({ ...current, lines: current.lines.map(line => line.id === id ? { ...line, ...patch } : line) }))
+  const duplicateLine = (index: number) => {
+    if (draft.lines.length >= 60) { setMessage('Receipts are capped at 60 line items here. Split very long documents into two.'); return }
+    setDraft(current => ({ ...current, lines: [...current.lines.slice(0, index + 1), { ...current.lines[index], id: newLine().id }, ...current.lines.slice(index + 1)] }))
+  }
+  const moveLine = (index: number, direction: number) => setDraft(current => {
+    const target = index + direction
+    if (target < 0 || target >= current.lines.length) return current
+    const lines = [...current.lines]
+    const [moved] = lines.splice(index, 1)
+    lines.splice(target, 0, moved)
+    return { ...current, lines }
+  })
   const chooseTemplate = (item: Template) => setDraft(current => ({ ...current, template: item.name, accent: item.accent }))
   const reset = () => {
-    setDraft(defaultDraft()); setTab('details'); setMessage('Receipt reset. A fresh draft is ready.')
+    setDraft(defaultDraft()); setTab('details'); setSelectedShapeId(null); setMessage('Receipt reset. A fresh draft is ready.')
     try { window.localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
   }
   const loadLogo = (file: File) => {
@@ -233,6 +248,7 @@ export function ReceiptGenerator() {
     if (draft.receivedBy.trim()) { ctx.fillStyle = template.ink; ctx.font = '400 27px Arial'; ctx.fillText(`Received by: ${draft.receivedBy}`, 80, y + 30) }
     ctx.fillStyle = '#8a97a5'; ctx.font = '400 23px Arial'; ctx.fillText('Prepared with Digitalivez Tools', 80, height - 64)
     await drawWatermarkCanvas(ctx, width, height, draft.watermark, accent, { textRatio: 0.09, imageRatio: 0.3 })
+    drawDocShapesCanvas(ctx, width, height, draft.shapes)
     return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG unavailable')), 'image/png'))
   }
 
@@ -269,6 +285,7 @@ export function ReceiptGenerator() {
   const renderPaper = (interactive: boolean) => (
     <article className="document-preview receipt-paper" dir="auto" style={{ '--receipt-accent': draft.accent || template.accent, '--receipt-soft': template.soft, '--receipt-ink': template.ink } as React.CSSProperties}>
       <WatermarkOverlay value={draft.watermark} interactive={interactive} allowCopy color={draft.accent || template.accent} onChange={value => set('watermark', value)} onDelete={() => set('watermark', clearedWatermark(draft.watermark))} />
+      <DocShapeLayer shapes={draft.shapes} interactive={interactive} selectedId={selectedShapeId} onSelect={setSelectedShapeId} onChange={shapes => set('shapes', shapes)} />
       <div className="receipt-paper-top">
         <div className="receipt-paper-brand">
           {draft.logo && <img className="receipt-logo" src={draft.logo} alt={`${draft.business || 'Business'} logo`} />}
@@ -367,7 +384,12 @@ export function ReceiptGenerator() {
               <label className="receipt-field"><span>Unit price</span>
                 <input type="number" min="0" step="any" inputMode="decimal" value={line.price} onChange={event => updateLine(line.id, { price: event.target.value })} /></label>
               <div className="receipt-line-total"><span>{fmt(totals.lineTotals[index])}</span>
-                <button type="button" aria-label={`Remove item ${index + 1}`} disabled={draft.lines.length === 1} onClick={() => setDraft(current => ({ ...current, lines: current.lines.filter(item => item.id !== line.id) }))}><Trash2 size={15} /></button></div>
+                <span style={{ display: 'inline-flex', gap: 6 }}>
+                  <button type="button" title="Copy item" aria-label={`Copy item ${index + 1}`} onClick={() => duplicateLine(index)}><Copy size={15} /></button>
+                  <button type="button" title="Move item up" aria-label={`Move item ${index + 1} up`} disabled={index === 0} onClick={() => moveLine(index, -1)}><ChevronUp size={15} /></button>
+                  <button type="button" title="Move item down" aria-label={`Move item ${index + 1} down`} disabled={index === draft.lines.length - 1} onClick={() => moveLine(index, 1)}><ChevronDown size={15} /></button>
+                  <button type="button" title="Remove item" aria-label={`Remove item ${index + 1}`} disabled={draft.lines.length === 1} onClick={() => setDraft(current => ({ ...current, lines: current.lines.filter(item => item.id !== line.id) }))}><Trash2 size={15} /></button>
+                </span></div>
             </div>)}
           </div>
           <button type="button" className="receipt-add-line" onClick={() => setDraft(current => ({ ...current, lines: [...current.lines, newLine()] }))}><Plus size={16} /> Add item</button>
@@ -435,6 +457,7 @@ export function ReceiptGenerator() {
           </div>
           <p className="receipt-help">PNG, JPG or WebP up to 5 MB. The logo never leaves this browser.</p>
           <WatermarkControls value={draft.watermark} placeholder="e.g. PAID" onChange={value => set('watermark', value)} />
+          <DocShapeControls shapes={draft.shapes} onChange={shapes => set('shapes', shapes)} selectedId={selectedShapeId} onSelect={setSelectedShapeId} accent={draft.accent || template.accent} help="Shapes land on the receipt ready to drag. Dotted guides snap to the centre/middle; handles resize, rotate, copy and delete. Shapes appear in Full Preview, print/PDF and the PNG download, without the editing handles." />
         </div>}
 
         {tab === 'export' && <div className="receipt-panel">

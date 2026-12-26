@@ -814,3 +814,6 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 .watermark-positioner-copy{top:-36px;left:-15px}.watermark-positioner-delete{top:-36px;right:-15px}
 .watermark-positioner>img,.watermark-positioner>span{pointer-events:none}
 @media print{.receipt-paper>.watermark-positioner,.quotation-paper>.watermark-positioner,.invoice-paper>.watermark-positioner{border:0!important}}
+
+/* QR frame strip: shape copy handle stays inside the strip, like rotate/delete. */
+.qr-watermark-strip .doc-shape-positioner .watermark-positioner-copy{top:-2px;left:-2px}
