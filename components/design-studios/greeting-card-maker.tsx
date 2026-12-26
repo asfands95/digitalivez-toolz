@@ -692,6 +692,9 @@ export function RamzanCardMaker({ fonts }: { fonts: CardFonts }) {
 export function EidCardMaker({ fonts }: { fonts: CardFonts }) {
   return <PremiumGreetingStudio occasion="eid" fonts={fonts} />
 }
+export function NewYearCardMaker({ fonts }: { fonts: CardFonts }) {
+  return <PremiumGreetingStudio occasion="new-year" fonts={fonts} />
+}
 
 const inputCls = 'w-full rounded-lg border border-[#d8e2de] bg-white px-3 py-2 text-sm text-[#172b3c]'
 const labelCls = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-[#647482]'
