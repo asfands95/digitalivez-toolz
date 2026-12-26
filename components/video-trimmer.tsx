@@ -71,6 +71,8 @@ function safeBaseName(name: string) {
 
 export function VideoTrimmer() {
   const [panel, setPanel] = useState('upload')
+  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number } | undefined>()
+  const focusPanel = (panelId: string) => { setPanel(panelId); setFocusRequest({ panelId, nonce: Date.now() }) }
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState('')
   const [metadata, setMetadata] = useState<VideoMetadata | null>(null)
@@ -239,7 +241,7 @@ export function VideoTrimmer() {
       setEndText(timestamp(duration))
       setPlayhead(0)
       history.reset({ start: 0, end: duration, format: mp4Video ? 'mp4' : 'webm', quality, audioMode, volume, loop })
-      setPanel('trim')
+      focusPanel('trim')
       setStatus('Video ready. Adjust the range, preview your clip, and export when you are satisfied.')
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'This video could not be read. Try another file or a different browser.'
@@ -507,10 +509,10 @@ export function VideoTrimmer() {
   const canExport = Boolean(selectionValid && !exporting && availableFormats.includes(format))
   const showingResult = previewChoice === 'result' && Boolean(resultUrl)
   const panels = [
-    { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
-    { id: 'trim', label: 'Trim', icon: <Scissors size={18} /> },
+    { id: 'upload', label: '1 Upload', icon: <Upload size={18} /> },
+    { id: 'trim', label: '2 Trim', icon: <Scissors size={18} /> },
+    { id: 'export', label: '3 Download', icon: <Download size={18} /> },
     { id: 'audio', label: 'Audio', icon: <Volume2 size={18} /> },
-    { id: 'export', label: 'Export', icon: <Download size={18} /> },
   ]
 
   const dropzone = <label className="vid-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const droppedFile = event.dataTransfer.files[0]; if (droppedFile) void loadVideo(droppedFile) }}>
@@ -563,7 +565,7 @@ export function VideoTrimmer() {
       <div><dt>Audio</dt><dd>{metadata.hasAudio ? 'Audio track detected' : 'No audio track'}</dd></div>
       <div><dt>Codec</dt><dd>{metadata.codec}</dd></div></>}
     </dl>}
-    {file && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void clearVideo()} disabled={exporting}><RotateCcw size={15} /> Clear video</button>{metadata && <button type="button" className="img-primary" onClick={() => setPanel('trim')}>Trim settings</button>}</div>}
+    {file && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void clearVideo()} disabled={exporting}><RotateCcw size={15} /> Clear video</button>{metadata && <button type="button" className="img-primary" onClick={() => focusPanel('trim')}>Trim settings</button>}</div>}
     <p className="img-note"><ShieldCheck size={14} /> Browser-based and private: your original file never leaves this device, and there is no watermark or registration.</p>
     <p className="vid-status" role="status" aria-live="polite">{status}</p>
     {error && <p className="vid-error" role="alert">{error}</p>}
@@ -654,10 +656,20 @@ export function VideoTrimmer() {
       onPanelChange={setPanel}
       progressActive={exporting}
       progressPanelId="export"
+      focusRequest={focusRequest}
+      hideStepNav
+      panelFooter={file && metadata ? <>
+        {exporting
+          ? <button type="button" className="img-primary" disabled>Trimming… watch progress above</button>
+          : resultUrl
+            ? <button type="button" className="img-primary" onClick={() => focusPanel('export')}><Download size={16} /> Step 3 · Download trimmed video</button>
+            : <button type="button" className="img-primary" disabled={!canExport} onClick={() => void exportVideo()}><Scissors size={16} /> Start Trim</button>}
+        <small>{exporting ? 'Keep this tab open.' : resultUrl ? 'Trimmed clip ready.' : 'Set start/end in Step 2, then tap Start Trim.'}</small>
+      </> : undefined}
       headerAction={<>
         <button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16} /></button>
         <button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16} /></button>
-        <button type="button" className="img-gold-primary" disabled={!canExport} onClick={() => void exportVideo()}><Scissors size={15} /> {exporting ? 'Processing…' : 'Trim video'}</button>
+        <button type="button" className="img-gold-primary" onClick={() => focusPanel(resultUrl ? 'export' : file ? 'trim' : 'upload')}><Scissors size={15} /> {resultUrl ? 'Download' : file ? 'Trim options' : 'Upload video'}</button>
       </>}
       stageLabel={showingResult ? 'Trimmed clip' : 'Live preview'}
       stageActions={<>
