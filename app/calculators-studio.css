@@ -201,3 +201,12 @@
   .calc-studio.is-mobile-app.is-preview-collapsed.is-panel-closed .calc-workspace{grid-template-rows:auto minmax(0,1fr) auto}
   .calc-studio.is-mobile-app.is-preview-collapsed.is-panel-expanded .calc-workspace{grid-template-rows:auto minmax(0,1fr) auto}
 }
+
+/* Mobile header overlap audit (owner 2026-12-27): same two-row rule as
+   image tools so calculator/freelancer names never sit under actions. */
+.calc-studio-title{flex:1 1 auto;overflow:hidden}
+@media(max-width:640px){
+  .calc-studio-header{flex-wrap:wrap;row-gap:6px}
+  .calc-studio-title{flex:1 1 100%}
+  .calc-header-actions{flex:1 1 100%;justify-content:flex-end}
+}
