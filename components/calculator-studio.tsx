@@ -96,7 +96,7 @@ const FIELDS: Record<Slug, FieldDef[]> = {
     { key: 'cash', label: 'Cash in hand', kind: 'money', optional: true, step: 1000, group: 'Cash and bank' },
     { key: 'bankBalance', label: 'Bank balance / savings', kind: 'money', optional: true, step: 1000, group: 'Cash and bank' },
     { key: 'goldGrams', label: 'Gold you own', kind: 'grams', optional: true, step: 1, group: 'Gold' },
-    { key: 'goldPricePerGram', label: 'Gold price per gram', kind: 'money', optional: true, step: 100, group: 'Gold', hint: "Enter today's price in your chosen currency." },
+    { key: 'goldPricePerGram', label: 'Gold price per gram', kind: 'money', optional: true, step: 100, group: 'Gold', hint: "Auto-filled from the live spot price — edit it to your local rate any time." },
     { key: 'goldDirectValue', label: 'Gold value directly (optional)', kind: 'money', optional: true, step: 1000, group: 'Gold', hint: 'Only if you already know the total value. When entered, it replaces grams × price.' },
     { key: 'silverGrams', label: 'Silver you own', kind: 'grams', optional: true, step: 10, group: 'Silver' },
     { key: 'silverPricePerGram', label: 'Silver price per gram', kind: 'money', optional: true, step: 10, group: 'Silver' },
@@ -204,6 +204,20 @@ const LOCALES: Record<string, string> = {
   PKR: 'en-PK', INR: 'en-IN', AED: 'en-AE', SAR: 'en-SA', NZD: 'en-NZ', BDT: 'en-BD',
 }
 const ZAKAT_CURRENCY_ORDER = ['PKR', 'USD', 'GBP', 'EUR', 'AED', 'SAR', 'INR', 'BDT']
+// Live metal price (owner 2026-12-26): free, no API key, open CORS.
+// Primary XAUS (per gram in the chosen currency + silver spot + FX);
+// fallback GoldPrice.Earth country spot. Cached 30 min in this browser.
+// It is the international spot price converted to the chosen currency —
+// a local jeweller/tola rate can differ, so the fields stay editable.
+type MetalPrice = {
+  goldPerGram: number; silverPerGram: number | null; currency: string
+  asOf: string; source: 'XAUS' | 'GoldPrice.Earth'; stale: boolean
+}
+const METAL_FALLBACK_COUNTRY: Record<string, string> = {
+  PKR: 'PAK', GBP: 'GBR', EUR: 'DEU', AED: 'ARE', SAR: 'SAU', INR: 'IND', BDT: 'BGD',
+}
+const TROY_OZ_GRAMS = 31.1034768
+const TOLA_GRAMS = 11.6638038
 
 const sameSnapshot = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.stringify(b)
 const cleanNumber = (value: string) => (value.trim() === '' ? NaN : Number(value))
@@ -232,6 +246,12 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
   const [notice, setNotice] = useState('')
   const [restored, setRestored] = useState(false)
   const [dueDate, setDueDate] = useState('')
+  const [metalPrice, setMetalPrice] = useState<MetalPrice | null>(null)
+  const [metalStatus, setMetalStatus] = useState<'idle' | 'loading' | 'live' | 'error'>('idle')
+  // Auto until the user edits a metal price themselves (or a saved manual
+  // price is restored); then their number is never overwritten.
+  const [metalAuto, setMetalAuto] = useState(true)
+  const [metalRefresh, setMetalRefresh] = useState(0)
   const [paidDate, setPaidDate] = useState('')
   const [past, setPast] = useState<Snapshot[]>([])
   const [future, setFuture] = useState<Snapshot[]>([])
@@ -258,6 +278,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
             if (typeof value === 'string') next[field.key] = value.slice(0, 30)
           }
           setValues(next)
+          if (next.goldPricePerGram || next.silverPricePerGram) setMetalAuto(false)
         }
         if (typeof parsed.currency === 'string' && currencies.some(item => item.code === parsed.currency)) setCurrency(parsed.currency)
         if (parsed.feeType === 'interest' || parsed.feeType === 'fixed') setFeeType(parsed.feeType)
@@ -274,6 +295,75 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
     }, 350)
     return () => window.clearTimeout(timer)
   }, [restored, values, currency, feeType, nisabMetal, storageKey])
+
+  // Auto gold/silver price for zakat. Only fills while metalAuto is on;
+  // any manual edit switches it off (see setValue) so user input wins.
+  useEffect(() => {
+    if (slug !== 'zakat-calculator' || !restored || !metalAuto) return
+    let cancelled = false
+    const apply = (price: MetalPrice) => {
+      if (cancelled) return
+      setMetalPrice(price); setMetalStatus('live')
+      setValues(previous => ({
+        ...previous,
+        goldPricePerGram: String(Math.round(price.goldPerGram * 100) / 100),
+        ...(price.silverPerGram ? { silverPricePerGram: String(Math.round(price.silverPerGram * 100) / 100) } : {}),
+      }))
+    }
+    const cacheKey = `digitalivez-metal-price-${currency}`
+    if (metalRefresh === 0) {
+      try {
+        const cached = JSON.parse(window.localStorage.getItem(cacheKey) || 'null') as { at: number; price: MetalPrice } | null
+        if (cached && Date.now() - cached.at < 30 * 60 * 1000 && cached.price.currency === currency) {
+          apply(cached.price); return
+        }
+      } catch { /* cache is optional */ }
+    }
+    setMetalStatus('loading')
+    const save = (price: MetalPrice) => {
+      try { window.localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), price })) } catch { /* optional */ }
+      apply(price)
+    }
+    const fromXaus = async (): Promise<MetalPrice> => {
+      const response = await fetch(`https://xaus.com/api/v1/spot?currency=${currency}&unit=gram&compact=1`)
+      if (!response.ok) throw new Error('xaus')
+      const data = await response.json() as {
+        xau?: { price?: number }; silver_usd_oz?: number; fx_rate?: number
+        price_as_of?: string; updated_at?: string; stale?: boolean
+      }
+      const gold = Number(data.xau?.price)
+      if (!Number.isFinite(gold) || gold <= 0) throw new Error('xaus price')
+      const silverUsdOz = Number(data.silver_usd_oz)
+      const fx = Number(data.fx_rate)
+      return {
+        goldPerGram: gold,
+        silverPerGram: Number.isFinite(silverUsdOz) && silverUsdOz > 0 && Number.isFinite(fx) && fx > 0
+          ? (silverUsdOz / TROY_OZ_GRAMS) * fx : null,
+        currency, asOf: data.price_as_of || data.updated_at || new Date().toISOString(),
+        source: 'XAUS', stale: Boolean(data.stale),
+      }
+    }
+    const fromFallback = async (): Promise<MetalPrice> => {
+      const country = METAL_FALLBACK_COUNTRY[currency]
+      const url = country ? `https://goldprice.earth/api/price/${country}` : 'https://goldprice.earth/api/price'
+      const response = await fetch(url)
+      if (!response.ok) throw new Error('fallback')
+      const data = await response.json() as {
+        per_gram_24k?: { spot?: number }; spot_usd_g?: number; updated?: string; stale?: boolean
+      }
+      const gold = Number(country ? data.per_gram_24k?.spot : data.spot_usd_g)
+      if (!Number.isFinite(gold) || gold <= 0) throw new Error('fallback price')
+      return {
+        goldPerGram: gold, silverPerGram: null, currency,
+        asOf: data.updated || new Date().toISOString(), source: 'GoldPrice.Earth', stale: Boolean(data.stale),
+      }
+    }
+    fromXaus().then(save).catch(() => fromFallback().then(save).catch(() => {
+      if (!cancelled) setMetalStatus('error')
+    }))
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, restored, metalAuto, currency, metalRefresh])
 
   const snapshot: Snapshot = useMemo(
     () => ({ values: { ...values }, currency, feeType, nisabMetal }),
@@ -707,18 +797,24 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, values, currency, feeType, nisabMetal])
 
-  const setValue = (key: string, value: string) => setValues(previous => ({ ...previous, [key]: value }))
+  const setValue = (key: string, value: string) => {
+    // Editing a metal price by hand turns auto-fill off: the user's local
+    // rate always wins and is never overwritten by a later refresh.
+    if (key === 'goldPricePerGram' || key === 'silverPricePerGram') setMetalAuto(false)
+    setValues(previous => ({ ...previous, [key]: value }))
+  }
   const stepValue = (field: FieldDef, direction: 1 | -1) => {
     const current = cleanNumber(values[field.key] ?? '')
     const next = Math.max(0, (Number.isFinite(current) ? current : 0) + direction * field.step)
     setValue(field.key, String(Math.round(next * 100) / 100))
   }
   const reset = () => {
-    setValues({ ...defaults.values }); setCurrency(defaults.currency)
+    setValues({ ...defaults.values }); setCurrency(defaults.currency); setMetalAuto(true)
     setFeeType(defaults.feeType); setNisabMetal(defaults.nisabMetal); setNotice('Reset to defaults.')
   }
   const applyPreset = (preset: (typeof PRESETS)[Slug][number]) => {
     setValues({ ...defaults.values, ...preset.values })
+    setMetalAuto(!preset.values.goldPricePerGram && !preset.values.silverPricePerGram)
     if (preset.currency) setCurrency(preset.currency)
     if (preset.feeType) setFeeType(preset.feeType)
     if (preset.nisabMetal) setNisabMetal(preset.nisabMetal)
@@ -965,6 +1061,34 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
           </label>
           <p className="calc-panel-hint">The nisab threshold is the grams above multiplied by the price per gram you enter for that metal below.</p>
         </fieldset>
+      ) : null}
+      {slug === 'zakat-calculator' ? (
+        <div className="calc-metal-live" role="status">
+          {metalStatus === 'loading' ? <span>Checking today&apos;s live gold price…</span> : null}
+          {metalPrice && metalPrice.currency === currency ? (
+            <span>
+              <strong>Live gold price:</strong> {fmt(metalPrice.goldPerGram)} per gram
+              {currency === 'PKR' ? <> (≈ {fmt(metalPrice.goldPerGram * TOLA_GRAMS)} per tola)</> : null}
+              {metalPrice.silverPerGram ? <> · silver {fmt(metalPrice.silverPerGram)} per gram</> : null}
+              {' '}— international spot price in {currency}, {metalPrice.stale ? 'last known ' : ''}as of{' '}
+              {new Date(metalPrice.asOf).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}, via{' '}
+              <a href={metalPrice.source === 'XAUS' ? 'https://xaus.com/api/' : 'https://goldprice.earth/api'} target="_blank" rel="noopener noreferrer">{metalPrice.source}</a>.
+              {metalAuto
+                ? ' It is filled in for you below — edit it to your local jeweller rate if that differs.'
+                : ' You edited the price, so your number is being used and will not be overwritten.'}
+            </span>
+          ) : null}
+          {metalStatus === 'error' && !metalPrice ? (
+            <span>Live gold price could not be checked right now — please enter today&apos;s price per gram manually below.</span>
+          ) : null}
+          <div className="calc-metal-actions">
+            {!metalAuto ? (
+              <button type="button" className="calc-apply-btn" onClick={() => { setMetalAuto(true); setMetalRefresh(count => count + 1) }}>Use live price</button>
+            ) : (
+              <button type="button" className="calc-apply-btn" onClick={() => setMetalRefresh(count => count + 1)}>Refresh live price</button>
+            )}
+          </div>
+        </div>
       ) : null}
       <div className="calc-presets" aria-label="Examples and presets">
         {PRESETS[slug].map(preset => (

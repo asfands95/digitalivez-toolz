@@ -738,12 +738,17 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 .qr-watermark-strip .wm-overlay-image{width:auto;height:44px;max-height:44px}
 .qr-watermark-strip .watermark-positioner-rotate{top:-2px}
 .qr-watermark-strip .watermark-positioner-delete{top:-2px;right:-2px}
-/* Mobile app: preview stays as left (2026-12-25). Stable svh shell height
-   (keyboard overlays, layout does not resize), no smooth-scroll jumps, and
-   panel scrolling contained so it never chains to the app/preview. */
+/* Mobile app shell full-viewport fix (owner screenshot 2026-12-26):
+   100svh is the SMALL viewport (browser toolbar shown), so when the
+   toolbar collapses the fixed shell ended early and the page behind it
+   (text + floating share button) showed in a gap below Back/Next.
+   100dvh tracks the visible viewport, so the shell always fills it.
+   Floating site actions are hidden while any App view is open. */
 @media(max-width:900px){
   html:has(.is-mobile-app){scroll-behavior:auto}
-  .doc-mobile-studio.is-mobile-app,.studio-mobile-app.is-mobile-app{height:100svh!important;min-height:100svh!important;max-height:100svh!important}
+  body:has(.is-mobile-app){overflow:hidden}
+  body:has(.is-mobile-app) .floating-actions{display:none!important}
+  .doc-mobile-studio.is-mobile-app,.studio-mobile-app.is-mobile-app,.img-studio.is-mobile-app{height:100dvh!important;min-height:100dvh!important;max-height:100dvh!important;background:#f7f5f0}
   .is-mobile-app .receipt-controls,.is-mobile-app .quotation-controls,.is-mobile-app .invoice-controls,
   .is-mobile-app .qr-controls,.is-mobile-app .greeting-floating-panel,.is-mobile-app .letterhead-floating-content,
   .is-mobile-app .stamp-floating-panel{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
