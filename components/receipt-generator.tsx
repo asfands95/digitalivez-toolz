@@ -25,9 +25,16 @@ const statuses: Status[] = ['Paid', 'Partially paid', 'Pending']
 const locales: Record<string, string> = { USD: 'en-US', GBP: 'en-GB', EUR: 'de-DE', CAD: 'en-CA', AUD: 'en-AU', PKR: 'en-PK', INR: 'en-IN', AED: 'en-AE', SAR: 'en-SA', NZD: 'en-NZ', BDT: 'en-BD' }
 const STORAGE_KEY = 'digitalivez-receipt-draft-v1'
 
-const round2 = (value: number) => Math.round((Number.isFinite(value) ? value : 0) * 100) / 100
+// Exponential-shift rounding so half-cent values like 1.005 round up to 1.01
+// instead of down through binary floating-point error.
+const round2 = (value: number) => Number.isFinite(value) ? Number(Math.round(Number(value + 'e2')) + 'e-2') : 0
 const amount = (value: string) => {
-  const parsed = Number(String(value).replace(/,/g, ''))
+  // Accept both 1,234.56 and 1.234,56 (and a plain decimal comma like 12,5)
+  // so restored/pasted amounts never silently become 100x too large.
+  let text = String(value).trim().replace(/[\s\u00a0]/g, '')
+  if (text.includes(',') && text.includes('.')) text = text.lastIndexOf(',') > text.lastIndexOf('.') ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '')
+  else if (text.includes(',')) text = /^-?\d{1,3}(,\d{3})+$/.test(text) ? text.replace(/,/g, '') : text.replace(',', '.')
+  const parsed = Number(text)
   return Number.isFinite(parsed) ? Math.max(0, parsed) : 0
 }
 const percent = (value: string) => Math.min(100, amount(value))
@@ -195,6 +202,7 @@ export function ReceiptGenerator() {
   const emailWarning = [draft.businessEmail, draft.clientEmail].some(value => value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))
   const percentWarning = amount(draft.discount) > 100 || amount(draft.tax) > 100
   const paidWarning = draft.status === 'Partially paid' && amount(draft.amountPaid) > totals.total && totals.total > 0
+  const dateWarning = Boolean(draft.paidOn && draft.issued && draft.paidOn < draft.issued)
 
   const updateLine = (id: string, patch: Partial<Line>) => setDraft(current => ({ ...current, lines: current.lines.map(line => line.id === id ? { ...line, ...patch } : line) }))
   const duplicateLine = (index: number) => {
@@ -485,6 +493,7 @@ export function ReceiptGenerator() {
             {field(`Amount paid (${draft.currency})`, 'amountPaid', { type: 'number', min: '0', step: 'any', inputMode: 'decimal', placeholder: '0.00' })}
           </div>}
           {paidWarning && <p className="receipt-warning" role="alert">Amount paid is more than the total, so it is capped at {fmt(totals.total)}.</p>}
+          {dateWarning && <p className="receipt-warning" role="alert">The payment date is before the receipt date. Check both dates so the receipt reads correctly.</p>}
           <div className="receipt-summary-box">
             <span>Total</span><strong>{fmt(totals.total)}</strong>
             <span>Paid</span><strong>{fmt(totals.paid)}</strong>

@@ -26,9 +26,16 @@ const depositPresets = ['0', '25', '50', '100']
 const locales: Record<string, string> = { USD: 'en-US', GBP: 'en-GB', EUR: 'de-DE', CAD: 'en-CA', AUD: 'en-AU', PKR: 'en-PK', INR: 'en-IN', AED: 'en-AE', SAR: 'en-SA', NZD: 'en-NZ', BDT: 'en-BD' }
 const STORAGE_KEY = 'digitalivez-quotation-draft-v1'
 
-const round2 = (value: number) => Math.round((Number.isFinite(value) ? value : 0) * 100) / 100
+// Exponential-shift rounding so half-cent values like 1.005 round up to 1.01
+// instead of down through binary floating-point error.
+const round2 = (value: number) => Number.isFinite(value) ? Number(Math.round(Number(value + 'e2')) + 'e-2') : 0
 const amount = (value: string) => {
-  const parsed = Number(String(value).replace(/,/g, ''))
+  // Accept both 1,234.56 and 1.234,56 (and a plain decimal comma like 12,5)
+  // so restored/pasted amounts never silently become 100x too large.
+  let text = String(value).trim().replace(/[\s\u00a0]/g, '')
+  if (text.includes(',') && text.includes('.')) text = text.lastIndexOf(',') > text.lastIndexOf('.') ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '')
+  else if (text.includes(',')) text = /^-?\d{1,3}(,\d{3})+$/.test(text) ? text.replace(/,/g, '') : text.replace(',', '.')
+  const parsed = Number(text)
   return Number.isFinite(parsed) ? Math.max(0, parsed) : 0
 }
 const percent = (value: string) => Math.min(100, amount(value))
