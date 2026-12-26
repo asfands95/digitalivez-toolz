@@ -689,7 +689,7 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
   .qr-studio.is-mobile-app>.qr-studio-header{flex:0 0 auto;flex-wrap:wrap;min-height:48px;padding:6px 10px;gap:8px}
   .qr-studio.is-mobile-app .qr-studio-header h2{font-size:15px;white-space:nowrap}
   .qr-studio.is-mobile-app .qr-studio-header p{display:none}
-  .qr-studio.is-mobile-app .qr-header-actions{flex-wrap:wrap}
+  .qr-studio.is-mobile-app .qr-header-actions{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
   .qr-studio.is-mobile-app .qr-reset{display:none!important}
   .qr-studio.is-mobile-app>.qr-studio-workspace{flex:1 1 0;min-height:0}
   .qr-studio.is-mobile-app .qr-rail{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
@@ -846,10 +846,16 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
    explicit flex order on mobile and desktop. */
 .qr-content-panel{display:flex;flex-direction:column}
 .qr-content-panel>.qr-content-heading{order:1}
-.qr-content-panel>.qr-kind-grid{order:2}
-.qr-content-panel>.qr-input-section{order:3;display:flex;flex-direction:column;gap:11px;padding-top:12px;border-top:1px solid #d8e0e9}
-.qr-input-section>h4{order:1;margin:0;font-size:13px;font-weight:750;color:#142338}
-.qr-input-section>h4 span{color:#73818c;font-weight:650}
+.qr-content-panel>.qr-content-hint{order:2;margin:2px 0 10px;font-size:11.5px;color:#73818c}
+.qr-content-panel>.qr-kind-grid{order:3;scroll-margin-top:64px}
+.qr-content-panel>.qr-input-section{order:4;display:flex;flex-direction:column;gap:11px;padding-top:12px;border-top:1px solid #d8e0e9;scroll-margin-top:58px;border-radius:10px;transition:box-shadow .3s ease,background .3s ease}
+.qr-input-section.is-flash{background:#fff8e9;box-shadow:0 0 0 2px #e4d3ad}
+/* Sticky selected-type heading (owner 2026-12-26): while the fields scroll,
+   "Input content · <type>" + Change type stay pinned under the panel head. */
+.qr-input-section>h4{order:1;position:sticky;top:52px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:8px 0;background:#fff;font-size:13px;font-weight:750;color:#142338}
+.qr-input-section>h4 .qr-input-title span{color:#73818c;font-weight:650}
+.qr-change-type{flex:none;min-height:34px;padding:6px 11px;border:1px solid #d8e0e9;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:700;cursor:pointer}
+.qr-change-type:hover{border-color:#c4a46c;background:#fff8e9;color:#142338}
 .qr-input-section>.qr-input-grid{order:2}
 .qr-input-section>.qr-error{order:3}
 .qr-input-section>.qr-copy{order:4;align-self:flex-start}
@@ -861,13 +867,16 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
 .qr-shapes-strip .doc-shape-positioner .watermark-positioner-copy{top:-2px;left:-2px}
 
 /* QR Full Preview: header button + clean overlay dialog. */
-.qr-full-preview-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:7px 12px;border:1px solid #c4a46c;border-radius:8px;background:transparent;color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+/* Symbol-only Full Preview trigger, like letterhead/stamp/cards (owner
+   2026-12-26): a square icon button can never be half-cut on mobile. */
+.qr-full-preview-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;flex:none;border:1px solid #c4a46c;border-radius:8px;background:transparent;color:#fff;cursor:pointer}
 .qr-full-preview-btn:hover:not(:disabled){background:rgba(196,164,108,.18)}
 .qr-full-preview-btn:disabled{opacity:.45;cursor:not-allowed}
-.qr-full-preview{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(20,35,56,.72);font-family:Arial,Helvetica,sans-serif}
-.qr-full-preview-card{position:relative;width:min(560px,94vw);max-height:92dvh;overflow-y:auto;padding:46px 22px 22px;border:1px solid #d8e0e9;border-radius:16px;background:#fff;box-shadow:0 24px 60px rgba(20,35,56,.35);text-align:center}
-.qr-full-preview-close{position:absolute;top:10px;right:10px;display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:6px 11px;border:1px solid #d8e0e9;border-radius:8px;background:#fff;color:#243b59;font-size:12px;font-weight:700;cursor:pointer}
-.qr-full-preview-close:hover{border-color:#c4a46c;background:#fff8e9;color:#142338}
+/* Full Preview overlay itself is the shared letterhead .stamp-full-preview
+   (toolbar, Preview background, Fit/zoom/Reset, Escape hint); only the QR
+   artwork card is QR-specific. */
+.qr-full-art{width:min(520px,90vw)}
+.qr-full-preview-card{width:100%;max-height:76vh;overflow-y:auto;padding:22px;border:1px solid #d8e0e9;border-radius:16px;background:#fff;box-shadow:0 18px 50px rgba(15,23,42,.28),0 2px 8px rgba(15,23,42,.18);text-align:center}
 .qr-full-preview-label{margin-bottom:10px;font-size:clamp(20px,5vw,30px);font-weight:800;line-height:1.2;color:#142338}
 .qr-full-preview-code svg{display:block;width:100%;height:auto}
 .qr-full-preview-strip{margin-top:10px;padding-top:6px;border-top:1px dashed #d8e0e9}
@@ -949,6 +958,22 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
   .invoice-studio.is-panel-expanded .invoice-stage,
   .quotation-studio.is-panel-expanded .quotation-stage,
   .receipt-studio.is-panel-expanded .receipt-stage{min-height:0;overflow:auto}
+}
+
+/* QR mobile content flow (owner 2026-12-26): compact 5-column type grid
+   (2 rows) so the input fields start right below the types; selecting a
+   type auto-expands the window and scrolls the fields into view (component),
+   with the sticky Input heading + Change type pinned while scrolling. */
+@media(max-width:900px){
+  .qr-studio-header{flex-wrap:wrap}
+  .qr-header-actions{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+  .qr-kind-grid{grid-template-columns:repeat(5,1fr);gap:6px}
+  .qr-kind-grid button{padding:8px 2px;gap:4px;font-size:9px;line-height:1.15;min-height:52px}
+  .qr-kind-grid button svg{width:16px;height:16px}
+  .qr-input-section>h4{top:50px}
+  .qr-content-panel>.qr-input-section{scroll-margin-top:56px}
+  .qr-full-art{width:min(520px,92vw)}
+  .qr-full-preview-card{max-height:65vh;padding:16px}
 }
 
 /* Print: editing chrome never prints; document workspaces stay
