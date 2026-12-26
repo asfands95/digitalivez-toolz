@@ -72,6 +72,8 @@
 .seo-qr-box canvas,.seo-qr-box svg{max-width:180px;height:auto}
 
 @media(max-width:900px){
+  /* 16px inputs stop iOS Safari auto-zooming on focus. */
+  .seo-input,.seo-textarea,.seo-quick-add select,.seo-field select{font-size:16px}
   .seo-code{max-height:260px;font-size:11px}
   .seo-quick-add{grid-template-columns:1fr}
   .calc-studio.is-mobile-app.is-preview-collapsed .seo-result-card{display:none}

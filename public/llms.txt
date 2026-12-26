@@ -1,14 +1,88 @@
 # Digitalivez Tools
 
-> Free browser-based business calculators, PDF utilities, image and video tools, and website generators for freelancers, small businesses, and independent professionals.
+> Free browser-based business calculators, PDF utilities, image and video tools, design makers, and website generators for freelancers, small businesses, and independent professionals. All 47 tools run in the visitor's browser with no sign-up.
 
 Digitalivez Tools offers practical planning calculators, business document builders, marketing utilities, and browser-based file workflows. Supported calculations and file processing run locally in the visitor's browser. Results are general informational aids and are not financial, accounting, tax, legal, or investment advice.
 
 ## Start here
 
 - [Home](https://tools.digitalivez.com/): Browse featured free tools and business resources.
-- [All tools](https://tools.digitalivez.com/tools): Search the full tool directory.
+- [All tools](https://tools.digitalivez.com/tools): Search the full directory of 47 tools.
 - [Business guides](https://tools.digitalivez.com/guides): Practical guides for planning and pricing.
+
+## Calculators
+
+- [Profit Margin Calculator](https://tools.digitalivez.com/calculators/profit-margin-calculator): Find the share of revenue left after covering product costs.
+- [Markup Calculator](https://tools.digitalivez.com/calculators/markup-calculator): Calculate how much you add to cost to arrive at a selling price.
+- [Break-Even Calculator](https://tools.digitalivez.com/calculators/break-even-calculator): Estimate the unit sales needed to cover fixed costs.
+- [Selling Price Calculator](https://tools.digitalivez.com/calculators/selling-price-calculator): Set a selling price to reach your target profit margin.
+- [Discount Calculator](https://tools.digitalivez.com/calculators/discount-calculator): Calculate the savings and final price after a discount.
+- [Late Payment Fee Calculator](https://tools.digitalivez.com/calculators/late-payment-fee-calculator): Estimate a fixed late fee or simple interest on an overdue balance. Check local rules before charging.
+- [Zakat Calculator](https://tools.digitalivez.com/calculators/zakat-calculator): Calculate zakat on cash, bank savings, gold, silver and business assets against a gold or silver nisab.
+
+## Freelancer tools
+
+- [Freelance Hourly Rate Calculator](https://tools.digitalivez.com/freelancer-tools/freelance-hourly-rate-calculator): Estimate a sustainable hourly rate from income, expenses, and billable time.
+- [Billable Hours Calculator](https://tools.digitalivez.com/freelancer-tools/billable-hours-calculator): Subtract unpaid breaks from your work time to find billable hours.
+- [Work Hours Calculator](https://tools.digitalivez.com/freelancer-tools/work-hours-calculator): Calculate shift duration, including overnight work and unpaid breaks.
+- [Project Pricing Calculator](https://tools.digitalivez.com/freelancer-tools/project-pricing-calculator): Build a project estimate from your hours, rate, and additional costs.
+- [Hourly to Salary Calculator](https://tools.digitalivez.com/freelancer-tools/hourly-to-salary-calculator): Convert an hourly rate into annual, monthly, and weekly pay estimates.
+
+## Business documents
+
+- [Invoice Generator](https://tools.digitalivez.com/business-documents/invoice-generator): Create, preview, and print a clear invoice. Your details stay in this browser.
+- [Quotation Generator](https://tools.digitalivez.com/business-documents/quotation-generator): Prepare a professional estimate for a customer and print or save it as PDF.
+- [Receipt Generator](https://tools.digitalivez.com/business-documents/receipt-generator): Create a printable receipt for a completed customer payment.
+- [Stamp Generator](https://tools.digitalivez.com/business-documents/stamp-generator): Design company stamps and seals with editable text, shapes, ink, and local exports.
+- [Letterhead Maker](https://tools.digitalivez.com/business-documents/letterhead-maker): Design branded company stationery, write a letter, and export editable files.
+
+## Design tools
+
+- [Christmas Card Maker](https://tools.digitalivez.com/design-tools/christmas-card-maker): Create Christmas greeting cards with templates, photos, fonts and ready-made messages; download PNG, JPG, print PDF (5x7/A6), animated GIF or live MP4/WebM, or share directly. No signup, no watermark, photos stay on device.
+- [Ramzan Card Maker](https://tools.digitalivez.com/design-tools/ramzan-card-maker): Create Ramzan (Ramadan) greeting cards in English, Urdu (Nastaliq/Khatati) or Roman Urdu with premium lantern/mosque templates, photos, stickers, duas and ready-made wishes; download PNG, JPG, print PDF (5x7/A6), animated GIF or live MP4/WebM, or share on WhatsApp. No signup, no watermark, photos stay on device. Alias: /design-tools/ramadan-card-maker redirects here.
+- [Eid Card Maker](https://tools.digitalivez.com/design-tools/eid-card-maker): Create Eid ul Fitr and Eid ul Adha greeting cards in English, Urdu or Roman Urdu with premium templates, photos, Eidi/mehndi/bangle stickers and ready-made wishes; download PNG, JPG, print PDF, animated GIF or live MP4/WebM, or share on WhatsApp. No signup, no watermark.
+- [New Year Card Maker](https://tools.digitalivez.com/design-tools/new-year-card-maker): Create Happy New Year 2027 greeting cards with your name, photo or logo, big 2027 numerals and ready-made wishes in English, Urdu and Roman Urdu, including client thank-you cards; download PNG, JPG, print PDF, animated GIF or live MP4/WebM, or share on WhatsApp. No signup, no watermark, photos stay on device.
+
+## PDF tools
+
+- [Merge PDF](https://tools.digitalivez.com/pdf-tools/merge-pdf): Combine multiple PDFs into one document, reorder the source files, preview the result, and download it.
+- [Split PDF](https://tools.digitalivez.com/pdf-tools/split-pdf): Extract selected pages or create a separate PDF for every page, then preview and download the output.
+- [Compress PDF](https://tools.digitalivez.com/pdf-tools/compress-pdf): Reduce PDF size by rendering pages to optimized images at a selected quality, with an actual before-and-after size comparison.
+- [JPG to PDF](https://tools.digitalivez.com/pdf-tools/jpg-to-pdf): Arrange JPG, JPEG, and PNG images into an A4, Letter, or image-sized PDF with configurable orientation and margins.
+- [PDF to JPG](https://tools.digitalivez.com/pdf-tools/pdf-to-jpg): Render selected pages from a PDF as JPG images at a chosen resolution and quality.
+- [Rotate PDF](https://tools.digitalivez.com/pdf-tools/rotate-pdf): Rotate individual PDF pages or apply one rotation to every page, then inspect the modified document.
+- [Add Page Numbers](https://tools.digitalivez.com/pdf-tools/add-page-numbers): Add page numbers at the top or bottom of selected pages with configurable start, size, color, and alignment.
+- [Add Watermark to PDF](https://tools.digitalivez.com/pdf-tools/pdf-watermark): Apply a text or image watermark to all or selected PDF pages with adjustable opacity, size, color, rotation, and position.
+- [PDF editor](https://tools.digitalivez.com/pdf-tools/pdf-editor): Add and adjust text, signatures, shapes, images, and watermarks in the browser.
+
+## Image tools
+
+- [Image Compressor](https://tools.digitalivez.com/image-tools/image-compressor): Compress JPG, PNG, and WebP images to a target size using browser-side JPG or WebP encoding and actual output-size comparisons.
+- [Image Resizer](https://tools.digitalivez.com/image-tools/image-resizer): Resize photos to exact dimensions, including quick passport photo and 1×1 square presets, directly in your browser.
+- [Image Converter](https://tools.digitalivez.com/image-tools/image-converter): Convert multiple images between JPEG, PNG, WebP, and AVIF when the browser supports the selected format.
+- [Image Cropper](https://tools.digitalivez.com/image-tools/image-cropper): Move and resize a persistent crop selection with mouse or touch, choose an aspect ratio, and preview the exact cropped result.
+- [Image to Base64](https://tools.digitalivez.com/image-tools/image-to-base64): Encode an image as Base64 or validate and preview an image decoded from a Base64 string.
+- [Favicon Generator](https://tools.digitalivez.com/image-tools/favicon-generator): Generate standard PNG favicon sizes and an ICO file from your logo, preview the results, and copy HTML tags.
+- [Social Media Image Resizer](https://tools.digitalivez.com/image-tools/social-media-resizer): Prepare an image for common Instagram, Facebook, Pinterest, X, LinkedIn, and YouTube placements.
+- [Background Remover](https://tools.digitalivez.com/image-tools/background-remover): Remove a photo background with AI running in the browser (AI People for portraits, AI HD for products) and download a transparent PNG or WebP.
+- [AI Image Upscaler](https://tools.digitalivez.com/image-tools/image-upscaler): Upscale supported images locally in the browser.
+
+## Video tools
+
+- [Free Online Video Trimmer](https://tools.digitalivez.com/video-tools/video-trimmer): Trim supported video files locally in your browser, phone included.
+- [Video Upscaler](https://tools.digitalivez.com/video-tools/video-upscaler): Upscale videos on phone or desktop with Fast Enhance or AI Quality on WebGPU desktops.
+
+## Marketing tools
+
+- [UTM Link Builder](https://tools.digitalivez.com/marketing-tools/utm-builder): Build campaign URLs with source, medium, and campaign parameters.
+- [QR Code Generator](https://tools.digitalivez.com/marketing-tools/qr-code-generator): Create static QR codes for links, Wi-Fi, contact details, messages, phone numbers, and locations.
+
+## Website and SEO tools
+
+- [Schema Markup Generator](https://tools.digitalivez.com/website-tools/schema-markup-generator): Generate JSON-LD structured data for common Schema.org types using only information you provide.
+- [Robots.txt Generator](https://tools.digitalivez.com/website-tools/robots-txt-generator): Generate crawler instructions from user-provided rules.
+- [Sitemap XML Generator](https://tools.digitalivez.com/website-tools/sitemap-xml-generator): Generate an XML sitemap from user-provided page URLs.
+- [LLMs.txt Generator](https://tools.digitalivez.com/website-tools/llms-txt-generator): Create an AI-readable site index from user-provided content and links.
 
 ## Tool directories
 
@@ -16,29 +90,12 @@ Digitalivez Tools offers practical planning calculators, business document build
 - [Pricing calculators](https://tools.digitalivez.com/pricing-calculators): Selling prices, discounts, markup, and margin planning.
 - [Freelancer tools](https://tools.digitalivez.com/freelancer-tools): Hourly rates, billable hours, project pricing, and pay estimates.
 - [Business documents](https://tools.digitalivez.com/business-documents): Create invoices, quotations, receipts, company stamps, and letterheads.
-- [Stamp Generator](https://tools.digitalivez.com/business-documents/stamp-generator): Design company stamps and seals with editable text, shapes, ink, and local exports.
 - [Design tools](https://tools.digitalivez.com/design-tools): Free browser-based design makers with clean previews and downloads.
-- [Christmas Card Maker](https://tools.digitalivez.com/design-tools/christmas-card-maker): Create Christmas greeting cards with templates, photos, fonts and ready-made messages; download PNG, JPG, print PDF (5x7/A6), animated GIF or live MP4/WebM, or share directly. No signup, no watermark, photos stay on device.
-- [Ramzan Card Maker](https://tools.digitalivez.com/design-tools/ramzan-card-maker): Create Ramzan (Ramadan) greeting cards in English, Urdu (Nastaliq/Khatati) or Roman Urdu with premium lantern/mosque templates, photos, stickers, duas and ready-made wishes; download PNG, JPG, print PDF (5x7/A6), animated GIF or live MP4/WebM, or share on WhatsApp. No signup, no watermark, photos stay on device. Alias: /design-tools/ramadan-card-maker redirects here.
-- [Eid Card Maker](https://tools.digitalivez.com/design-tools/eid-card-maker): Create Eid ul Fitr and Eid ul Adha greeting cards in English, Urdu or Roman Urdu with premium templates, photos, Eidi/mehndi/bangle stickers and ready-made wishes; download PNG, JPG, print PDF, animated GIF or live MP4/WebM, or share on WhatsApp. No signup, no watermark.
-- [New Year Card Maker](https://tools.digitalivez.com/design-tools/new-year-card-maker): Create Happy New Year 2027 greeting cards with your name, photo or logo, big 2027 numerals and ready-made wishes in English, Urdu and Roman Urdu, including client thank-you cards; download PNG, JPG, print PDF, animated GIF or live MP4/WebM, or share on WhatsApp. No signup, no watermark, photos stay on device.
-- [Zakat Calculator](https://tools.digitalivez.com/calculators/zakat-calculator): Calculate zakat on cash, bank savings, gold, silver and business assets against a gold or silver nisab.
-- [Letterhead Maker](https://tools.digitalivez.com/business-documents/letterhead-maker): Design branded company stationery, write a letter, and export editable files.
 - [PDF tools](https://tools.digitalivez.com/pdf-tools): Edit, watermark, rotate, merge, split, compress, and convert PDFs locally.
-- [PDF editor](https://tools.digitalivez.com/pdf-tools/pdf-editor): Add and adjust text, signatures, shapes, images, and watermarks in the browser.
 - [Image tools](https://tools.digitalivez.com/image-tools): Resize, compress, convert, crop, and enhance images.
 - [Video tools](https://tools.digitalivez.com/video-tools): Browser-based video editing and enhancement utilities.
 - [Website and SEO tools](https://tools.digitalivez.com/website-tools): Generate schema markup, robots rules, XML sitemaps, and llms.txt files.
 - [Marketing tools](https://tools.digitalivez.com/marketing-tools): Create campaign URLs and QR codes.
-- [QR Code Generator](https://tools.digitalivez.com/marketing-tools/qr-code-generator): Create static QR codes for links, Wi-Fi, contact details, messages, phone numbers, and locations.
-- [UTM Link Builder](https://tools.digitalivez.com/marketing-tools/utm-builder): Build campaign URLs with source, medium, and campaign parameters.
-- [Video Trimmer](https://tools.digitalivez.com/video-tools/video-trimmer): Trim supported video files locally in a desktop browser.
-- [AI Image Upscaler](https://tools.digitalivez.com/image-tools/image-upscaler): Upscale supported images locally in the browser.
-- [AI Video Upscaler](https://tools.digitalivez.com/video-tools/video-upscaler): Upscale supported video frames locally in a desktop browser.
-- [Background Remover](https://tools.digitalivez.com/image-tools/background-remover): Remove a flat background colour locally in the browser and download a transparent PNG.
-- [Robots.txt Generator](https://tools.digitalivez.com/website-tools/robots-txt-generator): Generate crawler instructions from user-provided rules.
-- [Sitemap XML Generator](https://tools.digitalivez.com/website-tools/sitemap-xml-generator): Generate an XML sitemap from user-provided page URLs.
-- [LLMs.txt Generator](https://tools.digitalivez.com/website-tools/llms-txt-generator): Create an AI-readable site index from user-provided content and links.
 
 ## Important pages
 

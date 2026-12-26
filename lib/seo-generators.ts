@@ -46,6 +46,18 @@ export const markdownText = (value: string): string =>
 export const slugify = (value: string): string =>
   value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 
+export const isValidDateOnly = (value: string): boolean => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
+  if (!match) return false
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  return date.getUTCFullYear() === Number(match[1]) && date.getUTCMonth() === Number(match[2]) - 1 && date.getUTCDate() === Number(match[3])
+}
+
+const csvCell = (value: string): string => `"${value.replace(/"/g, '""')}"`
+const markdownLinkUrl = (value: string): string => value.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29')
+const escapeHtmlText = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
 export const formatUtmValue = (value: string, lowercase: boolean, hyphens: boolean): string => {
   let formatted = value.trim()
   if (lowercase) formatted = formatted.toLowerCase()
@@ -101,7 +113,7 @@ export function evaluateRobots(text: string, path: string, userAgent: string): R
   }
   saveGroup()
   const normalizedAgent = userAgent.toLowerCase()
-  const specific = groups.filter(item => item.agents.some(agent => agent !== '*' && normalizedAgent.includes(agent)))
+  const specific = groups.filter(item => item.agents.some(agent => agent !== '*' && normalizedAgent === agent))
   const applicable = specific.length ? specific : groups.filter(item => item.agents.includes('*'))
   const matches = applicable.flatMap(item => item.rules).filter(rule => {
     const anchored = rule.pattern.endsWith('$')
@@ -207,12 +219,14 @@ function buildSchema(v: Record<string, string>): SeoOutput {
     if ((v.logo ?? '').trim() && ['Organization', 'LocalBusiness', 'WebSite'].includes(type)) schema.logo = v.logo.trim()
     const sameAs = lines(v.sameAs).filter(validUrl)
     if (sameAs.length && ['Organization', 'LocalBusiness', 'Person', 'WebSite'].includes(type)) schema.sameAs = sameAs
-    if (lines(v.sameAs).length > sameAs.length) checks.push(check('warn', 'Some sameAs lines were skipped — each must be a valid profile URL.'))
+    if (['Organization', 'LocalBusiness', 'Person', 'WebSite'].includes(type) && lines(v.sameAs).length > sameAs.length) checks.push(check('warn', 'Some sameAs lines were skipped — each must be a valid profile URL.'))
     if (isArticle) {
       if ((v.author ?? '').trim()) schema.author = { '@type': 'Person', name: v.author.trim() }
       if ((v.publisher ?? '').trim()) schema.publisher = { '@type': 'Organization', name: v.publisher.trim() }
-      if (v.datePublished) schema.datePublished = v.datePublished
-      if (v.dateModified) schema.dateModified = v.dateModified
+      if (v.datePublished && isValidDateOnly(v.datePublished)) schema.datePublished = v.datePublished
+      else if (v.datePublished) checks.push(check('error', 'Publication date must be a real calendar date (YYYY-MM-DD).'))
+      if (v.dateModified && isValidDateOnly(v.dateModified)) schema.dateModified = v.dateModified
+      else if (v.dateModified) checks.push(check('error', 'Modified date must be a real calendar date (YYYY-MM-DD).'))
       if (!name) checks.push(check('error', 'Add an accurate article headline before using this markup.'))
       if (!v.datePublished) checks.push(check('warn', 'Add the publication date — articles are expected to carry datePublished.'))
       if (v.datePublished && v.dateModified && v.dateModified < v.datePublished) {
@@ -235,12 +249,15 @@ function buildSchema(v: Record<string, string>): SeoOutput {
       if ((v.brand ?? '').trim()) schema.brand = { '@type': 'Brand', name: v.brand.trim() }
       if ((v.sku ?? '').trim()) schema.sku = v.sku.trim()
       const price = Number(v.price)
-      if ((v.price ?? '').trim() && Number.isFinite(price) && price >= 0) {
+      const currencyValid = /^[A-Za-z]{3}$/.test((v.currency ?? '').trim())
+      const availabilityValid = /^https:\/\/schema\.org\/(InStock|OutOfStock|PreOrder|BackOrder|Discontinued|SoldOut|LimitedAvailability|OnlineOnly|InStoreOnly)$/.test(v.availability || '')
+      if ((v.price ?? '').trim() && Number.isFinite(price) && price >= 0 && currencyValid) {
         schema.offers = {
           '@type': 'Offer', price, priceCurrency: (v.currency || 'USD').trim().toUpperCase(),
-          availability: v.availability || 'https://schema.org/InStock',
+          ...(availabilityValid ? { availability: v.availability } : {}),
           ...(url ? { url } : {}),
         }
+        if (!availabilityValid) checks.push(check('warn', 'Availability was not a schema.org value and was left out.'))
       }
       if (!name || !(v.image ?? '').trim() || !(v.price ?? '').trim() || !Number.isFinite(price) || price < 0 || !/^[A-Za-z]{3}$/.test(v.currency ?? '')) {
         checks.push(check('error', 'Product markup needs an accurate name, image URL, non-negative price and a 3-letter currency code.'))
@@ -257,12 +274,16 @@ function buildSchema(v: Record<string, string>): SeoOutput {
       if ((v.country ?? '').trim()) address.addressCountry = v.country.trim()
       if (Object.keys(address).length) schema.address = { '@type': 'PostalAddress', ...address }
       if (type === 'LocalBusiness' && !name) checks.push(check('error', 'Add the actual business name before using this markup.'))
+      if (type === 'Organization' && !name) checks.push(check('error', 'Add the organization name before using this markup.'))
       if (type === 'LocalBusiness' && !Object.keys(address).length && !(v.telephone ?? '').trim()) {
         checks.push(check('warn', 'Add an address or telephone so the business can be identified.'))
       }
     }
     if (type === 'LocalBusiness') {
       const lat = Number(v.lat); const lng = Number(v.lng)
+      if (Boolean((v.lat ?? '').trim()) !== Boolean((v.lng ?? '').trim())) {
+        checks.push(check('error', 'Latitude and longitude must be entered together — one on its own was left out.'))
+      }
       if ((v.lat ?? '').trim() && (v.lng ?? '').trim()) {
         if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
           schema.geo = { '@type': 'GeoCoordinates', latitude: lat, longitude: lng }
@@ -271,6 +292,12 @@ function buildSchema(v: Record<string, string>): SeoOutput {
       if ((v.priceRange ?? '').trim()) schema.priceRange = v.priceRange.trim()
       const hours = lines(v.openingHours)
       if (hours.length) schema.openingHours = hours
+      if (hours.some(item => !/^(Mo|Tu|We|Th|Fr|Sa|Su)(-(Mo|Tu|We|Th|Fr|Sa|Su))?(,(Mo|Tu|We|Th|Fr|Sa|Su)(-(Mo|Tu|We|Th|Fr|Sa|Su))?)*\s+\d{2}:\d{2}-\d{2}:\d{2}$/.test(item))) {
+        checks.push(check('warn', 'Opening hours should look like Mo-Fr 08:00-18:00 (one range per line).'))
+      }
+    }
+    if ((type === 'WebSite' || type === 'WebPage') && !name) {
+      checks.push(check('error', `Add the ${type === 'WebSite' ? 'website' : 'page'} name before using this markup.`))
     }
     if (type === 'Service') {
       if ((v.serviceType ?? '').trim()) schema.serviceType = v.serviceType.trim()
@@ -286,8 +313,10 @@ function buildSchema(v: Record<string, string>): SeoOutput {
       if (!name) checks.push(check('error', 'Add the person’s name before using this markup.'))
     }
     if (type === 'Event') {
-      if (v.eventStart) schema.startDate = v.eventStart
-      if (v.eventEnd) schema.endDate = v.eventEnd
+      if (v.eventStart && !Number.isNaN(Date.parse(v.eventStart))) schema.startDate = v.eventStart
+      else if (v.eventStart) checks.push(check('error', 'Event start must be a real date/time.'))
+      if (v.eventEnd && !Number.isNaN(Date.parse(v.eventEnd))) schema.endDate = v.eventEnd
+      else if (v.eventEnd) checks.push(check('error', 'Event end must be a real date/time.'))
       if ((v.eventLocation ?? '').trim()) schema.location = { '@type': 'Place', name: v.eventLocation.trim() }
       if (!name) checks.push(check('error', 'Add the event name before using this markup.'))
       if (!v.eventStart) checks.push(check('error', 'Add the event start date/time.'))
@@ -299,11 +328,14 @@ function buildSchema(v: Record<string, string>): SeoOutput {
       if ((v.eventLocation ?? '').trim()) {
         schema.jobLocation = { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: v.eventLocation.trim() } }
       }
-      if (v.datePublished) schema.datePosted = v.datePublished
-      if (v.validThrough) schema.validThrough = v.validThrough
-      if ((v.employmentType ?? '').trim()) schema.employmentType = v.employmentType.trim()
+      if (v.datePublished && isValidDateOnly(v.datePublished)) schema.datePosted = v.datePublished
+      else if (v.datePublished) checks.push(check('error', 'Date posted must be a real calendar date (YYYY-MM-DD).'))
+      if (v.validThrough && isValidDateOnly(v.validThrough)) schema.validThrough = v.validThrough
+      else if (v.validThrough) checks.push(check('error', 'Valid-through must be a real calendar date (YYYY-MM-DD).'))
+      if (['FULL_TIME', 'PART_TIME', 'CONTRACTOR', 'TEMPORARY', 'INTERN', 'VOLUNTEER', 'PER_DIEM', 'OTHER'].includes((v.employmentType ?? '').trim())) schema.employmentType = v.employmentType.trim()
+      else if ((v.employmentType ?? '').trim()) checks.push(check('warn', 'Employment type was not a schema.org value (REMOTE is a location type, not an employment type) and was left out.'))
       const salary = Number(v.salary)
-      if ((v.salary ?? '').trim() && Number.isFinite(salary) && salary > 0) {
+      if ((v.salary ?? '').trim() && Number.isFinite(salary) && salary > 0 && /^[A-Za-z]{3}$/.test((v.salaryCurrency ?? '').trim())) {
         schema.baseSalary = {
           '@type': 'MonetaryAmount', currency: (v.salaryCurrency || 'USD').trim().toUpperCase(),
           value: { '@type': 'QuantitativeValue', value: salary, unitText: 'MONTH' },
@@ -312,16 +344,18 @@ function buildSchema(v: Record<string, string>): SeoOutput {
       if (!name) checks.push(check('error', 'Add the job title (name) before using this markup.'))
       if (!(v.description ?? '').trim()) checks.push(check('error', 'Job postings need a full description.'))
       if (!v.datePublished) checks.push(check('warn', 'Add the date posted.'))
+      if ((v.salary ?? '').trim() && !/^[A-Za-z]{3}$/.test((v.salaryCurrency ?? '').trim())) checks.push(check('error', 'Salary currency must be a 3-letter code such as PKR or USD.'))
     }
     if (type === 'VideoObject') {
-      if (v.uploadDate) schema.uploadDate = v.uploadDate
+      if (v.uploadDate && isValidDateOnly(v.uploadDate)) schema.uploadDate = v.uploadDate
+      else if (v.uploadDate) checks.push(check('error', 'Upload date must be a real calendar date (YYYY-MM-DD).'))
       if ((v.duration ?? '').trim()) schema.duration = v.duration.trim()
       if ((v.contentUrl ?? '').trim()) schema.contentUrl = v.contentUrl.trim()
       if (!name) checks.push(check('error', 'Add the video name before using this markup.'))
       if (!(v.description ?? '').trim()) checks.push(check('error', 'Videos need a description.'))
       if (!(v.image ?? '').trim()) checks.push(check('error', 'Add a thumbnail image URL.'))
       if (!v.uploadDate) checks.push(check('warn', 'Add the upload date.'))
-      if ((v.duration ?? '').trim() && !/^PT(\d+H)?(\d+M)?(\d+S)?$/.test(v.duration.trim())) {
+      if ((v.duration ?? '').trim() && !/^PT(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+(?:\.\d+)?S)?$/.test(v.duration.trim())) {
         checks.push(check('warn', 'Duration should be ISO 8601, e.g. PT5M30S for 5 minutes 30 seconds.'))
       }
     }
@@ -337,7 +371,8 @@ function buildSchema(v: Record<string, string>): SeoOutput {
   }
   if (url && !validUrl(url)) checks.push(check('error', 'The page URL must be a valid HTTP or HTTPS URL.'))
   if ((v.image ?? '').trim() && !validUrl(v.image)) checks.push(check('error', 'The image URL must be a valid HTTP or HTTPS URL.'))
-  if ((v.logo ?? '').trim() && !validUrl(v.logo)) checks.push(check('error', 'The logo URL must be a valid HTTP or HTTPS URL.'))
+  if ((v.logo ?? '').trim() && !validUrl(v.logo) && ['Organization', 'LocalBusiness', 'WebSite'].includes(type)) checks.push(check('error', 'The logo URL must be a valid HTTP or HTTPS URL.'))
+  if (type === 'VideoObject' && (v.contentUrl ?? '').trim() && !validUrl(v.contentUrl)) checks.push(check('error', 'The video file URL must be a valid HTTP or HTTPS URL.'))
   if ((v.email ?? '').trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) {
     checks.push(check('warn', 'That email address does not look complete.'))
   }
@@ -362,7 +397,7 @@ function buildSchema(v: Record<string, string>): SeoOutput {
     rows: Object.keys(schema).filter(key => key !== '@context' && key !== '@type')
       .map(key => ({ label: key, value: typeof schema[key] === 'object' ? 'nested object / list' : String(schema[key]).slice(0, 60) })),
     variants: [
-      { label: 'Copy <script> tag', text: `<script type="application/ld+json">\n${text}\n</script>` },
+      { label: 'Copy <script> tag', text: `<script type="application/ld+json">\n${text.replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')}\n</script>` },
       { label: 'Copy minified JSON', text: JSON.stringify(schema) },
     ],
     summary: `Schema Markup Generator: ${type} JSON-LD with ${propertyCount} properties, generated free at tools.digitalivez.com.`,
@@ -377,7 +412,9 @@ function buildSchema(v: Record<string, string>): SeoOutput {
 function buildRobots(v: Record<string, string>): SeoOutput {
   const checks: SeoCheck[] = []
   const rules = (v.rules ?? '').split(/\r?\n/).filter(line => !/^\s*sitemap\s*:/i.test(line)).join('\n').trim()
-  const sitemapLines = lines(v.sitemaps)
+  const sitemapsFromRules = (v.rules ?? '').split(/\r?\n/)
+    .map(line => /^\s*sitemap\s*:\s*(.+)$/i.exec(line)?.[1]?.trim() ?? '').filter(Boolean)
+  const sitemapLines = [...new Set([...lines(v.sitemaps), ...sitemapsFromRules])]
   const validSitemaps = sitemapLines.filter(validUrl)
   if (sitemapLines.length > validSitemaps.length) {
     checks.push(check('error', 'Every sitemap line must be an absolute HTTP or HTTPS URL. Invalid lines are left out.'))
@@ -464,18 +501,24 @@ function buildSitemap(v: Record<string, string>): SeoOutput {
   const baseUrl = (v.baseUrl ?? '').trim()
   const entries: { loc: string; priority?: string; changefreq?: string; lastmod?: string }[] = []
   const invalid: string[] = []
-  let fixedRelative = 0; let stripped = 0
+  let fixedRelative = 0; let stripped = 0; let fragmentsRemoved = 0
+  if (baseUrl && !validUrl(baseUrl)) checks.push(check('error', 'Base URL must be an absolute HTTP or HTTPS URL — relative paths cannot be completed without it.'))
+  const baseHost = baseUrl && validUrl(baseUrl) ? new URL(baseUrl).host : ''
   for (const line of rawLines) {
     const [rawLoc, rawPriority, rawChangefreq, rawLastmod] = splitPipe(line)
     let candidate = rawLoc
     if (!validUrl(candidate) && baseUrl && validUrl(baseUrl)) {
       try {
-        candidate = new URL(rawLoc.startsWith('/') ? rawLoc : `/${rawLoc}`, baseUrl).href
+        // Treat the base as a directory: https://example.com/blog + post-1
+        // means /blog/post-1; a leading / still means the site root.
+        const directoryBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`
+        candidate = new URL(rawLoc, directoryBase).href
         if (validUrl(candidate)) fixedRelative += 1
       } catch { /* stays invalid */ }
     }
     if (!validUrl(candidate)) { invalid.push(rawLoc); continue }
     const parsed = new URL(candidate)
+    if (parsed.hash) fragmentsRemoved += 1
     parsed.hash = ''
     if (v.forceHttps === '1' && parsed.protocol === 'http:') parsed.protocol = 'https:'
     if (v.stripTracking === '1') {
@@ -489,7 +532,7 @@ function buildSitemap(v: Record<string, string>): SeoOutput {
     const priority = (rawPriority || (v.includePriority === '1' ? v.priority : '') || '').trim()
     if (priority) {
       const numeric = Number(priority)
-      if (Number.isFinite(numeric) && numeric >= 0 && numeric <= 1) entry.priority = String(Math.round(numeric * 10) / 10)
+      if (Number.isFinite(numeric) && numeric >= 0 && numeric <= 1) entry.priority = String(numeric)
       else checks.push(check('warn', `Priority “${priority}” for ${parsed.pathname} is outside 0.0–1.0 and was left out.`))
     }
     const changefreq = (rawChangefreq || (v.includeChangefreq === '1' ? v.changefreq : '') || '').trim().toLowerCase()
@@ -499,8 +542,12 @@ function buildSitemap(v: Record<string, string>): SeoOutput {
     }
     const lastmod = (rawLastmod || v.lastmod || '').trim()
     if (lastmod) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(lastmod)) entry.lastmod = lastmod
-      else checks.push(check('warn', `Lastmod “${lastmod}” should be YYYY-MM-DD and was left out.`))
+      if (isValidDateOnly(lastmod)) {
+        entry.lastmod = lastmod
+        if (lastmod > new Date().toISOString().slice(0, 10)) {
+          checks.push(check('warn', `Lastmod ${lastmod} for ${parsed.pathname} is in the future — search engines may ignore it.`))
+        }
+      } else checks.push(check('warn', `Lastmod “${lastmod}” is not a real YYYY-MM-DD date and was left out.`))
     }
     entries.push(entry)
   }
@@ -535,6 +582,10 @@ function buildSitemap(v: Record<string, string>): SeoOutput {
   if (fixedRelative) checks.push(check('ok', `${fixedRelative} relative path${fixedRelative === 1 ? '' : 's'} completed using your base URL.`))
   if (stripped) checks.push(check('ok', `Tracking parameters (utm_*, gclid…) stripped from ${stripped} URL${stripped === 1 ? '' : 's'} so canonical pages are listed.`))
   if (hosts.size > 1) checks.push(check('warn', `URLs span ${hosts.size} hosts (${[...hosts].slice(0, 3).join(', ')}…). A sitemap should normally list one host — the one it is hosted on.`))
+  if (baseHost && [...hosts].some(host => host !== baseHost)) {
+    checks.push(check('warn', `Some URLs are not on your base host (${baseHost}). A sitemap should list the host it is hosted on — check protocol-relative //… lines.`))
+  }
+  if (fragmentsRemoved) checks.push(check('ok', `#fragment parts removed from ${fragmentsRemoved} URL${fragmentsRemoved === 1 ? '' : 's'} — sitemaps list pages, not anchors.`))
   if (omitted) checks.push(check('error', `${omitted} URL${omitted === 1 ? '' : 's'} omitted to respect the 50,000-URL / 50 MB sitemap limit. Split into multiple sitemaps with an index.`))
   if (v.lastmod && /^\d{4}-\d{2}-\d{2}$/.test(v.lastmod) && v.lastmod > new Date().toISOString().slice(0, 10)) {
     checks.push(check('warn', 'Lastmod is in the future — search engines may ignore it. Use the real last-change date.'))
@@ -563,7 +614,7 @@ function buildSitemap(v: Record<string, string>): SeoOutput {
       { label: 'Copy URL list (plain)', text: urls.map(entry => entry.loc).join('\n') },
       {
         label: 'Download URL list CSV', filename: 'sitemap-urls.csv',
-        text: ['url,lastmod,changefreq,priority', ...urls.map(entry => [entry.loc, entry.lastmod ?? '', entry.changefreq ?? '', entry.priority ?? ''].join(','))].join('\n'),
+        text: ['url,lastmod,changefreq,priority', ...urls.map(entry => [entry.loc, entry.lastmod ?? '', entry.changefreq ?? '', entry.priority ?? ''].map(csvCell).join(','))].join('\n'),
       },
     ],
     summary: `Sitemap XML Generator: ${included.length} URLs in a ${(bytes / 1024).toFixed(1)} KB sitemap.xml, generated free at tools.digitalivez.com.`,
@@ -580,11 +631,12 @@ function llmsLinkLine(line: string): { markdown: string; valid: boolean; url: st
   // Title | URL | description  OR  URL | description
   if (parts.length >= 2 && validUrl(parts[1])) {
     const description = parts.slice(2).join(' | ')
-    return { markdown: `- [${markdownText(parts[0])}](${parts[1]})${description ? `: ${markdownText(description)}` : ''}`, valid: true, url: parts[1] }
+    const title = parts[0] || new URL(parts[1]).hostname + new URL(parts[1]).pathname
+    return { markdown: `- [${markdownText(title)}](${markdownLinkUrl(parts[1])})${description ? `: ${markdownText(description)}` : ''}`, valid: true, url: parts[1] }
   }
   if (validUrl(parts[0])) {
     const description = parts.slice(1).join(' | ')
-    return { markdown: `- [${markdownText(parts[0])}](${parts[0]})${description ? `: ${markdownText(description)}` : ''}`, valid: true, url: parts[0] }
+    return { markdown: `- [${markdownText(parts[0])}](${markdownLinkUrl(parts[0])})${description ? `: ${markdownText(description)}` : ''}`, valid: true, url: parts[0] }
   }
   return { markdown: `- ${markdownText(parts.join(' | '))}`, valid: false, url: '' }
 }
@@ -624,6 +676,12 @@ function buildLlms(v: Record<string, string>): SeoOutput {
   ].filter(Boolean).join('\n\n')
   const text = v.useEdited === '1' && (v.edited ?? '').trim() ? v.edited : generated
 
+  const editedMode = v.useEdited === '1' && (v.edited ?? '').trim().length > 0
+  if (editedMode) {
+    if (!/^#\s+\S/m.test(text)) checks.push(check('error', 'Your edited llms.txt needs an H1 heading: # Website name.'))
+    if (!/^>\s+\S/m.test(text)) checks.push(check('warn', 'Add a > blockquote summary under the H1 — AI tools read it first.'))
+    if (!/- \[[^\]]+\]\(https?:\/\/[^)]+\)/.test(text)) checks.push(check('warn', 'No Markdown links found — add your important pages as - [Title](https://…).'))
+  } else {
   if (!name) checks.push(check('error', 'Add your website name — it becomes the H1 heading.'))
   if (!description) checks.push(check('warn', 'Add a one or two sentence description — it becomes the blockquote summary AI tools read first.'))
   if (url && !validUrl(url)) checks.push(check('error', 'Website URL must be an absolute HTTP or HTTPS URL.'))
@@ -631,8 +689,10 @@ function buildLlms(v: Record<string, string>): SeoOutput {
   if (invalidLinks) checks.push(check('error', `${invalidLinks} link line${invalidLinks === 1 ? '' : 's'} without a valid URL shown as plain text — use Title | https://… | description.`))
   if (duplicateLinks) checks.push(check('warn', `${duplicateLinks} duplicate link${duplicateLinks === 1 ? '' : 's'} — keep each page once.`))
   if (privateLinks) checks.push(check('warn', 'Some links look like admin/login/private pages. Only list public pages you want quoted.'))
-  if (v.useEdited === '1') checks.push(check('ok', 'You are editing the output manually. Reset to the generated draft any time in Check.'))
-  else if (!checks.some(item => item.level === 'error')) checks.unshift(check('ok', 'Generated only from your entries. Upload as llms.txt at your domain root.'))
+  }
+  if (editedMode) {
+    if (!checks.some(item => item.level === 'error')) checks.unshift(check('ok', 'You are editing the output manually. Reset to the generated draft any time in Check.'))
+  } else if (!checks.some(item => item.level === 'error')) checks.unshift(check('ok', 'Generated only from your entries. Upload as llms.txt at your domain root.'))
   checks.push(check('warn', 'Llms.txt is an emerging convention, not a formal standard or ranking factor. It does not guarantee AI citations or visibility.'))
 
   const words = text.split(/\s+/).filter(Boolean).length
@@ -697,7 +757,7 @@ function buildUtm(v: Record<string, string>): SeoOutput {
     const kept = [...new URL(destination).searchParams.keys()].filter(key => !(UTM_PARAMETERS as readonly string[]).includes(key))
     if (kept.length) checks.push(check('ok', `Existing non-UTM parameter${kept.length === 1 ? '' : 's'} preserved: ${kept.join(', ')}.`))
   }
-  const rawValues = [v.source, v.medium, v.campaign, v.term, v.content].filter(Boolean).join(' ')
+  const rawValues = [v.source, v.medium, v.campaign, v.term, v.content, v.id, v.sourcePlatform, v.creativeFormat, v.marketingTactic].filter(Boolean).join(' ')
   if (v.lowercase !== '1' && /[A-Z]/.test(rawValues)) {
     checks.push(check('warn', 'Uppercase letters split analytics reports (Email ≠ email). Lowercase formatting is recommended.'))
   }
@@ -710,7 +770,9 @@ function buildUtm(v: Record<string, string>): SeoOutput {
   }
 
   const bulkDestinations = lines(v.bulkUrls)
-  const bulkValid = bulkDestinations.filter(validUrl)
+  const bulkValid = [...new Set(bulkDestinations.filter(validUrl))]
+  const bulkDuplicates = bulkDestinations.filter(validUrl).length - bulkValid.length
+  if (bulkDuplicates) checks.push(check('warn', `${bulkDuplicates} duplicate bulk destination${bulkDuplicates === 1 ? '' : 's'} removed.`))
   const bulkLinks = requiredReady ? bulkValid.map(item => buildUtmUrl(item, v)) : []
   if (bulkDestinations.length > bulkValid.length) {
     checks.push(check('warn', `${bulkDestinations.length - bulkValid.length} bulk destination${bulkDestinations.length - bulkValid.length === 1 ? '' : 's'} invalid and skipped.`))
@@ -721,11 +783,13 @@ function buildUtm(v: Record<string, string>): SeoOutput {
     : []
   const variants: SeoVariant[] = []
   if (generated) {
-    const paramsOnly = generated.includes('?') ? generated.slice(generated.indexOf('?')) : ''
+    const utmParams = [...new URL(generated).searchParams.entries()]
+      .filter(([key]) => (UTM_PARAMETERS as readonly string[]).includes(key))
+    const paramsOnly = utmParams.length ? `?${new URLSearchParams(utmParams).toString()}` : ''
     variants.push(
       { label: 'Copy parameters only', text: paramsOnly },
-      { label: 'Copy Markdown link', text: `[${formatUtmValue(v.campaign ?? '', v.lowercase === '1', v.hyphens === '1') || 'Campaign link'}](${generated})` },
-      { label: 'Copy HTML link', text: `<a href="${escapeXml(generated)}">${markdownText(v.campaign ?? 'Campaign link')}</a>` },
+      { label: 'Copy Markdown link', text: `[${markdownText(formatUtmValue(v.campaign ?? '', v.lowercase === '1', v.hyphens === '1') || 'Campaign link')}](${markdownLinkUrl(generated)})` },
+      { label: 'Copy HTML link', text: `<a href="${escapeXml(generated)}">${escapeHtmlText((v.campaign ?? '').trim() || 'Campaign link')}</a>` },
     )
   }
   if (bulkLinks.length) {
