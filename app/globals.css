@@ -993,3 +993,13 @@ body:has(.doc-full-preview) .receipt-output,body:has(.doc-full-preview) .quotati
   .quotation-studio.is-panel-expanded .quotation-workspace,
   .receipt-studio.is-panel-expanded .receipt-workspace{display:block}
 }
+
+/* Tool module first (owner standard 2026-12-26): breadcrumb, dedicated
+   28px desktop / 20px mobile gap, tool module, then all text/content.
+   Applies to every tool page; studio shells already carry the same gap. */
+.inner-main>.breadcrumbs~:is(.calc-studio,.calculator-box,.website-generator,.document-layout,.video-trimmer,.upscale-workspace,.premium-greeting-studio,.stamp-studio,.letterhead-studio,.qr-studio,.receipt-studio,.quotation-studio,.invoice-studio,.img-studio,.pdf-studio,.file-tool-loading){margin-top:28px}
+.inner-main>.tool-page-head{margin-top:28px}
+@media(max-width:900px){
+.inner-main>.breadcrumbs~:is(.calc-studio,.calculator-box,.website-generator,.document-layout,.video-trimmer,.upscale-workspace,.premium-greeting-studio,.stamp-studio,.letterhead-studio,.qr-studio,.receipt-studio,.quotation-studio,.invoice-studio,.img-studio,.pdf-studio,.file-tool-loading){margin-top:20px}
+.inner-main>.tool-page-head{margin-top:20px}
+}
