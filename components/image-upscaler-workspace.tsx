@@ -54,6 +54,8 @@ export function ImageUpscalerWorkspace() {
   const rawResultRef = useRef<ImageBitmap | null>(null)
   const encodedKeyRef = useRef('')
   const [panel, setPanel] = useState('upload')
+  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number } | undefined>()
+  const focusPanel = (panelId: string) => { setPanel(panelId); setFocusRequest({ panelId, nonce: Date.now() }) }
   const [watermark, setWatermark] = useState<WatermarkValue>(() => defaultWatermark({ opacity: 35 }))
   const [shapes, setShapes] = useState<ShapeAnnotation[]>([])
   const [selectedShape, setSelectedShape] = useState<string | null>(null)
@@ -147,7 +149,8 @@ export function ImageUpscalerWorkspace() {
       setFactor(2)
       setCompare(50)
       setZoom(1)
-      setStatus('Image ready. Choose AI Quality or Fast Enhance, then start processing.')
+      setStatus('Image ready. Step 2: check the selected mode, then tap Start Enhance below.')
+      focusPanel('enhance')
       // Preload the model/runtime now so Enhance starts inference immediately,
       // unless the user asked the browser to save data (metered mobile).
       const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
@@ -305,7 +308,7 @@ export function ImageUpscalerWorkspace() {
       setBackendThreads(enhanced.threads)
       setElapsed((performance.now() - started) / 1000)
       setStatus(`${mode === 'ai' ? 'AI enhancement' : 'Fast Enhance'} complete. The ${factor}× image is ready to download.`)
-      setPanel('export')
+      focusPanel('export')
       setCompare(50)
     } catch (cause) {
       bitmap?.close()
@@ -354,11 +357,11 @@ export function ImageUpscalerWorkspace() {
   const factorCanRun = supportedFactor(factor)
 
   const panels = [
-    { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
-    { id: 'enhance', label: 'Enhance', icon: <SlidersHorizontal size={18} /> },
+    { id: 'upload', label: '1 Upload', icon: <Upload size={18} /> },
+    { id: 'enhance', label: '2 Enhance', icon: <SlidersHorizontal size={18} /> },
+    { id: 'export', label: '3 Download', icon: <Download size={18} /> },
     { id: 'watermark', label: 'Watermark', icon: <Stamp size={18} /> },
     { id: 'shapes', label: 'Shapes', icon: <Shapes size={18} /> },
-    { id: 'export', label: 'Export', icon: <Download size={18} /> },
   ]
   const watermarkOverlay = hasWatermark(watermark) && <WatermarkOverlay value={watermark} onChange={setWatermark} onDelete={() => setWatermark({ ...watermark, text: '', image: '' })} color="#ffffff" ghost={Boolean(resultUrl)} />
   const changeShapes = (next: ShapeAnnotation[], selected: string | null) => { setShapes(next); setSelectedShape(selected) }
@@ -400,9 +403,19 @@ export function ImageUpscalerWorkspace() {
       onPanelChange={setPanel}
       progressActive={processing}
       progressPanelId="export"
+      focusRequest={focusRequest}
+      hideStepNav
+      panelFooter={file ? <>
+        {processing
+          ? <button type="button" className="img-primary" disabled><LoaderCircle size={16} className="upscale-spinner" /> Enhancing… watch progress above</button>
+          : resultUrl
+            ? <button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Step 3 · Download enhanced image</button>
+            : <button type="button" className="img-primary" onClick={() => void startUpscaling()} disabled={!factorCanRun}><Sparkles size={16} /> Start Enhance {factor}× · {mode === 'ai' ? 'AI Quality' : 'Fast Enhance'}</button>}
+        <small>{processing ? 'Keep this tab open. You can cancel in the progress box.' : resultUrl ? 'Done. Download is ready — no need to enhance again.' : 'Tapping a mode only selects it. Nothing starts until you tap Start Enhance.'}</small>
+      </> : undefined}
       headerAction={resultUrl
-        ? <button type="button" className="img-gold-primary" onClick={downloadResult}><Download size={15} /> Download</button>
-        : <button type="button" className="img-gold-primary" onClick={() => void startUpscaling()} disabled={!file || processing || !factorCanRun}><Sparkles size={15} /> {processing ? 'Enhancing…' : `Enhance ${factor}×`}</button>}
+        ? <button type="button" className="img-gold-primary" onClick={() => focusPanel('export')}><Download size={15} /> Download</button>
+        : <button type="button" className="img-gold-primary" onClick={() => focusPanel(file ? 'enhance' : 'upload')}><Sparkles size={15} /> {file ? 'Enhance options' : 'Upload image'}</button>}
       stageLabel={resultUrl ? 'Compare preview' : 'Live preview'}
       stageActions={<>
         {resultUrl && <button type="button" className="img-full-preview-trigger" onClick={() => { setCompare(50); setZoom(1) }} aria-label="Reset comparison"><RotateCcw size={14} /> Reset compare</button>}
@@ -423,16 +436,20 @@ export function ImageUpscalerWorkspace() {
           <small>Decoded and enhanced locally. Fast Enhance needs no download; AI Quality loads a 2.4–4.9 MB model once, only when used.</small>
         </div>
         {file && info && <dl className="img-stats"><div><dt>{file.name}</dt><dd>{info.width.toLocaleString()} × {info.height.toLocaleString()} px · {readableFormat(file)} · {formatBytes(file.size)}</dd></div></dl>}
-        {file && <div className="img-action-row"><button type="button" className="img-primary" onClick={() => setPanel('enhance')}>Enhance settings</button><button type="button" className="img-secondary" onClick={clearImage} disabled={processing}><X size={15} /> Remove image</button></div>}
+        {file && <div className="img-action-row"><button type="button" className="img-primary" onClick={() => focusPanel('enhance')}>Step 2 · Enhance options</button><button type="button" className="img-secondary" onClick={clearImage} disabled={processing}><X size={15} /> Remove image</button></div>}
         <p className="img-note"><ShieldCheck size={14} aria-hidden="true" /> On-device processing. Safety caps on this device for {mode === 'ai' ? 'AI Quality' : 'Fast Enhance'}: input up to {pixelCaps(mode).input / 1_000_000} megapixels, output up to {pixelCaps(mode).output / 1_000_000} megapixels{pixelCaps(mode).mobile ? ' (mobile limit)' : ''}.</p>
       </>}
       {panel === 'enhance' && <>
-        <h3>Enhance settings</h3>
+        <h3>Step 2 · Choose how to enhance</h3>
+        <ol className="enhance-steps" aria-label="Enhance steps"><li className="is-done"><b>1</b> Uploaded</li><li className="is-current"><b>2</b> Choose mode</li><li><b>3</b> Download</li></ol>
+        <p className="img-note"><strong>Recommended mode is already selected for this device.</strong> Tap a card only if you want to change it — tapping does not start anything. Then tap the big Start Enhance button pinned below.</p>
         {!file && <p className="img-note">Choose an image in the Upload panel first.</p>}
-        <ChipGroup label="Enhancement mode" value={mode} onChange={value => chooseMode(value as UpscaleMode)} disabled={processing} options={[
-          { value: 'ai', label: 'AI Quality', detail: gpuProbe && !gpuProbe.available ? 'Real-ESRGAN · CPU here, slow' : 'Real-ESRGAN · best detail' },
-          { value: 'fast', label: 'Fast Enhance', detail: 'Shader sharpen · seconds, no download' },
-        ]} />
+        <div className="enhance-mode-cards" role="radiogroup" aria-label="Enhancement mode">
+          {([
+            { value: 'fast' as UpscaleMode, label: 'Fast Enhance', detail: 'Best for phones and quick results · seconds · no download. Sharpens real detail.' },
+            { value: 'ai' as UpscaleMode, label: 'AI Quality', detail: gpuProbe && !gpuProbe.available ? 'Best detail, but slow on this browser (no WebGPU) · may take minutes.' : 'Best detail · Real-ESRGAN AI · slower, model downloads once.' },
+          ]).map(option => <button key={option.value} type="button" role="radio" aria-checked={mode === option.value} disabled={processing} className={`enhance-mode-card${mode === option.value ? ' is-active' : ''}`} onClick={() => chooseMode(option.value)}><span className="enhance-mode-radio" aria-hidden="true" /><span><strong>{option.label}</strong><small>{option.detail}</small></span>{mode === option.value && <span className="enhance-selected-tag">Selected</span>}</button>)}
+        </div>
         <p className="img-note">{mode === 'ai'
           ? gpuProbe && !gpuProbe.available
             ? 'No WebGPU on this browser, so AI Quality runs on the CPU and can take minutes. Fast Enhance is recommended here.'
@@ -446,7 +463,6 @@ export function ImageUpscalerWorkspace() {
         <p className="img-note">{mode === 'ai' ? 'The model has one fixed enhancement configuration; the quality slider is file encoding only, not a cosmetic AI quality selector.' : 'Fast Enhance parameters are fixed for consistent results; the quality slider is file encoding only.'} PNG keeps transparency; JPG flattens it onto white.</p>
         {info && <dl className="img-stats"><div><dt>Expected size</dt><dd>{(info.width * factor).toLocaleString()} × {(info.height * factor).toLocaleString()} px</dd></div>{estimate && <div><dt>Estimated time</dt><dd>{formatEstimate(estimate)} on this device{mode === 'ai' && gpuProbe && !gpuProbe.available ? ' (CPU mode)' : ''}</dd></div>}</dl>}
         {progressBlock}
-        <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void startUpscaling()} disabled={!file || processing || !factorCanRun}><Sparkles size={16} aria-hidden="true" /> Enhance {factor}×</button></div>
       </>}
       {panel === 'watermark' && <>
         <h3>Watermark</h3>
@@ -457,7 +473,8 @@ export function ImageUpscalerWorkspace() {
         <ShapePackControls shapes={shapes} selectedId={selectedShape} onChange={changeShapes} frameAspect={info ? info.width / Math.max(1, info.height) : 1} note="Shapes are drawn onto the enhanced image before encoding. Changing them updates the download without re-running the AI model. Handles and centre guides never export." />
       </>}
       {panel === 'export' && <>
-        <h3>Export</h3>
+        <h3>Step 3 · Download</h3>
+        <ol className="enhance-steps" aria-label="Enhance steps"><li className="is-done"><b>1</b> Uploaded</li><li className={resultUrl ? 'is-done' : 'is-current'}><b>2</b> Enhance</li><li className={resultUrl ? 'is-current' : ''}><b>3</b> Download</li></ol>
         {progressBlock}
         {!processing && <p className="img-note" aria-live="polite">{status}</p>}
         {resultUrl && resultInfo && info && file && <>
@@ -477,7 +494,7 @@ export function ImageUpscalerWorkspace() {
             <button type="button" className="img-secondary" onClick={clearImage}><Check size={16} aria-hidden="true" /> Process another image</button>
           </div>
         </>}
-        {!resultUrl && !processing && <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void startUpscaling()} disabled={!file || !factorCanRun}><Sparkles size={16} aria-hidden="true" /> Enhance {factor}×</button></div>}
+        {!resultUrl && !processing && <p className="img-note">Not enhanced yet. Tap <strong>Start Enhance</strong> pinned below, or go to Step 2 to change mode.</p>}
       </>}
     </ImageStudioShell>
     {fullPreviewOpen && (resultUrl || sourceUrl) && <ImageFullPreview title="AI Image Upscaler — full preview" caption={resultUrl && resultInfo ? `Enhanced ${resultInfo.width.toLocaleString()} × ${resultInfo.height.toLocaleString()} px with watermark at its true proportions.` : 'Source image with watermark at its true proportions.'} onClose={() => setFullPreviewOpen(false)}>

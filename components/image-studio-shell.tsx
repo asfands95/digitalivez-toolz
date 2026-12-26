@@ -15,7 +15,7 @@ import { useMobileAppShell } from '@/components/mobile-app-shell'
  */
 export type StudioPanelDef = { id: string; label: string; icon: ReactNode }
 
-export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePanel, onPanelChange, headerAction, stageLabel, stageActions, preview, children, studioKind = 'image', stageUpload, progressActive = false, progressPanelId }: {
+export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePanel, onPanelChange, headerAction, stageLabel, stageActions, preview, children, studioKind = 'image', stageUpload, progressActive = false, progressPanelId, focusRequest, panelFooter, hideStepNav = false }: {
   slug: string
   studioKind?: 'image' | 'pdf' | 'video'
   title: string
@@ -50,6 +50,14 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
    */
   progressActive?: boolean
   progressPanelId?: string
+  /** Beginner flow: programmatic focus (e.g. after upload) opens the
+   * window, expands it on mobile and scrolls panel to top. Nonce makes
+   * repeated focus on same panel work. */
+  focusRequest?: { panelId: string; nonce: number; expand?: boolean }
+  /** Sticky primary action pinned below panel scroll (always visible). */
+  panelFooter?: ReactNode
+  /** Hide Back/Next where a guided primary action replaces step nav. */
+  hideStepNav?: boolean
 }) {
   const [appOpen, setAppOpen] = useState(false)
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
@@ -63,6 +71,7 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
   // (preview + bottom rail only); tapping a rail option opens it. Desktop unchanged (panel open).
   useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setPanelOpen(false) } }, [])
   useMobileAppShell(appOpen, activePanel, '.img-panel-scroll')
+  const panelScrollRef = useRef<HTMLDivElement>(null)
   const wasProgressActiveRef = useRef(false)
   useEffect(() => {
     if (progressActive && !wasProgressActiveRef.current) {
@@ -75,6 +84,16 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
     // transition may move the user, never their own mid-run panel taps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progressActive, progressPanelId])
+  const focusNonceRef = useRef(0)
+  useEffect(() => {
+    if (!focusRequest || focusRequest.nonce === focusNonceRef.current) return
+    focusNonceRef.current = focusRequest.nonce
+    if (focusRequest.panelId !== activePanel) onPanelChange(focusRequest.panelId)
+    setPanelOpen(true)
+    if (focusRequest.expand !== false && window.matchMedia('(max-width: 900px)').matches) setPanelExpanded(true)
+    requestAnimationFrame(() => panelScrollRef.current?.scrollTo({ top: 0 }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest])
   // Stage upload: hidden input + drag highlight. The input value is
   // reset after every selection so re-choosing the same file refires.
   const stageUploadInputRef = useRef<HTMLInputElement>(null)
@@ -207,12 +226,13 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
             <button type="button" className="studio-panel-btn img-panel-btn" aria-label="Close panel" onClick={() => setPanelOpen(false)}><X size={15} /></button>
           </div>
         </div>
-        <div className="img-panel-scroll">{children}</div>
-        <div className="img-step-nav">
+        <div ref={panelScrollRef} className="img-panel-scroll">{children}</div>
+        {panelFooter && <div className="img-panel-footer">{panelFooter}</div>}
+        {!hideStepNav && <div className="img-step-nav">
           <button type="button" disabled={stepIndex <= 0} onClick={() => goStep(-1)}><ChevronLeft size={15} /> Back</button>
           <span>{panels[stepIndex]?.label} · {stepIndex + 1}/{panels.length}</span>
           <button type="button" disabled={stepIndex >= panels.length - 1} onClick={() => goStep(1)}>Next <ChevronRight size={15} /></button>
-        </div>
+        </div>}
       </aside>
     </div>
   </section>

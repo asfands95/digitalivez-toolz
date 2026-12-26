@@ -190,6 +190,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   const [cropAspect, setCropAspect] = useState('free')
   const [cropSelected, setCropSelected] = useState(true)
   const [studioPanel, setStudioPanel] = useState('upload')
+  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number } | undefined>()
+  const focusPanel = (panelId: string) => { setStudioPanel(panelId); setFocusRequest({ panelId, nonce: Date.now() }) }
   const [studioWatermark, setStudioWatermark] = useState<WatermarkValue>(() => slug === 'pdf-watermark' ? defaultWatermark({ text: 'CONFIDENTIAL', opacity: 20 }) : defaultWatermark({ opacity: 35 }))
   const [previewPage, setPreviewPage] = useState(1)
   const [sharpPreview, setSharpPreview] = useState<{ key: string; src: string } | null>(null)
@@ -468,7 +470,8 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         if (outputFormat !== 'original' && !supportedFormats.includes(outputFormat) && supportedFormats[0]) setOutputFormat(supportedFormats[0])
       }
       setDimensions(current => ({ ...current, ...nextDimensions }))
-      setStatus('')
+      if (slug !== 'image-to-base64') focusPanel('settings')
+      setStatus('File ready. Check the settings, then tap the big button pinned below.')
       setProgress(null)
     } catch (cause) {
       setError(cause instanceof Error ? (/password|encrypted/i.test(cause.message) ? 'This PDF is password-protected. Remove the password first, then try again.' : cause.message) : 'The file could not be read. Try another file.')
@@ -916,11 +919,11 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const settingsLabel = slug === 'merge-pdf' ? 'Order' : slug === 'split-pdf' ? 'Pages' : slug === 'compress-pdf' ? 'Compress' : slug === 'jpg-to-pdf' ? 'Page' : slug === 'pdf-to-jpg' ? 'Convert' : slug === 'rotate-pdf' ? 'Rotate' : slug === 'add-page-numbers' ? 'Numbers' : 'Pages'
     const processLabel = slug === 'merge-pdf' ? 'Merge PDFs' : slug === 'split-pdf' ? 'Split PDF' : slug === 'compress-pdf' ? 'Compress PDF' : slug === 'jpg-to-pdf' ? 'Create PDF' : slug === 'pdf-to-jpg' ? 'Convert to JPG' : slug === 'rotate-pdf' ? 'Rotate PDF' : slug === 'add-page-numbers' ? 'Add numbers' : 'Apply watermark'
     const panels = [
-      { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
-      { id: 'settings', label: settingsLabel, icon: <SlidersHorizontal size={18} /> },
+      { id: 'upload', label: '1 Upload', icon: <Upload size={18} /> },
+      { id: 'settings', label: `2 ${settingsLabel}`, icon: <SlidersHorizontal size={18} /> },
+      { id: 'export', label: '3 Download', icon: <Download size={18} /> },
       { id: 'watermark', label: 'Watermark', icon: <Stamp size={18} /> },
       { id: 'shapes', label: 'Shapes', icon: <Shapes size={18} /> },
-      { id: 'export', label: 'Export', icon: <Download size={18} /> },
     ]
     const changeWatermark = (next: WatermarkValue) => { setStudioWatermark(next); if (outputs.length) { setPreviewChoice('source'); setStatus('Watermark changed — run the tool again to update the download.') } }
     const watermarkOverlay = hasWatermark(studioWatermark) && <WatermarkOverlay value={studioWatermark} onChange={changeWatermark} onDelete={() => setStudioWatermark({ ...studioWatermark, text: '', image: '', copies: undefined })} color="#667085" allowCopy />
@@ -1082,7 +1085,17 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         onPanelChange={setStudioPanel}
         progressActive={progressRun}
         progressPanelId="export"
-        headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => void process()} disabled={!canProcess}><Download size={15} /> {busy ? 'Processing…' : processLabel}</button></>}
+        focusRequest={focusRequest}
+        hideStepNav
+        panelFooter={(files.length > 0 || (slug === 'image-to-base64' && base64Input.trim())) ? <>
+          {busy
+            ? <button type="button" className="img-primary" disabled>Processing… watch progress above</button>
+            : outputs.length > 0
+              ? <button type="button" className="img-primary" onClick={() => focusPanel('export')}><Download size={16} /> Step 3 · Download result</button>
+              : <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{processLabel}</button>}
+          <small>{busy ? 'Keep this tab open.' : outputs.length > 0 ? 'Result ready in Step 3.' : 'Settings are preselected. Change only what you need, then tap this button.'}</small>
+        </> : undefined}
+        headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => focusPanel(outputs.length > 0 ? 'export' : files.length > 0 && slug !== 'image-to-base64' ? 'settings' : 'upload')}><Download size={15} /> {outputs.length > 0 ? 'Download' : files.length > 0 ? 'Options' : 'Upload'}</button></>}
         stageLabel={showingResult ? 'Result preview' : 'Live preview'}
         stageActions={<>
           {thumbnails.length > 1 && !showingResult && <div className="img-chip-row" role="group" aria-label="Preview page">
@@ -1120,11 +1133,11 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
     const settingsLabel = slug === 'image-compressor' ? 'Compress' : slug === 'image-resizer' ? 'Resize' : slug === 'image-converter' ? 'Convert' : slug === 'image-cropper' ? 'Crop' : slug === 'favicon-generator' ? 'Icons' : slug === 'social-media-resizer' ? 'Presets' : slug === 'background-remover' ? 'Remove' : 'Task'
     const processLabel = slug === 'image-compressor' ? 'Compress image' : slug === 'image-cropper' ? 'Crop image' : slug === 'favicon-generator' ? 'Generate icons' : slug === 'background-remover' ? 'Remove background' : slug === 'image-to-base64' ? (base64Mode === 'encode' ? 'Encode image' : 'Decode image') : 'Preview result'
     const panels = [
-      { id: 'upload', label: slug === 'image-to-base64' ? 'Task' : 'Upload', icon: <Upload size={18} /> },
-      ...(slug === 'image-to-base64' ? [] : [{ id: 'settings', label: settingsLabel, icon: <SlidersHorizontal size={18} /> }]),
+      { id: 'upload', label: slug === 'image-to-base64' ? 'Task' : '1 Upload', icon: <Upload size={18} /> },
+      ...(slug === 'image-to-base64' ? [] : [{ id: 'settings', label: `2 ${settingsLabel}`, icon: <SlidersHorizontal size={18} /> }]),
+      { id: 'export', label: '3 Download', icon: <Download size={18} /> },
       { id: 'watermark', label: 'Watermark', icon: <Stamp size={18} /> },
       { id: 'shapes', label: 'Shapes', icon: <Shapes size={18} /> },
-      { id: 'export', label: 'Export', icon: <Download size={18} /> },
     ]
     const formatOptions = (includeOriginal: boolean, only?: string[]) => [
       ...(includeOriginal ? [{ value: 'original', label: 'Keep original' }] : []),
@@ -1325,7 +1338,17 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
         onPanelChange={setStudioPanel}
         progressActive={progressRun}
         progressPanelId="export"
-        headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => void process()} disabled={!canProcess}><Download size={15} /> {busy ? 'Processing…' : processLabel}</button></>}
+        focusRequest={focusRequest}
+        hideStepNav
+        panelFooter={(files.length > 0 || (slug === 'image-to-base64' && base64Input.trim())) ? <>
+          {busy
+            ? <button type="button" className="img-primary" disabled>Processing… watch progress above</button>
+            : outputs.length > 0
+              ? <button type="button" className="img-primary" onClick={() => focusPanel('export')}><Download size={16} /> Step 3 · Download result</button>
+              : <button type="button" className="img-primary" onClick={() => void process()} disabled={!canProcess}>{processLabel}</button>}
+          <small>{busy ? 'Keep this tab open.' : outputs.length > 0 ? 'Result ready in Step 3.' : 'Settings are preselected. Change only what you need, then tap this button.'}</small>
+        </> : undefined}
+        headerAction={<>{undoRedoButtons}<button type="button" className="img-gold-primary" onClick={() => focusPanel(outputs.length > 0 ? 'export' : files.length > 0 && slug !== 'image-to-base64' ? 'settings' : 'upload')}><Download size={15} /> {outputs.length > 0 ? 'Download' : files.length > 0 ? 'Options' : 'Upload'}</button></>}
         stageLabel={showingResult ? 'Result preview' : slug === 'image-cropper' ? 'Crop preview' : 'Live preview'}
         stageActions={<>
           {outputs.length > 0 && slug !== 'image-cropper' && <div className="img-chip-row" role="group" aria-label="Preview choice">

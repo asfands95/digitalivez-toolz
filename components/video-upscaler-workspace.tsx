@@ -90,6 +90,8 @@ export function VideoUpscalerWorkspace() {
   const [elapsed, setElapsed] = useState(0)
   const [directSaved, setDirectSaved] = useState(false)
   const [panel, setPanel] = useState('upload')
+  const [focusRequest, setFocusRequest] = useState<{ panelId: string; nonce: number } | undefined>()
+  const focusPanel = (panelId: string) => { setPanel(panelId); setFocusRequest({ panelId, nonce: Date.now() }) }
   const [quality, setQuality] = useState<QualityLevel>('high')
   const [audioMode, setAudioMode] = useState<AudioMode>('keep')
   const [volume, setVolume] = useState(100)
@@ -323,7 +325,7 @@ export function VideoUpscalerWorkspace() {
       processedFramesRef.current = 0
       history.reset({ factor: initialFactor, format: available.includes('mp4') ? 'mp4' : 'webm', quality, audioMode, volume, mode: effectiveMode })
       setPreviewChoice('source')
-      setPanel('enhance')
+      focusPanel('enhance')
       setStatus(effectiveMode === 'ai' ? 'Video ready. AI Quality enhances every frame on your GPU.' : 'Video ready. Fast Enhance upscales and sharpens every frame in seconds.')
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'This video could not be prepared for local processing.'
@@ -632,10 +634,10 @@ export function VideoUpscalerWorkspace() {
   const progressRef = useProgressAutoScroll(processing)
   const canProcess = Boolean(file && metadata && !processing && supportedFactor(factor))
   const panels = [
-    { id: 'upload', label: 'Upload', icon: <Upload size={18} /> },
-    { id: 'enhance', label: 'Enhance', icon: <SlidersHorizontal size={18} /> },
+    { id: 'upload', label: '1 Upload', icon: <Upload size={18} /> },
+    { id: 'enhance', label: '2 Enhance', icon: <SlidersHorizontal size={18} /> },
+    { id: 'export', label: '3 Download', icon: <Download size={18} /> },
     { id: 'audio', label: 'Audio', icon: <Volume2 size={18} /> },
-    { id: 'export', label: 'Export', icon: <Download size={18} /> },
   ]
 
   const dropzone = <div className="vid-dropzone">
@@ -667,21 +669,25 @@ export function VideoUpscalerWorkspace() {
       <div><dt>Audio</dt><dd>{metadata.hasAudio ? 'Audio track detected' : 'No audio track'}</dd></div>
       <div><dt>Codec</dt><dd>{metadata.codec}</dd></div>
     </dl>}
-    {file && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void clearVideo()} disabled={processing}><X size={15} /> Remove video</button>{metadata && <button type="button" className="img-primary" onClick={() => setPanel('enhance')}>Enhance settings</button>}</div>}
+    {file && <div className="img-action-row"><button type="button" className="img-secondary" onClick={() => void clearVideo()} disabled={processing}><X size={15} /> Remove video</button>{metadata && <button type="button" className="img-primary" onClick={() => focusPanel('enhance')}>Step 2 · Enhance options</button>}</div>}
     <p className="img-note"><ShieldCheck size={14} /> On-device processing: your video is never uploaded. Fast Enhance needs no download; only the AI model and runtime download, once, for AI Quality.</p>
     <p className="vid-status" role="status" aria-live="polite">{status}</p>
     {error && <p className="vid-error" role="alert">{error}</p>}
   </>
 
   const enhancePanel = <>
-    <h3>Enhance</h3>
+    <h3>Step 2 · Choose how to enhance</h3>
+    <ol className="enhance-steps" aria-label="Enhance steps"><li className="is-done"><b>1</b> Uploaded</li><li className="is-current"><b>2</b> Choose mode</li><li><b>3</b> Download</li></ol>
+    <p className="img-note"><strong>Recommended mode is already selected for this device and clip.</strong> Tap a card only to change it — tapping does not start anything. Then tap Start Enhance pinned below.</p>
     {!metadata
       ? <p className="img-note">Choose a supported video in Upload first — mode, scale, quality and frame snapshot options appear here.</p>
       : <>
-        <ChipGroup label="Enhancement mode" value={mode} onChange={value => chooseMode(value as UpscaleMode)} options={[
-          { value: 'fast', label: 'Fast Enhance', detail: mobile ? 'Recommended on phones · seconds' : 'Shader sharpen · seconds, no download' },
-          { value: 'ai', label: 'AI Quality', detail: gpuProbe && !gpuProbe.available ? 'Needs WebGPU here' : mobile ? 'Tiny clips only on phones' : 'Real-ESRGAN per frame · GPU' },
-        ]} />
+        <div className="enhance-mode-cards" role="radiogroup" aria-label="Enhancement mode">
+          {([
+            { value: 'fast' as UpscaleMode, label: 'Fast Enhance', detail: mobile ? 'Recommended on phones · seconds · no download.' : 'Quick · seconds · no download. Sharpens real detail.' },
+            { value: 'ai' as UpscaleMode, label: 'AI Quality', detail: gpuProbe && !gpuProbe.available ? 'Needs WebGPU here — not available in this browser.' : mobile ? 'Best detail · tiny clips only on phones · slow.' : 'Best detail · Real-ESRGAN per frame · slower.' },
+          ]).map(option => <button key={option.value} type="button" role="radio" aria-checked={mode === option.value} disabled={processing} className={`enhance-mode-card${mode === option.value ? ' is-active' : ''}`} onClick={() => chooseMode(option.value)}><span className="enhance-mode-radio" aria-hidden="true" /><span><strong>{option.label}</strong><small>{option.detail}</small></span>{mode === option.value && <span className="enhance-selected-tag">Selected</span>}</button>)}
+        </div>
         {modeBlockReason(mode)
           ? <p className="vid-warning" role="alert">{modeBlockReason(mode)}</p>
           : <p className="img-note">{mode === 'fast'
@@ -699,7 +705,6 @@ export function VideoUpscalerWorkspace() {
           {estimate && !modeBlockReason(mode) && <div><dt>Estimated time</dt><dd>{formatEstimate(estimate)} on this device</dd></div>}
         </dl>
         <div className="img-action-row">
-          <button type="button" className="img-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={16} /> {processing ? 'Processing…' : `Upscale video ${factorLabel(factor)}`}</button>
           <button type="button" className="img-secondary" onClick={saveSnapshot}><Camera size={15} /> Save frame PNG</button>
         </div>
         {snapshotUrl && <><img className="vid-snapshot-thumb" src={snapshotUrl} alt="Captured video frame" /><div className="img-action-row"><a className="img-secondary" href={snapshotUrl} download="digitalivez-video-frame.png"><Download size={15} /> Download frame</a></div></>}
@@ -724,7 +729,8 @@ export function VideoUpscalerWorkspace() {
   </>
 
   const exportPanel = <>
-    <h3>Export</h3>
+    <h3>Step 3 · Download</h3>
+    <ol className="enhance-steps" aria-label="Enhance steps"><li className="is-done"><b>1</b> Uploaded</li><li className={resultUrl ? 'is-done' : 'is-current'}><b>2</b> Enhance</li><li className={resultUrl ? 'is-current' : ''}><b>3</b> Download</li></ol>
     {!metadata
       ? <p className="img-note">Choose a video in Upload and set the scale in Enhance — export and progress appear here.</p>
       : <>
@@ -736,7 +742,7 @@ export function VideoUpscalerWorkspace() {
           <div><dt>Quality</dt><dd>{quality === 'very-high' ? 'Very high' : quality[0].toUpperCase() + quality.slice(1)}</dd></div>
         </dl>
         {modeBlockReason(mode) && <p className="vid-warning" role="alert">{modeBlockReason(mode)}</p>}
-        <div className="img-action-row"><button type="button" className="img-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={16} /> {processing ? 'Processing…' : `Upscale video ${factorLabel(factor)}`}</button></div>
+        {!resultUrl && !processing && <p className="img-note">Not enhanced yet. Tap <strong>Start Enhance</strong> pinned below.</p>}
       </>}
     {processing && <div ref={progressRef} data-progress-anchor="true" className="vid-progress" role="status" aria-live="polite">
       <div className="vid-progress-heading"><span><LoaderCircle size={16} className="vid-spin" /> {status}</span><span>{progress}%</span></div>
@@ -775,10 +781,20 @@ export function VideoUpscalerWorkspace() {
       onPanelChange={setPanel}
       progressActive={processing}
       progressPanelId="export"
+      focusRequest={focusRequest}
+      hideStepNav
+      panelFooter={file && metadata ? <>
+        {processing
+          ? <button type="button" className="img-primary" disabled><LoaderCircle size={16} className="vid-spin" /> Enhancing… {progress}%</button>
+          : resultUrl && !directSaved
+            ? <button type="button" className="img-primary" onClick={downloadResult}><Download size={16} /> Step 3 · Download enhanced video</button>
+            : <button type="button" className="img-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={16} /> Start Enhance {factorLabel(factor)} · {mode === 'ai' ? 'AI Quality' : 'Fast Enhance'}</button>}
+        <small>{processing ? 'Keep this tab open. Progress and Cancel are above.' : resultUrl ? 'Done. Download is ready.' : modeBlockReason(mode) ? 'Selected mode cannot run this clip — choose Fast Enhance in Step 2.' : 'Tapping a mode only selects it. Nothing starts until Start Enhance.'}</small>
+      </> : undefined}
       headerAction={<>
         <button type="button" className="img-undo-btn" aria-label="Undo" title="Undo" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16} /></button>
         <button type="button" className="img-undo-btn" aria-label="Redo" title="Redo" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16} /></button>
-        <button type="button" className="img-gold-primary" disabled={!canProcess} onClick={() => void startProcessing()}><Sparkles size={15} /> {processing ? 'Processing…' : `Upscale ${factorLabel(factor)}`}</button>
+        <button type="button" className="img-gold-primary" onClick={() => focusPanel(resultUrl ? 'export' : file ? 'enhance' : 'upload')}><Sparkles size={15} /> {resultUrl ? 'Download' : file ? 'Enhance options' : 'Upload video'}</button>
       </>}
       stageLabel={showingResult ? 'Enhanced preview' : 'Original preview'}
       stageActions={<>
