@@ -55,10 +55,10 @@ type FieldDef = {
   key: string; label: string; kind: 'money' | 'percent' | 'number' | 'days' | 'grams' | 'hours' | 'weeks' | 'time'
   optional?: boolean; hint?: string; group?: string; step: number; sliderMax?: number
 }
-type Snapshot = { values: Record<string, string>; currency: string; feeType: FeeType; nisabMetal: NisabMetal }
+type Snapshot = { values: Record<string, string>; currency: string; feeType: FeeType; nisabMetal: NisabMetal; metalAuto?: boolean }
 type Stat = { label: string; value: string }
 type Bar = { label: string; value: number; display: string; tone: 'navy' | 'gold' | 'green' | 'red' }
-type WhatIfRow = { label: string; cells: string[]; apply?: Record<string, string>; current?: boolean }
+type WhatIfRow = { label: string; cells: string[]; apply?: Record<string, string>; applyFeeType?: FeeType; current?: boolean }
 type CalcResult = {
   valid: boolean; headlineLabel: string; headline: string; detail: string
   stats: Stat[]; bars: Bar[]; workings: Stat[]; alerts: string[]
@@ -106,7 +106,7 @@ const FIELDS: Record<Slug, FieldDef[]> = {
     { key: 'goldPricePerGram', label: 'Gold price per gram', kind: 'money', optional: true, step: 100, group: 'Gold', hint: "Auto-filled from the live spot price — edit it to your local rate any time." },
     { key: 'goldDirectValue', label: 'Gold value directly (optional)', kind: 'money', optional: true, step: 1000, group: 'Gold', hint: 'Only if you already know the total value. When entered, it replaces grams × price.' },
     { key: 'silverGrams', label: 'Silver you own', kind: 'grams', optional: true, step: 10, group: 'Silver' },
-    { key: 'silverPricePerGram', label: 'Silver price per gram', kind: 'money', optional: true, step: 10, group: 'Silver' },
+    { key: 'silverPricePerGram', label: 'Silver price per gram', kind: 'money', optional: true, step: 10, group: 'Silver', hint: 'Auto-filled with the live price when available — edit it to your local rate any time.' },
     { key: 'businessInventory', label: 'Business inventory (stock for resale)', kind: 'money', optional: true, step: 1000, group: 'Business and other assets' },
     { key: 'receivables', label: 'Money owed to you (receivables)', kind: 'money', optional: true, step: 1000, group: 'Business and other assets' },
     { key: 'liabilities', label: 'Debts and liabilities to deduct', kind: 'money', optional: true, step: 1000, group: 'Deductible liabilities', hint: 'Amounts you owe that are due, such as loans or unpaid bills you are deducting.' },
@@ -207,7 +207,7 @@ const PRESETS: Record<Slug, { label: string; values: Record<string, string>; cur
     // PKR 1,000,000 above an 87.48g × 10,000 nisab → zakat PKR 25,000.
     { label: 'Example: PKR 1,000,000', values: { cash: '1000000', bankBalance: '', goldGrams: '', goldPricePerGram: '10000', goldDirectValue: '', silverGrams: '', silverPricePerGram: '', businessInventory: '', receivables: '', liabilities: '' }, currency: 'PKR', nisabMetal: 'gold' },
     { label: 'Cash + gold', values: { cash: '250000', bankBalance: '750000', goldGrams: '50', goldPricePerGram: '10000', goldDirectValue: '', silverGrams: '', silverPricePerGram: '', businessInventory: '', receivables: '', liabilities: '100000' }, currency: 'PKR', nisabMetal: 'gold' },
-    { label: 'Clear all', values: { cash: '', bankBalance: '', goldGrams: '', goldPricePerGram: '', goldDirectValue: '', silverGrams: '', silverPricePerGram: '', businessInventory: '', receivables: '', liabilities: '' }, currency: 'PKR', nisabMetal: 'gold' },
+    { label: 'Clear assets (keep live price)', values: { cash: '', bankBalance: '', goldGrams: '', goldPricePerGram: '', goldDirectValue: '', silverGrams: '', silverPricePerGram: '', businessInventory: '', receivables: '', liabilities: '' }, currency: 'PKR', nisabMetal: 'gold' },
   ],
   'freelance-hourly-rate-calculator': [
     { label: 'Example: 80k + 12k / 1,200 hrs', values: { income: '80000', expenses: '12000', hours: '1200', buffer: '', hoursPerDay: '' } },
@@ -387,7 +387,11 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
             if (typeof value === 'string') next[field.key] = value.slice(0, 30)
           }
           setValues(next)
-          if (next.goldPricePerGram || next.silverPricePerGram) setMetalAuto(false)
+          // New saves record whether the metal price was auto or manual, so
+          // an auto price refreshes on return instead of going stale forever.
+          // Old saves have no flag: a saved price is treated as manual.
+          if (typeof parsed.metalAuto === 'boolean') setMetalAuto(parsed.metalAuto)
+          else if (next.goldPricePerGram || next.silverPricePerGram) setMetalAuto(false)
         }
         if (typeof parsed.currency === 'string' && currencies.some(item => item.code === parsed.currency)) setCurrency(parsed.currency)
         if (parsed.feeType === 'interest' || parsed.feeType === 'fixed') setFeeType(parsed.feeType)
@@ -400,10 +404,10 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
   useEffect(() => {
     if (!restored) return
     const timer = window.setTimeout(() => {
-      try { window.localStorage.setItem(storageKey, JSON.stringify({ values, currency, feeType, nisabMetal })) } catch { /* storage unavailable */ }
+      try { window.localStorage.setItem(storageKey, JSON.stringify({ values, currency, feeType, nisabMetal, metalAuto })) } catch { /* storage unavailable */ }
     }, 350)
     return () => window.clearTimeout(timer)
-  }, [restored, values, currency, feeType, nisabMetal, storageKey])
+  }, [restored, values, currency, feeType, nisabMetal, metalAuto, storageKey])
 
   // Auto gold/silver price for zakat. Only fills while metalAuto is on;
   // any manual edit switches it off (see setValue) so user input wins.
@@ -472,18 +476,18 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
     }))
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, restored, metalAuto, currency, metalRefresh])
+  }, [slug, restored, metalAuto, currency, metalRefresh, values.goldPricePerGram])
 
   const snapshot: Snapshot = useMemo(
-    () => ({ values: { ...values }, currency, feeType, nisabMetal }),
-    [values, currency, feeType, nisabMetal],
+    () => ({ values: { ...values }, currency, feeType, nisabMetal, metalAuto }),
+    [values, currency, feeType, nisabMetal, metalAuto],
   )
   const applySnapshot = (next: Snapshot) => {
     restoringRef.current = true
     historyBaseRef.current = next
     pendingRef.current = null
     setHistoryPending(false)
-    setValues({ ...next.values }); setCurrency(next.currency); setFeeType(next.feeType); setNisabMetal(next.nisabMetal)
+    setValues({ ...next.values }); setCurrency(next.currency); setFeeType(next.feeType); setNisabMetal(next.nisabMetal); if (typeof next.metalAuto === 'boolean') setMetalAuto(next.metalAuto)
   }
   // Undo/redo coalesces typing/slider bursts into one step (~600ms idle),
   // exactly like the QR studio. It never touches panel/app state.
@@ -606,6 +610,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
     switch (slug) {
       case 'profit-margin-calculator': {
         const selling = n('selling'); const cost = n('cost'); const units = has('units') ? n('units') : 0
+        if (has('units') && units <= 0) { alerts.push('Units must be more than zero, or leave the optional units box blank.'); return base({ headline: 'Check units' }) }
         if (selling <= 0) { alerts.push('Selling price must be greater than zero — margin is a share of the selling price.'); return base({ headline: 'No margin yet' }) }
         const profit = selling - cost
         const margin = (profit / selling) * 100
@@ -645,6 +650,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
       }
       case 'markup-calculator': {
         const cost = n('cost'); const selling = n('selling'); const units = has('units') ? n('units') : 0
+        if (has('units') && units <= 0) { alerts.push('Units must be more than zero, or leave the optional units box blank.'); return base({ headline: 'Check units' }) }
         if (cost <= 0) { alerts.push('Cost must be greater than zero — markup is measured on cost.'); return base({ headline: 'No markup yet' }) }
         const profit = selling - cost
         const markup = (profit / cost) * 100
@@ -693,6 +699,8 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         const unitsWhole = Math.ceil(unitsExact)
         const revenue = fixed / ratio
         const targetUnits = target === null ? null : (fixed + target) / contribution
+        const wholeRevenue = unitsWhole * selling
+        const targetWholeUnits = targetUnits === null ? null : Math.ceil(targetUnits)
         const rows = [-10, -5, 0, 5, 10].map(delta => {
           const price = selling * (1 + delta / 100)
           const rowContribution = price - variable
@@ -705,14 +713,15 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         })
         return base({
           valid: true, headlineLabel: 'Break-even point', headline: `${fmtNum(unitsWhole, 0)} units`,
-          detail: `Sell ${fmtNum(unitsWhole, 0)} units (${fmt(revenue)} revenue) to cover ${fmt(fixed)} fixed costs. Exact break-even is ${fmtNum(unitsExact)} units.`,
+          detail: `Sell ${fmtNum(unitsWhole, 0)} whole units (${fmt(wholeRevenue)} revenue) to cover ${fmt(fixed)} fixed costs. Exact break-even is ${fmtNum(unitsExact)} units (${fmt(revenue)} revenue).`,
           stats: [
-            { label: 'Break-even revenue', value: fmt(revenue) },
+            { label: 'Break-even revenue (exact)', value: fmt(revenue) },
+            { label: `Revenue at ${fmtNum(unitsWhole, 0)} whole units`, value: fmt(wholeRevenue) },
             { label: 'Contribution / unit', value: fmt(contribution) },
             { label: 'Contribution ratio', value: fmtPct(ratio * 100) },
             ...(target !== null && targetUnits !== null
-              ? [{ label: `Units for ${fmt(target)} profit`, value: `${fmtNum(Math.ceil(targetUnits), 0)} units` },
-                 { label: 'Revenue for target', value: fmt((fixed + target) / ratio) }]
+              ? [{ label: `Units for ${fmt(target)} profit`, value: `${fmtNum(targetWholeUnits ?? 0, 0)} units` },
+                 { label: 'Revenue at those whole units', value: fmt((targetWholeUnits ?? 0) * selling) }]
               : []),
           ],
           bars: [
@@ -723,18 +732,20 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
             { label: 'Fixed costs', value: fmt(fixed) },
             { label: 'Contribution = price − variable cost', value: `${fmt(selling)} − ${fmt(variable)} = ${fmt(contribution)}` },
             { label: 'Break-even units = fixed ÷ contribution', value: `${fmtNum(unitsExact)} → ${fmtNum(unitsWhole, 0)} whole units` },
-            { label: 'Break-even revenue', value: fmt(revenue) },
+            { label: 'Break-even revenue (exact)', value: fmt(revenue) },
+            { label: `Revenue at ${fmtNum(unitsWhole, 0)} whole units`, value: fmt(wholeRevenue) },
             ...(target !== null && targetUnits !== null
               ? [{ label: `Units for ${fmt(target)} target profit`, value: `${fmtNum(targetUnits)} → ${fmtNum(Math.ceil(targetUnits), 0)} whole units` }]
               : []),
           ],
-          summary: `${tool.name}: fixed ${fmt(fixed)}, price ${fmt(selling)}, variable ${fmt(variable)} → break-even ${fmtNum(unitsWhole, 0)} units (${fmt(revenue)} revenue).`,
+          summary: `${tool.name}: fixed ${fmt(fixed)}, price ${fmt(selling)}, variable ${fmt(variable)} → break-even ${fmtNum(unitsWhole, 0)} whole units (${fmt(wholeRevenue)} revenue; exact ${fmtNum(unitsExact)} units).`,
           whatIfTitle: 'What if the selling price changes? (costs stay the same)',
           whatIfColumns: ['Price / unit', 'Contribution', 'Break-even'], whatIfRows: rows,
         })
       }
       case 'selling-price-calculator': {
         const cost = n('cost'); const margin = n('margin'); const units = has('units') ? n('units') : 0
+        if (has('units') && units <= 0) { alerts.push('Units must be more than zero, or leave the optional units box blank.'); return base({ headline: 'Check units' }) }
         if (margin >= 100) { alerts.push('Target margin must be less than 100% — at 100% the price would be infinite.'); return base({ headline: 'Margin too high' }) }
         const price = cost / (1 - margin / 100)
         const profit = price - cost
@@ -774,6 +785,8 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         const taxRate = has('tax') ? n('tax') : 0
         const units = has('units') ? n('units') : 1
         if (discount > 100) { alerts.push('Discount cannot be more than 100%.'); return base({ headline: 'Discount too high' }) }
+        if (has('units') && units <= 0) { alerts.push('Quantity must be more than zero, or leave the optional quantity box blank for one item.'); return base({ headline: 'Check quantity' }) }
+        if (taxRate > 100) { alerts.push('Sales tax cannot be more than 100%.'); return base({ headline: 'Tax too high' }) }
         const saved = (price * discount) / 100
         const finalPrice = price - saved
         const taxAmount = (finalPrice * taxRate) / 100
@@ -786,7 +799,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
           }
         })
         return base({
-          valid: true, headlineLabel: 'You save', headline: fmt(saved * units),
+          valid: true, headlineLabel: units !== 1 ? `You save on ${fmtNum(units, 0)} items` : 'You save', headline: fmt(saved * units),
           detail: `Final price ${fmt(finalPrice)}${taxRate ? ` + ${fmt(taxAmount)} tax = ${fmt(finalPrice + taxAmount)}` : ''}${units !== 1 ? ` each · ${fmt(total)} total for ${fmtNum(units, 0)}` : ''}.`,
           stats: [
             { label: 'Final price (each)', value: fmt(finalPrice) },
@@ -805,9 +818,9 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
             ...(taxRate ? [{ label: `Sales tax ${fmtPct(taxRate)} on final price`, value: `+${fmt(taxAmount)}` }] : []),
             ...(units !== 1 ? [{ label: `Total × ${fmtNum(units, 0)}`, value: fmt(total) }] : []),
           ],
-          summary: `${tool.name}: ${fmtPct(discount)} off ${fmt(price)} → save ${fmt(saved)}, final price ${fmt(finalPrice)}${taxRate ? `, ${fmt(finalPrice + taxAmount)} with tax` : ''}.`,
+          summary: `${tool.name}: ${fmtPct(discount)} off ${fmt(price)} → save ${fmt(saved)} each, final price ${fmt(finalPrice)} each${taxRate ? `, ${fmt(finalPrice + taxAmount)} each with tax` : ''}${units !== 1 ? `; save ${fmt(saved * units)} on ${fmtNum(units, 0)} items, total to pay ${fmt(total)}` : ''}.`,
           whatIfTitle: 'What does each discount save? (original price stays the same)',
-          whatIfColumns: ['You save', 'Final price'], whatIfRows: rows,
+          whatIfColumns: ['You save (each)', 'Final price (each)'], whatIfRows: rows,
         })
       }
       case 'late-payment-fee-calculator': {
@@ -819,7 +832,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
           const rowFee = (balance * rate) / 100 * (rowDays / 365)
           return {
             label: `${rowDays} days late`, cells: [fmt(rowFee), fmt(balance + rowFee)],
-            apply: { days: String(rowDays) }, current: feeType === 'interest' && rowDays === days,
+            apply: { days: String(rowDays) }, applyFeeType: 'interest' as FeeType, current: feeType === 'interest' && rowDays === days,
           }
         })
         return base({
@@ -831,7 +844,8 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
             { label: 'Total now due', value: fmt(balance + fee) },
             ...(feeType === 'interest'
               ? [{ label: 'Interest per day', value: fmt(daily) }, { label: 'Interest per week', value: fmt(daily * 7) }]
-              : [{ label: 'Simple-interest equivalent', value: fmt(interest) }]),
+              : rate >= 0 && days >= 0 && has('rate') && has('days')
+                ? [{ label: 'Simple-interest equivalent', value: fmt(interest) }] : []),
           ],
           bars: [
             { label: 'Overdue balance', value: Math.max(0, balance), display: fmt(balance), tone: 'navy' },
@@ -850,7 +864,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
                 { label: 'Total now due', value: fmt(balance + fee) },
               ],
           summary: `${tool.name}: ${feeType === 'interest' ? `${fmtPct(rate)} simple interest on ${fmt(balance)} for ${fmtNum(days, 0)} days` : `fixed fee on ${fmt(balance)}`} → fee ${fmt(fee)}, total due ${fmt(balance + fee)}.`,
-          whatIfTitle: 'What if it stays unpaid longer? (simple interest)',
+          whatIfTitle: feeType === 'fixed' ? 'Compare with simple interest if it stays unpaid longer (Apply switches to interest)' : 'What if it stays unpaid longer? (simple interest)',
           whatIfColumns: ['Fee', 'Total due'], whatIfRows: rows,
         })
       }
@@ -928,6 +942,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         if (hours <= 0) { alerts.push('Annual billable hours must be greater than zero — your rate is the annual total spread over those hours.'); return base({ headlineLabel: 'Your hourly rate', headline: 'Add billable hours' }) }
         if (hours > 3500) alerts.push('That is more billable hours than most people can sustain in a year (about 67 hrs/week, every week). Check the figure — a lower, realistic number gives a safer rate.')
         if (buffer > 100) { alerts.push('Buffer cannot be more than 100%.'); return base({ headlineLabel: 'Your hourly rate', headline: 'Buffer too high' }) }
+        if (has('hoursPerDay') && n('hoursPerDay') > 24) { alerts.push('Billable hours per day cannot be more than 24.'); return base({ headlineLabel: 'Your hourly rate', headline: 'Check hours per day' }) }
         const annualTotal = income + expenses
         const baseRate = annualTotal / hours
         const rate = baseRate * (1 + buffer / 100)
@@ -971,6 +986,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         const rate = has('rate') ? n('rate') : null
         const days = has('daysPerWeek') ? n('daysPerWeek') : null
         const rounding = has('rounding') ? n('rounding') : 0
+        if (worked > 24) { alerts.push('Hours worked in one day cannot be more than 24. Split a longer period into separate days.'); return base({ headlineLabel: 'Billable hours', headline: 'More than a day' }) }
         if (breakHours > worked) { alerts.push('Unpaid breaks are longer than the hours worked, so there is no billable time left. Check both figures.'); return base({ headlineLabel: 'Billable hours', headline: 'Breaks exceed work' }) }
         if (days !== null && days > 7) { alerts.push('Days per week cannot be more than 7.'); return base({ headlineLabel: 'Billable hours', headline: 'Too many days' }) }
         if (rounding > 60) { alerts.push('Rounding increment cannot be more than 60 minutes.'); return base({ headlineLabel: 'Billable hours', headline: 'Rounding too large' }) }
@@ -979,22 +995,23 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         const utilization = worked > 0 ? (billable / worked) * 100 : 0
         const rows = [0, 0.25, 0.5, 0.75, 1, 1.5].map(rowBreak => {
           const rowBillable = Math.max(0, worked - rowBreak)
+          const rowRounded = rounding > 0 ? Math.ceil((rowBillable * 60) / rounding) * (rounding / 60) : rowBillable
           return {
             label: rowBreak === 0 ? 'No break' : `${fmtDuration(rowBreak)} break`,
-            cells: [fmtDuration(rowBillable), fmtHours(rowBillable), rate !== null ? fmt(rowBillable * rate) : `${fmtNum(worked > 0 ? (rowBillable / worked) * 100 : 0)}%`],
+            cells: [fmtDuration(rowBillable), fmtHours(rowBillable), rate !== null ? fmt(rowRounded * rate) : `${fmtNum(worked > 0 ? (rowBillable / worked) * 100 : 0)}%`],
             apply: { break: String(rowBreak) }, current: rowBreak === breakHours,
           }
         })
         return base({
           valid: true, headlineLabel: 'Billable hours', headline: fmtDuration(billable),
-          detail: `${fmtHours(billable)} billable from ${fmtHours(worked)} worked less ${fmtHours(breakHours)} unpaid breaks (${fmtPct(utilization)} of your day)${rate !== null ? ` · worth ${fmt(billable * rate)} at ${fmt(rate)}/hour` : ''}.`,
+          detail: `${fmtHours(billable)} billable from ${fmtHours(worked)} worked less ${fmtHours(breakHours)} unpaid breaks (${fmtPct(utilization)} of your day)${rounding > 0 ? `, rounded up to ${fmtDuration(rounded)} for billing` : ''}${rate !== null ? ` · worth ${fmt(rounded * rate)} at ${fmt(rate)}/hour` : ''}.`,
           stats: [
             { label: 'Decimal hours (for invoices)', value: fmtNum(Math.round(billable * 100) / 100) },
             { label: 'Billable minutes', value: `${fmtNum(Math.round(billable * 60), 0)} min` },
             { label: 'Share of day billable', value: fmtPct(utilization) },
             ...(rounding > 0 ? [{ label: `Rounded up to ${fmtNum(rounding, 0)} min`, value: `${fmtDuration(rounded)} (${fmtNum(Math.round(rounded * 100) / 100)} hrs)` }] : []),
             ...(rate !== null ? [{ label: 'Value of this time', value: fmt(rounded * rate) }] : []),
-            ...(days !== null && days > 0 ? [{ label: `Weekly billable (${fmtNum(days)} days)`, value: fmtDuration(billable * days) }] : []),
+            ...(days !== null && days > 0 ? [{ label: `Weekly billable (${fmtNum(days)} days)`, value: fmtDuration(rounded * days) }] : []),
             ...(days !== null && days > 0 && rate !== null ? [{ label: 'Weekly value', value: fmt(rounded * rate * days) }] : []),
           ],
           bars: [
@@ -1007,7 +1024,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
             { label: 'Billable time', value: `${fmtDuration(billable)} (${fmtHours(billable)})` },
             ...(rounding > 0 ? [{ label: `Rounded up to nearest ${fmtNum(rounding, 0)} minutes`, value: `${fmtDuration(rounded)} (${fmtHours(rounded)})` }] : []),
             ...(rate !== null ? [{ label: `Value at ${fmt(rate)}/hour`, value: fmt(rounded * rate) }] : []),
-            ...(days !== null && days > 0 ? [{ label: `Weekly (${fmtNum(days)} days)`, value: fmtDuration(billable * days) }] : []),
+            ...(days !== null && days > 0 ? [{ label: `Weekly (${fmtNum(days)} days)`, value: fmtDuration(rounded * days) }] : []),
           ],
           summary: `${tool.name}: ${fmtHours(worked)} worked − ${fmtHours(breakHours)} breaks = ${fmtDuration(billable)} billable (${fmtHours(billable)})${rate !== null ? `, worth ${fmt(rounded * rate)} at ${fmt(rate)}/hour` : ''}.`,
           whatIfTitle: 'What if the unpaid break is shorter or longer? (hours worked stay the same)',
@@ -1025,16 +1042,18 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         const grossMinutes = (overnight ? end + 1440 : end) - start
         if (grossMinutes <= 0) { alerts.push('Start and end times are the same, so the shift is zero hours. For a full 24-hour shift, split it into two entries.'); return base({ headlineLabel: 'Work hours', headline: 'Zero-length shift' }) }
         if (breakHours * 60 > grossMinutes) { alerts.push('Unpaid breaks are longer than the whole shift. Check the break length and shift times.'); return base({ headlineLabel: 'Work hours', headline: 'Breaks exceed shift' }) }
-        if (days !== null && days > 7) { alerts.push('Shifts per week cannot be more than 7.'); return base({ headlineLabel: 'Work hours', headline: 'Too many shifts' }) }
+        if (days !== null && days > 21) { alerts.push('Shifts per week looks too high — even three shifts a day is 21 a week. Check the figure.'); return base({ headlineLabel: 'Work hours', headline: 'Too many shifts' }) }
         if (rounding > 60) { alerts.push('Rounding increment cannot be more than 60 minutes.'); return base({ headlineLabel: 'Work hours', headline: 'Rounding too large' }) }
         const gross = grossMinutes / 60
         const net = gross - breakHours
+        if (days !== null && net * days > 168) { alerts.push('Those shifts add up to more than the 168 hours in a week. Check the shift length and shifts per week.'); return base({ headlineLabel: 'Work hours', headline: 'More than a week' }) }
         const rounded = rounding > 0 ? Math.ceil((net * 60) / rounding) * (rounding / 60) : net
         const rows = [0, 0.25, 0.5, 0.75, 1, 1.5].map(rowBreak => {
           const rowNet = Math.max(0, gross - rowBreak)
+          const rowRounded = rounding > 0 ? Math.ceil((rowNet * 60) / rounding) * (rounding / 60) : rowNet
           return {
             label: rowBreak === 0 ? 'No break' : `${fmtDuration(rowBreak)} break`,
-            cells: [fmtDuration(rowNet), fmtHours(rowNet), rate !== null ? fmt(rowNet * rate) : `${fmtNum(Math.round(rowNet * 60), 0)} min`],
+            cells: [fmtDuration(rowNet), fmtHours(rowNet), rate !== null ? fmt(rowRounded * rate) : `${fmtNum(Math.round(rowNet * 60), 0)} min`],
             apply: { break: String(rowBreak) }, current: rowBreak === breakHours,
           }
         })
@@ -1047,7 +1066,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
             { label: 'Paid minutes', value: `${fmtNum(Math.round(net * 60), 0)} min` },
             ...(rounding > 0 ? [{ label: `Rounded up to ${fmtNum(rounding, 0)} min`, value: `${fmtDuration(rounded)} (${fmtNum(Math.round(rounded * 100) / 100)} hrs)` }] : []),
             ...(rate !== null ? [{ label: 'Pay for this shift', value: fmt(rounded * rate) }] : []),
-            ...(days !== null && days > 0 ? [{ label: `Weekly hours (${fmtNum(days)} shifts)`, value: fmtDuration(net * days) }] : []),
+            ...(days !== null && days > 0 ? [{ label: `Weekly hours (${fmtNum(days)} shifts)`, value: fmtDuration(rounded * days) }] : []),
             ...(days !== null && days > 0 && rate !== null ? [{ label: 'Weekly pay', value: fmt(rounded * rate * days) }] : []),
           ],
           bars: [
@@ -1061,7 +1080,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
             { label: 'Paid work hours', value: `${fmtDuration(net)} (${fmtHours(net)})` },
             ...(rounding > 0 ? [{ label: `Rounded up to nearest ${fmtNum(rounding, 0)} minutes`, value: `${fmtDuration(rounded)} (${fmtHours(rounded)})` }] : []),
             ...(rate !== null ? [{ label: `Pay at ${fmt(rate)}/hour`, value: fmt(rounded * rate) }] : []),
-            ...(days !== null && days > 0 ? [{ label: `Weekly (${fmtNum(days)} shifts)`, value: fmtDuration(net * days) }] : []),
+            ...(days !== null && days > 0 ? [{ label: `Weekly (${fmtNum(days)} shifts)`, value: fmtDuration(rounded * days) }] : []),
           ],
           summary: `${tool.name}: ${fmtClock(start)} to ${fmtClock(end)}${overnight ? ' overnight' : ''} less ${fmtDuration(breakHours)} breaks = ${fmtDuration(net)} (${fmtHours(net)})${rate !== null ? `, ${fmt(rounded * rate)} at ${fmt(rate)}/hour` : ''}.`,
           whatIfTitle: 'What if the unpaid break changes? (shift times stay the same)',
@@ -1076,6 +1095,8 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         const depositPct = has('deposit') ? n('deposit') : null
         if (discount > 100) { alerts.push('Discount cannot be more than 100%.'); return base({ headlineLabel: 'Project price', headline: 'Discount too high' }) }
         if (depositPct !== null && depositPct > 100) { alerts.push('Deposit cannot be more than 100% of the price.'); return base({ headlineLabel: 'Project price', headline: 'Deposit too high' }) }
+        if (contingency > 100) { alerts.push('Contingency cannot be more than 100% — that would more than double the price.'); return base({ headlineLabel: 'Project price', headline: 'Contingency too high' }) }
+        if (tax > 100) { alerts.push('Tax cannot be more than 100%.'); return base({ headlineLabel: 'Project price', headline: 'Tax too high' }) }
         const priceFor = (rowHours: number) => {
           const rowLabour = rowHours * rate
           const rowSubtotal = rowLabour + costs
@@ -1136,6 +1157,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
         const multiplier = has('overtimeMultiplier') ? n('overtimeMultiplier') : 1.5
         const deductions = has('deductions') ? n('deductions') : null
         if (weeks > 52) { alerts.push('Paid weeks per year cannot be more than 52.'); return base({ headlineLabel: 'Estimated annual pay', headline: 'Too many weeks' }) }
+        if (weeks <= 0 || hours <= 0) { alerts.push('Paid hours per week and paid weeks per year must both be more than zero.'); return base({ headlineLabel: 'Estimated annual pay', headline: 'Add hours and weeks' }) }
         if (hours + overtimeHours > 168) { alerts.push('Paid hours cannot exceed 168 in a week.'); return base({ headlineLabel: 'Estimated annual pay', headline: 'Too many hours' }) }
         if (overtimeHours > 0 && multiplier < 1) alerts.push('Overtime multiplier is below 1, so overtime pays less than regular hours. Use 1.5 for time-and-a-half or 2 for double time.')
         if (deductions !== null && deductions > 100) { alerts.push('Deductions cannot be more than 100%.'); return base({ headlineLabel: 'Estimated annual pay', headline: 'Deductions too high' }) }
@@ -1198,13 +1220,20 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
     const next = Math.max(0, (Number.isFinite(current) ? current : 0) + direction * field.step)
     setValue(field.key, String(Math.round(next * 100) / 100))
   }
+  const changeCurrency = (next: string) => {
+    if (slug === 'zakat-calculator' && !metalAuto && (values.goldPricePerGram || values.silverPricePerGram)) {
+      setNotice(`Currency changed to ${next}. Your manually entered metal price was not converted — update it to today's ${next} price per gram, or tap "Use live price".`)
+    }
+    setCurrency(next)
+  }
   const reset = () => {
-    setValues({ ...defaults.values }); setCurrency(defaults.currency); setMetalAuto(true)
+    setValues({ ...defaults.values }); setCurrency(defaults.currency); setMetalAuto(true); setMetalRefresh(count => count + 1)
     setFeeType(defaults.feeType); setNisabMetal(defaults.nisabMetal); setNotice('Reset to defaults.')
   }
   const applyPreset = (preset: (typeof PRESETS)[Slug][number]) => {
     setValues({ ...defaults.values, ...preset.values })
     setMetalAuto(!preset.values.goldPricePerGram && !preset.values.silverPricePerGram)
+    if (!preset.values.goldPricePerGram && !preset.values.silverPricePerGram) setMetalRefresh(count => count + 1)
     if (preset.currency) setCurrency(preset.currency)
     if (preset.feeType) setFeeType(preset.feeType)
     if (preset.nisabMetal) setNisabMetal(preset.nisabMetal)
@@ -1214,17 +1243,34 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
     try {
       await navigator.clipboard.writeText(text)
       setCopied(key); window.setTimeout(() => setCopied(''), 1600)
-    } catch { setNotice('Copy was blocked by the browser — select the result text instead.') }
+    } catch {
+      // Clipboard API is blocked in some in-app browsers; fall back to a
+      // temporary textarea + execCommand before giving up.
+      try {
+        const area = document.createElement('textarea')
+        area.value = text; area.style.position = 'fixed'; area.style.opacity = '0'
+        document.body.appendChild(area); area.select()
+        const ok = document.execCommand('copy'); area.remove()
+        if (!ok) throw new Error('copy')
+        setCopied(key); window.setTimeout(() => setCopied(''), 1600)
+      } catch { setNotice('Copy was blocked by the browser — select the result text instead.') }
+    }
   }
   const breakdownText = () => [
     tool.name, `${result.headlineLabel}: ${result.headline}`, result.detail, '',
-    ...result.workings.map(row => `${row.label}: ${row.value}`), '',
+    ...result.workings.map(row => `${row.label}: ${row.value}`),
+    ...(result.alerts.length ? ['', ...result.alerts] : []), '',
     `Formula: ${tool.formula}`, 'Calculated free at tools.digitalivez.com',
   ].join('\n')
   const share = async () => {
     const url = `https://tools.digitalivez.com${tool.route}`
     if (navigator.share) {
-      try { await navigator.share({ title: tool.name, text: result.summary, url }); return } catch { /* user cancelled */ }
+      try { await navigator.share({ title: tool.name, text: result.summary, url }); return }
+      catch (error) {
+        // The user closing the share sheet is not a failure: do not then
+        // silently copy to their clipboard.
+        if (error instanceof Error && error.name === 'AbortError') return
+      }
     }
     await copyText('share', `${result.summary} ${url}`)
     setNotice('Share text + link copied.')
@@ -1232,10 +1278,11 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
 
   const downloadPng = () => {
     const canvas = document.createElement('canvas')
-    canvas.width = 1200; canvas.height = 820
+    // Height grows with the workings so zakat's 9 rows are never cut off.
+    canvas.width = 1200; canvas.height = Math.max(820, 560 + result.workings.length * 42)
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1200, 820)
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1200, canvas.height)
     ctx.fillStyle = '#142338'; ctx.fillRect(0, 0, 1200, 130)
     ctx.fillStyle = '#c4a46c'; ctx.fillRect(0, 130, 1200, 6)
     ctx.fillStyle = '#ffffff'; ctx.font = '700 40px Arial'; ctx.fillText(tool.name, 56, 62)
@@ -1251,15 +1298,25 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
     }
     if (line) { ctx.fillText(line, 56, y); y += 52 }
     ctx.font = '25px Arial'
-    for (const row of result.workings.slice(0, 6)) {
-      ctx.fillStyle = '#647482'; ctx.fillText(row.label.slice(0, 58), 56, y)
+    for (const row of result.workings) {
       ctx.fillStyle = '#142338'; ctx.font = '700 25px Arial'
       const value = row.value
-      ctx.fillText(value, 1200 - 56 - ctx.measureText(value).width, y)
-      ctx.font = '25px Arial'; y += 42
+      const valueWidth = ctx.measureText(value).width
+      ctx.fillText(value, 1200 - 56 - valueWidth, y)
+      // Truncate the label to the space left of the value: never overlap.
+      ctx.fillStyle = '#647482'; ctx.font = '25px Arial'
+      let label = row.label
+      while (label.length > 4 && ctx.measureText(label).width > 1200 - 56 - valueWidth - 80) label = label.slice(0, -2)
+      ctx.fillText(label === row.label ? label : `${label.trim()}…`, 56, y)
+      y += 42
     }
     ctx.fillStyle = '#8b979c'; ctx.font = '22px Arial'
-    ctx.fillText('Calculated in your browser with Digitalivez Tools. Estimate only — check your own figures.', 56, 780)
+    const disclaimer = slug === 'zakat-calculator'
+      ? 'Calculation aid only, not religious advice. Calculated free at tools.digitalivez.com'
+      : slug === 'late-payment-fee-calculator'
+        ? 'Estimate only, not legal advice. Calculated free at tools.digitalivez.com'
+        : 'Calculated in your browser with Digitalivez Tools. Estimate only — check your own figures.'
+    ctx.fillText(disclaimer, 56, canvas.height - 40)
     const link = document.createElement('a')
     link.download = `${slug}-result.png`
     link.href = canvas.toDataURL('image/png')
@@ -1267,7 +1324,15 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
   }
 
   const downloadPdf = () => {
-    const escapePdf = (text: string) => text.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/[^\x20-\x7E]/g, '-')
+    // Helvetica in a hand-built PDF is Latin-1-ish: transliterate currency
+    // symbols and maths signs instead of turning amounts into dashes.
+    const escapePdf = (text: string) => text
+      .replace(/€/g, 'EUR ').replace(/£/g, 'GBP ').replace(/₹/g, 'INR ')
+      .replace(/د\.إ/g, 'AED ').replace(/ر\.س/g, 'SAR ').replace(/\u09F3/g, 'BDT ')
+      .replace(/−/g, '-').replace(/×/g, 'x').replace(/÷/g, '/')
+      .replace(/[·—–]/g, '-').replace(/[’‘]/g, "'").replace(/…/g, '...')
+      .replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
+      .replace(/[^\x20-\x7E]/g, '-')
     const lines = [
       tool.name, '', `${result.headlineLabel}: ${result.headline}`, result.detail, '',
       ...result.workings.map(row => `${row.label}: ${row.value}`), '',
@@ -1324,10 +1389,12 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
       ['Detail', result.detail],
       ...result.stats.map(stat => [stat.label, stat.value]),
       ...result.workings.map(row => [row.label, row.value]),
+      ...result.alerts.map(alert => ['Note', alert]),
       ['Formula', tool.formula],
       ['Calculated free at', 'tools.digitalivez.com'],
     ]
-    const blob = new Blob([rows.map(row => row.map(cell).join(',')).join('\n')], { type: 'text/csv' })
+    // BOM so Excel reads currency symbols (₹, ৳, Arabic) correctly.
+    const blob = new Blob(['\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' })
     const link = document.createElement('a')
     link.download = `${slug}-result.csv`
     link.href = URL.createObjectURL(blob)
@@ -1454,10 +1521,11 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
   const inputsPanel = (
     <div className="calc-panel">
       <h3>Enter your numbers</h3>
-      <p className="calc-panel-hint">Results update instantly as you type. Your inputs autosave in this browser only.</p>
+      <p className="calc-panel-hint">Step 1: enter your numbers. Step 2: check the live result. Step 3: copy or download it from Export. Results update instantly; inputs autosave in this browser only.</p>
+      {result.alerts.map(alert => <p className="calc-alert" role="status" key={alert}>{alert}</p>)}
       <label className="calc-field calc-currency">
         <span>Currency</span>
-        <select value={currency} onChange={event => setCurrency(event.target.value)} aria-label="Choose currency">
+        <select value={currency} onChange={event => changeCurrency(event.target.value)} aria-label="Choose currency">
           {currencyOptions.map(item => <option key={item.code} value={item.code}>{item.code} · {item.label}</option>)}
         </select>
       </label>
@@ -1506,6 +1574,9 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
           ) : null}
           {metalStatus === 'error' && !metalPrice ? (
             <span>Live gold price could not be checked right now — please enter today&apos;s price per gram manually below.</span>
+          ) : null}
+          {metalStatus === 'error' && metalPrice ? (
+            <span> The live price could not be refreshed just now, so the price above may be out of date — check it against your local rate.</span>
           ) : null}
           <div className="calc-metal-actions">
             {!metalAuto ? (
@@ -1596,7 +1667,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
                 <td>{row.label}{row.current ? ' ●' : ''}</td>
                 {row.cells.map((cell, index) => <td key={index}>{cell}</td>)}
                 <td>{row.apply ? (
-                  <button type="button" className="calc-apply-btn" onClick={() => { setValues(previous => ({ ...previous, ...row.apply })); setNotice(`Applied: ${row.label}`) }}>Apply</button>
+                  <button type="button" className="calc-apply-btn" onClick={() => { setValues(previous => ({ ...previous, ...row.apply })); if (row.applyFeeType) setFeeType(row.applyFeeType); setNotice(`Applied: ${row.label}`) }}>Apply</button>
                 ) : null}</td>
               </tr>
             ))}
@@ -1610,7 +1681,7 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
   const exportPanel = (
     <div className="calc-panel">
       <h3>Copy, share &amp; download</h3>
-      <p className="calc-panel-hint">Take the result card with you — no sign-up, nothing uploaded.</p>
+      <p className="calc-panel-hint">Take the result card with you — no sign-up, nothing uploaded.{result.valid ? '' : ' Downloads unlock once the result is complete — check the note on the result card.'}</p>
       <div className="calc-export-grid">
         <button type="button" onClick={() => void copyText('result', result.summary)}>
           {copied === 'result' ? <Check size={16} /> : <Copy size={16} />} {copied === 'result' ? 'Copied' : 'Copy result'}
@@ -1619,10 +1690,10 @@ export function CalculatorStudio({ tool }: { tool: Tool }) {
           {copied === 'breakdown' ? <Check size={16} /> : <ClipboardList size={16} />} {copied === 'breakdown' ? 'Copied' : 'Copy breakdown'}
         </button>
         <button type="button" onClick={() => void share()}><Share2 size={16} /> Share</button>
-        <button type="button" onClick={downloadPng}><Download size={16} /> PNG card</button>
-        <button type="button" onClick={downloadPdf}><Download size={16} /> PDF card</button>
-        <button type="button" onClick={downloadCsv}><Download size={16} /> CSV sheet</button>
-        <button type="button" onClick={() => window.print()}><Printer size={16} /> Print</button>
+        <button type="button" disabled={!result.valid} onClick={downloadPng}><Download size={16} /> PNG card</button>
+        <button type="button" disabled={!result.valid} onClick={downloadPdf}><Download size={16} /> PDF card</button>
+        <button type="button" disabled={!result.valid} onClick={downloadCsv}><Download size={16} /> CSV sheet</button>
+        <button type="button" disabled={!result.valid} onClick={() => window.print()}><Printer size={16} /> Print</button>
       </div>
       <button type="button" className="calc-secondary-btn" onClick={openFullPreview}><Expand size={15} /> Full preview</button>
       <div className="calc-group-title">Saved inputs</div>

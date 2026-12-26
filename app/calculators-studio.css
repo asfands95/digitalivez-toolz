@@ -210,3 +210,21 @@
   .calc-studio-title{flex:1 1 100%}
   .calc-header-actions{flex:1 1 100%;justify-content:flex-end}
 }
+
+/* Batch D audit (2026-12-27): mobile App view, windows closed = result
+   card centred with NO empty gap below it, bottom rail spread full width
+   directly above Back/Next (single safe-area pad, on the step nav). */
+@media(max-width:900px){
+  .calc-studio.is-mobile-app.is-panel-closed .calc-preview-panel{justify-content:center}
+  .calc-studio.is-mobile-app .calc-rail{padding:6px 8px}
+  .calc-studio.is-mobile-app .calc-rail button{flex:1 1 0;width:auto;min-width:0}
+  /* 16px inputs everywhere on mobile (not only in App view) so iOS never
+     zooms the page when a beginner taps a number box. */
+  .calc-input-wrap input,.calc-field select,.calc-field input[type="date"]{font-size:16px}
+  .calc-export-grid button:disabled{opacity:.45;cursor:not-allowed}
+}
+/* Print must show the card even if the preview was hidden on mobile. */
+@media print{
+  .calc-studio.is-preview-collapsed .calc-result-card{display:block!important}
+  .calc-studio.is-preview-collapsed .calc-preview-panel{padding:0!important;overflow:visible!important}
+}
