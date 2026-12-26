@@ -57,8 +57,17 @@ export function calculateZakat(input: ZakatInput): ZakatResult {
   const liabilities = clean(input.liabilities)
   const netAssets = assetsTotal - liabilities
   const nisabGrams = NISAB_GRAMS[input.nisabMetal]
+  // If the user entered gold grams + a direct total value but no price per
+  // gram, the price is still known (value / grams), so the gold nisab can
+  // be completed instead of asking for a number they already implied.
+  const derivedGoldPricePerGram =
+    clean(input.goldDirectValue) > 0 && clean(input.goldGrams) > 0
+      ? clean(input.goldDirectValue) / clean(input.goldGrams)
+      : 0
   const nisabPricePerGram =
-    input.nisabMetal === 'gold' ? clean(input.goldPricePerGram) : clean(input.silverPricePerGram)
+    input.nisabMetal === 'gold'
+      ? clean(input.goldPricePerGram) || derivedGoldPricePerGram
+      : clean(input.silverPricePerGram)
   const nisabValue = nisabPricePerGram > 0 ? nisabGrams * nisabPricePerGram : null
   const meetsNisab = nisabValue === null ? null : netAssets >= nisabValue
   const zakatDue = meetsNisab === null ? null : meetsNisab ? netAssets * ZAKAT_RATE : 0
