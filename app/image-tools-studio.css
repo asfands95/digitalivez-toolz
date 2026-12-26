@@ -247,3 +247,23 @@
   .img-studio-title{flex:1 1 100%}
   .img-studio-header-actions{flex:1 1 100%;justify-content:flex-end}
 }
+
+/* Clickable / droppable preview upload (owner 2026-12-27, shell
+   stageUpload): empty stage is a browse button with a hint chip;
+   loaded stage keeps click-editing and only highlights on file drag.
+   The chip is an overlay inside the stage body (below the toolbar,
+   above the frame) so it never covers the header or the mobile rail. */
+.img-stage-body{position:relative}
+.img-stage-body.is-upload-empty{cursor:pointer}
+.img-stage-body.is-upload-empty:focus{outline:none}
+.img-stage-body.is-upload-empty:focus-visible{outline:3px solid #c4a46c;outline-offset:-3px;border-radius:10px}
+.img-stage-body.is-upload-dragover{outline:3px dashed #c4a46c;outline-offset:-6px;border-radius:12px;background:rgba(196,164,108,.14)}
+.img-stage-upload-hint{position:absolute;left:50%;bottom:10px;z-index:40;transform:translateX(-50%);max-width:calc(100% - 16px);padding:7px 14px;border:1px solid #e4d3ad;border-radius:99px;background:rgba(20,35,54,.88);color:#fff;font-size:12px;font-weight:750;line-height:1.3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 6px 18px rgba(20,35,54,.28)}
+.img-stage-body.is-upload-dragover .img-stage-upload-hint{background:#c4a46c;border-color:#c4a46c;color:#142338}
+.img-stage-upload-input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%);opacity:0;pointer-events:none}
+@media(max-width:900px){
+  .img-stage-upload-hint{bottom:8px;padding:6px 11px;font-size:11.5px}
+}
+@media print{
+  .img-stage-upload-hint,.img-stage-upload-input{display:none!important}
+}

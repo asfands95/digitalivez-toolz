@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Clipboard, Download, ImagePlus, LoaderCircle, Minus, Plus, RotateCcw, Shapes, ShieldCheck, SlidersHorizontal, Sparkles, Stamp, Upload, X } from 'lucide-react'
 import { ChipGroup, FullPreviewButton, FullPreviewFrame, ImageFullPreview, ImageStudioShell, StudioFrame } from '@/components/image-studio-shell'
 import { WatermarkControls, WatermarkOverlay, defaultWatermark, drawWatermarkCanvas, hasWatermark, type WatermarkValue } from '@/components/watermark'
-import { cancelUpscale, createUpscalerWorker, deviceHints, runUpscale, warmUpscaler } from '@/components/upscaler-worker-client'
+import { backendLabel, cancelUpscale, createUpscalerWorker, deviceHints, estimateSeconds, formatEstimate, hasWebGpuApi, probeWebGpu, runUpscale, warmUpscaler, type UpscaleBackend, type UpscaleMode, type WebGpuProbe } from '@/components/upscaler-worker-client'
 import { ShapePackControls, ShapePackOverlay, type ShapeAnnotation } from '@/components/shape-pack'
 import { drawShapesCanvas } from '@/lib/shape-annotations'
 
@@ -17,11 +17,14 @@ const MAX_OUTPUT_PIXELS = 24_000_000
 // Mobile caps: iOS Safari limits one canvas to ~16.7MP on older devices and
 // per-tab memory is far below desktop; exceeding it yields blank output or a
 // tab reload instead of an error. Low-memory phones get a tighter budget.
-function pixelCaps() {
+function pixelCaps(mode: UpscaleMode = 'ai') {
   const device = deviceHints()
-  if (device.lowMemory) return { input: 3_000_000, output: 12_000_000, mobile: true }
-  if (device.mobile) return { input: 4_000_000, output: 16_000_000, mobile: true }
-  return { input: MAX_INPUT_PIXELS, output: MAX_OUTPUT_PIXELS, mobile: false }
+  // Fast Enhance holds far fewer buffers than tiled AI inference, so its
+  // input cap is higher; output caps stay bounded by canvas/encode memory
+  // (iOS Safari ~16.7MP per canvas on older devices).
+  if (device.lowMemory) return mode === 'fast' ? { input: 4_000_000, output: 12_000_000, mobile: true } : { input: 3_000_000, output: 12_000_000, mobile: true }
+  if (device.mobile) return mode === 'fast' ? { input: 6_000_000, output: 16_000_000, mobile: true } : { input: 4_000_000, output: 16_000_000, mobile: true }
+  return mode === 'fast' ? { input: 8_000_000, output: 32_000_000, mobile: false } : { input: MAX_INPUT_PIXELS, output: MAX_OUTPUT_PIXELS, mobile: false }
 }
 const OUTPUT_FORMATS: { value: OutputFormat; label: string; extension: string }[] = [
   { value: 'image/png', label: 'PNG', extension: 'png' },
@@ -65,7 +68,11 @@ export function ImageUpscalerWorkspace() {
   const [resultBytes, setResultBytes] = useState(0)
   const [resultInfo, setResultInfo] = useState<ImageInfo | null>(null)
   const [elapsed, setElapsed] = useState(0)
-  const [backend, setBackend] = useState<'webgpu' | 'wasm' | null>(null)
+  const [backend, setBackend] = useState<UpscaleBackend | null>(null)
+  const [backendThreads, setBackendThreads] = useState(0)
+  const [mode, setMode] = useState<UpscaleMode>('fast')
+  const [gpuProbe, setGpuProbe] = useState<WebGpuProbe | null>(null)
+  const modeChosenRef = useRef(false)
   const [compare, setCompare] = useState(50)
   const [zoom, setZoom] = useState(1)
   const [processing, setProcessing] = useState(false)
@@ -73,6 +80,20 @@ export function ImageUpscalerWorkspace() {
   const [modelProgress, setModelProgress] = useState<{ loaded: number; total: number | null } | null>(null)
   const [tileProgress, setTileProgress] = useState<{ completed: number; total: number } | null>(null)
   const [error, setError] = useState('')
+
+  // Default mode: AI Quality only where WebGPU is likely (desktop with the
+  // API present, confirmed by an adapter probe); Fast Enhance on phones and
+  // no-WebGPU browsers, where AI would crawl on the CPU. The user can switch.
+  useEffect(() => {
+    if (!deviceHints().mobile && hasWebGpuApi()) setMode('ai')
+    let alive = true
+    void probeWebGpu().then(probe => {
+      if (!alive) return
+      setGpuProbe(probe)
+      if (!probe.available && !modeChosenRef.current) setMode('fast')
+    })
+    return () => { alive = false }
+  }, [])
 
   useEffect(() => () => {
     rawResultRef.current?.close()
@@ -91,6 +112,7 @@ export function ImageUpscalerWorkspace() {
     setResultBytes(0)
     setResultInfo(null)
     setBackend(null)
+    setBackendThreads(0)
     setElapsed(0)
   }
 
@@ -110,7 +132,7 @@ export function ImageUpscalerWorkspace() {
       const decoded = await createImageBitmap(nextFile, { imageOrientation: 'from-image' })
       const dimensions = { width: decoded.width, height: decoded.height }
       decoded.close()
-      const caps = pixelCaps()
+      const caps = pixelCaps('fast')
       if (dimensions.width * dimensions.height > caps.input) {
         setError(`This image has more than ${caps.input / 1_000_000} megapixels${caps.mobile ? ' for safe processing on this phone' : ''}. Reduce its dimensions${caps.mobile ? ', or use a desktop browser for larger images' : ''}.`)
         return
@@ -124,11 +146,11 @@ export function ImageUpscalerWorkspace() {
       setFactor(2)
       setCompare(50)
       setZoom(1)
-      setStatus('Image ready. Select an enlargement factor and start AI processing.')
+      setStatus('Image ready. Choose AI Quality or Fast Enhance, then start processing.')
       // Preload the model/runtime now so Enhance starts inference immediately,
       // unless the user asked the browser to save data (metered mobile).
       const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-      if (!connection?.saveData) {
+      if (mode === 'ai' && !connection?.saveData) {
         workerRef.current ??= createUpscalerWorker()
         warmUpscaler(workerRef.current)
       }
@@ -154,7 +176,29 @@ export function ImageUpscalerWorkspace() {
     clearResult()
   }
 
-  const supportedFactor = (value: 2 | 4) => Boolean(info && info.width * info.height * value * value <= pixelCaps().output)
+  const supportedFactor = (value: 2 | 4, forMode: UpscaleMode = mode) => Boolean(info && info.width * info.height * value * value <= pixelCaps(forMode).output)
+  const chooseMode = (next: UpscaleMode) => {
+    modeChosenRef.current = true
+    setMode(next)
+    setError('')
+    if (!supportedFactor(factor, next)) setFactor(2)
+    if (next === 'ai' && file) {
+      const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+      if (!connection?.saveData) {
+        workerRef.current ??= createUpscalerWorker()
+        warmUpscaler(workerRef.current)
+      }
+    }
+  }
+  const estimate = info ? estimateSeconds({
+    mode,
+    inputPixels: info.width * info.height,
+    outputPixels: info.width * info.height * factor * factor,
+    backend,
+    webGpuAvailable: gpuProbe?.available ?? hasWebGpuApi(),
+    shaderF16: gpuProbe?.shaderF16,
+    mobile: deviceHints().mobile,
+  }) : null
 
   // Encode the enhanced bitmap with the chosen format/quality/watermark.
   // Keeping the raw bitmap lets format, quality and watermark changes
@@ -203,15 +247,19 @@ export function ImageUpscalerWorkspace() {
 
   const startUpscaling = async () => {
     if (!file || !info || processing) return
+    if (info.width * info.height > pixelCaps(mode).input) {
+      setError(`This image exceeds the ${pixelCaps(mode).input / 1_000_000}-megapixel input limit for ${mode === 'ai' ? 'AI Quality' : 'Fast Enhance'} on this device.${mode === 'ai' ? ' Fast Enhance accepts larger images.' : ''}`)
+      return
+    }
     if (!supportedFactor(factor)) {
-      setError(`The ${factor}× output would exceed the ${pixelCaps().output / 1_000_000}-megapixel safety limit for this device. Choose 2× or a smaller source image.`)
+      setError(`The ${factor}× output would exceed the ${pixelCaps(mode).output / 1_000_000}-megapixel safety limit for this device. Choose 2× or a smaller source image.`)
       return
     }
 
     setError('')
     clearResult()
     setProcessing(true)
-    setStatus('Preparing the image for local AI processing…')
+    setStatus(mode === 'ai' ? 'Preparing the image for local AI processing…' : 'Preparing Fast Enhance…')
     setModelProgress(null)
     setTileProgress(null)
     const started = performance.now()
@@ -220,7 +268,11 @@ export function ImageUpscalerWorkspace() {
     let bitmap: ImageBitmap | null = null
 
     try {
-      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      // Fast Enhance uploads the bitmap to a GL texture and premultiplies in
+      // the shader, so it needs straight alpha; AI reads pixels via canvas.
+      bitmap = await createImageBitmap(file, mode === 'fast'
+        ? { imageOrientation: 'from-image', premultiplyAlpha: 'none' }
+        : { imageOrientation: 'from-image' })
       workerRef.current ??= createUpscalerWorker()
       const enhanced = await runUpscale(workerRef.current, id, bitmap, factor, progress => {
         if (progress.type === 'status') setStatus(progress.message)
@@ -237,9 +289,10 @@ export function ImageUpscalerWorkspace() {
           const eta = progress.completed >= 2 && progress.completed < progress.total
             ? ` · about ${Math.max(1, Math.round((elapsedSec / progress.completed) * (progress.total - progress.completed)))} sec left`
             : ''
-          setStatus(`Enhancing image tiles ${progress.completed} of ${progress.total}…${eta} Keep this tab open.`)
+          setStatus(mode === 'ai' ? `Enhancing image tiles ${progress.completed} of ${progress.total}…${eta} Keep this tab open.` : `Fast Enhance pass ${progress.completed} of ${progress.total}…`)
         }
-      })
+        if (progress.type === 'backend') { setBackend(progress.backend); setBackendThreads(progress.threads) }
+      }, { mode })
       bitmap = null
       setStatus('Preparing your selected download format…')
       rawResultRef.current?.close()
@@ -248,8 +301,9 @@ export function ImageUpscalerWorkspace() {
       encodedKeyRef.current = `${format}|${quality}|${JSON.stringify(watermark)}|${JSON.stringify(shapes)}`
       applyEncodedResult(blob, enhanced.width, enhanced.height)
       setBackend(enhanced.backend)
+      setBackendThreads(enhanced.threads)
       setElapsed((performance.now() - started) / 1000)
-      setStatus(`AI enhancement complete. The ${factor}× image is ready to download.`)
+      setStatus(`${mode === 'ai' ? 'AI enhancement' : 'Fast Enhance'} complete. The ${factor}× image is ready to download.`)
       setPanel('export')
       setCompare(50)
     } catch (cause) {
@@ -258,7 +312,7 @@ export function ImageUpscalerWorkspace() {
       if (message.includes('cancelled')) setStatus('Processing cancelled. Your original image is unchanged.')
       else {
         setError(message)
-        setStatus('AI image enhancement could not be completed.')
+        setStatus('Image enhancement could not be completed.')
       }
     } finally {
       jobIdRef.current = null
@@ -310,7 +364,7 @@ export function ImageUpscalerWorkspace() {
   const selectedShapeItem = shapes.find(shape => shape.id === selectedShape)
   const centerGuides = { x: (hasWatermark(watermark) && Math.abs(watermark.x - 50) < 2) || Boolean(selectedShapeItem && Math.abs(selectedShapeItem.x - 50) < 2), y: (hasWatermark(watermark) && Math.abs(watermark.y - 50) < 2) || Boolean(selectedShapeItem && Math.abs(selectedShapeItem.y - 50) < 2) }
   const preview = !file || !info
-    ? <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.333, aspectRatio: '4 / 3' } as React.CSSProperties}><ImagePlus size={30} /><strong>Choose an image to begin</strong><span>Real-ESRGAN x4v3 runs in this browser. Your image is never uploaded, and the preview always shows the complete image unstretched.</span></div></div>
+    ? <div className="img-frame-wrap"><div className="img-frame img-frame-empty" style={{ '--img-ar': 1.333, aspectRatio: '4 / 3' } as React.CSSProperties}><ImagePlus size={30} /><strong>Choose an image to begin</strong><span>AI Quality (Real-ESRGAN) or Fast Enhance runs in this browser. Your image is never uploaded, and the preview always shows the complete image unstretched.</span></div></div>
     : resultUrl && resultInfo
       ? <><StudioFrame width={resultInfo.width} height={resultInfo.height} guides={centerGuides}>
           <div className="img-compare" style={{ '--split': `${compare}%`, transform: `scale(${zoom})` } as React.CSSProperties}>
@@ -337,7 +391,7 @@ export function ImageUpscalerWorkspace() {
     <ImageStudioShell
       slug="image-upscaler"
       title="AI Image Upscaler"
-      subtitle="Local AI enhancement · Real-ESRGAN in your browser"
+      subtitle="AI Quality or Fast Enhance · local, never uploaded"
       icon={<Sparkles size={18} />}
       panels={panels}
       activePanel={panel}
@@ -351,32 +405,42 @@ export function ImageUpscalerWorkspace() {
         {(resultUrl || sourceUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
       </>}
       preview={preview}
+      stageUpload={{ accept: 'image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif', label: file ? 'Drop to replace image' : 'Drop an image to upscale', empty: !file, onFiles: files => { const dropped = files[0]; if (dropped && !processing) void loadImage(dropped) } }}
     >
       {error && <p className="upscale-error" role="alert">{error}</p>}
       {panel === 'upload' && <>
         <h3>Upload</h3>
-        <div className="upscale-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const dropped = event.dataTransfer.files[0]; if (dropped) void loadImage(dropped) }}>
+        <div className="upscale-dropzone">
           <input ref={inputRef} className="upscale-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif" onChange={event => { const selected = event.target.files?.[0]; if (selected) void loadImage(selected); event.currentTarget.value = '' }} aria-label="Choose an image to upscale" />
           <span className="upscale-upload-icon"><ImagePlus size={28} aria-hidden="true" /></span>
           <h3>Drop an image here</h3>
           <p>JPG, PNG, WebP, or AVIF · up to 25 MB</p>
           <button type="button" className="img-primary" onClick={() => inputRef.current?.click()}>Browse images</button>
-          <small>Decoded and enhanced locally. Model download: about 5 MB, loaded only when you process an image.</small>
+          <small>Decoded and enhanced locally. Fast Enhance needs no download; AI Quality loads a 2.4–4.9 MB model once, only when used.</small>
         </div>
         {file && info && <dl className="img-stats"><div><dt>{file.name}</dt><dd>{info.width.toLocaleString()} × {info.height.toLocaleString()} px · {readableFormat(file)} · {formatBytes(file.size)}</dd></div></dl>}
         {file && <div className="img-action-row"><button type="button" className="img-primary" onClick={() => setPanel('enhance')}>Enhance settings</button><button type="button" className="img-secondary" onClick={clearImage} disabled={processing}><X size={15} /> Remove image</button></div>}
-        <p className="img-note"><ShieldCheck size={14} aria-hidden="true" /> On-device processing. Safety caps on this device: input up to {pixelCaps().input / 1_000_000} megapixels, output up to {pixelCaps().output / 1_000_000} megapixels{pixelCaps().mobile ? ' (mobile limit)' : ''}.</p>
+        <p className="img-note"><ShieldCheck size={14} aria-hidden="true" /> On-device processing. Safety caps on this device for {mode === 'ai' ? 'AI Quality' : 'Fast Enhance'}: input up to {pixelCaps(mode).input / 1_000_000} megapixels, output up to {pixelCaps(mode).output / 1_000_000} megapixels{pixelCaps(mode).mobile ? ' (mobile limit)' : ''}.</p>
       </>}
       {panel === 'enhance' && <>
         <h3>Enhance settings</h3>
         {!file && <p className="img-note">Choose an image in the Upload panel first.</p>}
+        <ChipGroup label="Enhancement mode" value={mode} onChange={value => chooseMode(value as UpscaleMode)} disabled={processing} options={[
+          { value: 'ai', label: 'AI Quality', detail: gpuProbe && !gpuProbe.available ? 'Real-ESRGAN · CPU here, slow' : 'Real-ESRGAN · best detail' },
+          { value: 'fast', label: 'Fast Enhance', detail: 'Shader sharpen · seconds, no download' },
+        ]} />
+        <p className="img-note">{mode === 'ai'
+          ? gpuProbe && !gpuProbe.available
+            ? 'No WebGPU on this browser, so AI Quality runs on the CPU and can take minutes. Fast Enhance is recommended here.'
+            : 'AI Quality reconstructs detail with the Real-ESRGAN model on your GPU. The model downloads once (2.4–4.9 MB) and is cached.'
+          : 'Fast Enhance uses high-quality Lanczos resampling plus adaptive sharpening — no AI model, no download, and it works well on phones. It cannot invent detail the way AI Quality can.'}</p>
         <div className="img-field"><span>Upscaling factor</span><div className="img-chip-row" role="group" aria-label="Upscaling factor">
-          {([2, 4] as const).map(value => <button key={value} type="button" className={`img-chip${factor === value ? ' is-active' : ''}`} aria-pressed={factor === value} disabled={!supportedFactor(value) || processing} onClick={() => setFactor(value)}>{value}×<small>{value === 4 ? 'Native model output' : 'Model output, downsampled'}</small></button>)}
-        </div><small>Output safety limit: {pixelCaps().output / 1_000_000} megapixels on this device. Large originals may only support 2×.{resultUrl ? ' Changing the factor needs a new Enhance run; format, quality and watermark update the download instantly.' : ''}</small></div>
+          {([2, 4] as const).map(value => <button key={value} type="button" className={`img-chip${factor === value ? ' is-active' : ''}`} aria-pressed={factor === value} disabled={!supportedFactor(value) || processing} onClick={() => setFactor(value)}>{value}×<small>{mode === 'ai' ? (value === 4 ? 'Native model output' : 'Model output, downsampled') : (value === 4 ? 'Two 2× shader steps' : 'Single shader step')}</small></button>)}
+        </div><small>Output safety limit: {pixelCaps(mode).output / 1_000_000} megapixels on this device. Large originals may only support 2×.{resultUrl ? ' Changing the mode or factor needs a new Enhance run; format, quality and watermark update the download instantly.' : ''}</small></div>
         <ChipGroup label="Download format" value={format} onChange={value => setFormat(value as OutputFormat)} options={OUTPUT_FORMATS.map(item => ({ value: item.value, label: item.label }))} disabled={processing} />
         {format !== 'image/png' && <label className="file-field"><span>Output compression quality · {Math.round(quality * 100)}%</span><input type="range" min="60" max="100" value={Math.round(quality * 100)} onChange={event => setQuality(Number(event.target.value) / 100)} disabled={processing} /></label>}
-        <p className="img-note">The model has one fixed enhancement configuration; the quality slider is file encoding only, not a cosmetic AI quality selector. PNG keeps transparency; JPG flattens it onto white.</p>
-        {info && <dl className="img-stats"><div><dt>Expected size</dt><dd>{(info.width * factor).toLocaleString()} × {(info.height * factor).toLocaleString()} px</dd></div></dl>}
+        <p className="img-note">{mode === 'ai' ? 'The model has one fixed enhancement configuration; the quality slider is file encoding only, not a cosmetic AI quality selector.' : 'Fast Enhance parameters are fixed for consistent results; the quality slider is file encoding only.'} PNG keeps transparency; JPG flattens it onto white.</p>
+        {info && <dl className="img-stats"><div><dt>Expected size</dt><dd>{(info.width * factor).toLocaleString()} × {(info.height * factor).toLocaleString()} px</dd></div>{estimate && <div><dt>Estimated time</dt><dd>{formatEstimate(estimate)} on this device{mode === 'ai' && gpuProbe && !gpuProbe.available ? ' (CPU mode)' : ''}</dd></div>}</dl>}
         {progressBlock}
         <div className="img-action-row"><button type="button" className="img-primary" onClick={() => void startUpscaling()} disabled={!file || processing || !factorCanRun}><Sparkles size={16} aria-hidden="true" /> Enhance {factor}×</button></div>
       </>}
@@ -396,7 +460,7 @@ export function ImageUpscalerWorkspace() {
           <dl className="img-stats">
             <div><dt>Original</dt><dd>{info.width.toLocaleString()} × {info.height.toLocaleString()} px · {formatBytes(file.size)}</dd></div>
             <div><dt>Enhanced</dt><dd>{resultInfo.width.toLocaleString()} × {resultInfo.height.toLocaleString()} px · {factor}× · {formatBytes(resultBytes)}</dd></div>
-            <div><dt>Processing</dt><dd>{elapsed.toFixed(1)} sec · {backend === 'webgpu' ? 'WebGPU accelerated' : 'WebAssembly CPU'}</dd></div>
+            <div><dt>Processing</dt><dd>{elapsed.toFixed(1)} sec · {backendLabel(backend, backendThreads)}</dd></div>
           </dl>
           <div className="img-field"><span>Compare zoom</span><div className="img-chip-row" role="group" aria-label="Compare zoom">
             <button type="button" className="img-chip" onClick={() => setZoom(value => Math.max(1, value - 0.25))} disabled={zoom <= 1} aria-label="Zoom out"><Minus size={14} /></button>

@@ -475,6 +475,27 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
   }
 
   function addFiles(incoming: File[]) { void updateFiles(isMulti ? [...files, ...incoming] : incoming) }
+  // Preview click/drop upload (owner 2026-12-27): same validation the
+  // BrandedFilePicker applies (accept list + 100 MB cap) and the same
+  // load path, so stage files behave exactly like panel files — multi
+  // tools append, single tools replace.
+  function stageUploadFiles(incoming: File[]) {
+    const allowed = accept.split(',').map(value => value.trim().toLowerCase()).filter(Boolean)
+    const accepted: File[] = []
+    let validation = ''
+    for (const file of incoming) {
+      const extension = `.${file.name.split('.').pop()?.toLowerCase() || ''}`
+      const valid = allowed.some(type => type.startsWith('.') ? extension === type : type.endsWith('/*') ? file.type.startsWith(type.slice(0, -1)) : file.type === type)
+      if (!valid) { validation = `${file.name}: choose a supported file format.`; continue }
+      if (file.size > 100 * 1024 * 1024) { validation = `${file.name}: files must be no larger than ${formatFileSize(100 * 1024 * 1024)}.`; continue }
+      accepted.push(file)
+    }
+    if (!accepted.length) { if (validation) setError(validation); return }
+    addFiles(isMulti ? accepted : accepted.slice(0, 1))
+    setPreviewChoice('source')
+    if (validation) setError(validation)
+  }
+  const stageUpload = { accept, multiple: isMulti, label: uploadLabel, empty: files.length === 0, onFiles: stageUploadFiles }
   function removeFile(index: number) { void updateFiles(files.filter((_, fileIndex) => fileIndex !== index)) }
   function moveFile(from: number, to: number) {
     setFiles(current => {
@@ -1067,6 +1088,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           {(thumb || sourceUrl || firstOutputUrl) && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
         </>}
         preview={preview}
+        stageUpload={stageUpload}
       >
         {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : studioPanel === 'shapes' ? shapesPanel : exportPanel}
       </ImageStudioShell>
@@ -1302,6 +1324,7 @@ export function BrowserFileWorkspace({ tool }: { tool: Tool }) {
           {fullPreviewUrl && <FullPreviewButton onClick={() => setFullPreviewOpen(true)} />}
         </>}
         preview={preview}
+        stageUpload={slug === 'image-to-base64' && base64Mode === 'decode' ? undefined : stageUpload}
       >
         {studioPanel === 'upload' ? uploadPanel : studioPanel === 'settings' ? settingsPanel : studioPanel === 'watermark' ? watermarkPanel : studioPanel === 'shapes' ? shapesPanel : exportPanel}
       </ImageStudioShell>

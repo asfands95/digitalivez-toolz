@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Expand, Maximize2, Minimize2, Minus, Plus, X } from 'lucide-react'
 import { useMobileAppShell } from '@/components/mobile-app-shell'
 
@@ -15,7 +15,7 @@ import { useMobileAppShell } from '@/components/mobile-app-shell'
  */
 export type StudioPanelDef = { id: string; label: string; icon: ReactNode }
 
-export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePanel, onPanelChange, headerAction, stageLabel, stageActions, preview, children, studioKind = 'image' }: {
+export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePanel, onPanelChange, headerAction, stageLabel, stageActions, preview, children, studioKind = 'image', stageUpload }: {
   slug: string
   studioKind?: 'image' | 'pdf' | 'video'
   title: string
@@ -29,6 +29,16 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
   stageActions?: ReactNode
   preview: ReactNode
   children: ReactNode
+  /**
+   * Clickable / droppable preview upload (owner 2026-12-27): while the
+   * stage is `empty` the whole preview is a keyboard-accessible browse
+   * button with a hint chip; once a file is loaded (`empty: false`)
+   * clicks keep editing (shapes / watermark / crop drag untouched) and
+   * only drag-and-drop onto the stage replaces/adds via `onFiles`.
+   * Clicks/drops originating from interactive controls inside the
+   * preview (buttons, inputs, links, video controls, …) are ignored.
+   */
+  stageUpload?: { accept: string; multiple?: boolean; label: string; empty: boolean; onFiles: (files: File[]) => void }
 }) {
   const [appOpen, setAppOpen] = useState(false)
   const [previewCollapsed, setPreviewCollapsed] = useState(false)
@@ -42,6 +52,72 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
   // (preview + bottom rail only); tapping a rail option opens it. Desktop unchanged (panel open).
   useEffect(() => { if (window.matchMedia('(max-width: 900px)').matches) { setAppOpen(true); setPanelOpen(false) } }, [])
   useMobileAppShell(appOpen, activePanel, '.img-panel-scroll')
+  // Stage upload: hidden input + drag highlight. The input value is
+  // reset after every selection so re-choosing the same file refires.
+  const stageUploadInputRef = useRef<HTMLInputElement>(null)
+  const [stageDragOver, setStageDragOver] = useState(false)
+  const stageUploadEmpty = Boolean(stageUpload?.empty)
+  // Interactive descendants keep their own behaviour: a click/drop that
+  // starts on a button, input, link, slider, editable or role=button
+  // inside the preview (crop handles, watermark, timeline, …) must
+  // never browse or replace the file. The stage body itself carries
+  // role=button while empty, so only a *different* match counts.
+  const fromInteractiveControl = (event: { target: EventTarget | null; currentTarget: HTMLElement }) => {
+    const target = event.target instanceof Element ? event.target : null
+    if (!target || target === event.currentTarget) return false
+    const control = target.closest('button, input, select, textarea, a, label, [contenteditable="true"], [role="button"], [role="slider"], [role="checkbox"], [role="radio"]')
+    return Boolean(control && control !== event.currentTarget)
+  }
+  const openStageBrowse = () => { stageUploadInputRef.current?.click() }
+  const handleStageClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!stageUpload || !stageUpload.empty) return
+    // Video controls (and the video surface itself) never browse.
+    if (fromInteractiveControl(event) || (event.target instanceof Element && event.target.closest('video'))) return
+    openStageBrowse()
+  }
+  const handleStageKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!stageUpload || !stageUpload.empty) return
+    // Only the stage button itself: Enter/Space on an inner control
+    // activates that control, it must not also open the file picker.
+    if (event.target !== event.currentTarget) return
+    if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+      event.preventDefault()
+      openStageBrowse()
+    }
+  }
+  const isFileDrag = (event: ReactDragEvent<HTMLDivElement>) => Array.from(event.dataTransfer?.types || []).includes('Files')
+  const handleStageDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(event)) return
+    // Always preventDefault for file drags over the stage so the
+    // browser never navigates away to the dropped file — even with no
+    // stageUpload wired, or over a control where the drop is ignored.
+    event.preventDefault()
+    if (!stageUpload) return
+    event.dataTransfer.dropEffect = 'copy'
+    setStageDragOver(!fromInteractiveControl(event))
+  }
+  const handleStageDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget instanceof Node ? event.relatedTarget : null
+    // An <iframe> preview (PDF result) swallows drag events, so entering
+    // it also clears the highlight instead of leaving it stuck on.
+    if (!next || next instanceof HTMLIFrameElement || !event.currentTarget.contains(next)) setStageDragOver(false)
+  }
+  const handleStageDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(event)) return
+    event.preventDefault()
+    setStageDragOver(false)
+    if (!stageUpload || fromInteractiveControl(event)) return
+    // Native video controls occupy the bottom strip of the <video>;
+    // dropping there is ignored, dropping on the video picture itself
+    // replaces/adds like anywhere else on the stage.
+    const video = event.target instanceof Element ? event.target.closest('video') : null
+    if (video) {
+      const rect = video.getBoundingClientRect()
+      if (event.clientY >= rect.bottom - 48) return
+    }
+    const files = Array.from(event.dataTransfer.files || [])
+    if (files.length) stageUpload.onFiles(stageUpload.multiple ? files : files.slice(0, 1))
+  }
   const stepIndex = Math.max(0, panels.findIndex(panel => panel.id === activePanel))
   const goStep = (direction: number) => {
     const next = panels[Math.min(panels.length - 1, Math.max(0, stepIndex + direction))]
@@ -72,7 +148,33 @@ export function ImageStudioShell({ slug, title, subtitle, icon, panels, activePa
           <span className="img-stage-label"><span className="img-live-dot" aria-hidden="true" />{stageLabel}</span>
           <div className="img-stage-actions">{stageActions}</div>
         </div>
-        <div className="img-stage-body">{preview}</div>
+        <div
+          className={`img-stage-body${stageUpload ? ' has-stage-upload' : ''}${stageUploadEmpty ? ' is-upload-empty' : ''}${stageDragOver ? ' is-upload-dragover' : ''}`}
+          {...(stageUploadEmpty ? { role: 'button', tabIndex: 0, 'aria-label': stageUpload?.label } : {})}
+          onClick={handleStageClick}
+          onKeyDown={handleStageKeyDown}
+          onDragOver={handleStageDragOver}
+          onDragLeave={handleStageDragLeave}
+          onDrop={handleStageDrop}
+        >
+          {preview}
+          {stageUpload && (stageUpload.empty || stageDragOver) && <span className="img-stage-upload-hint" aria-hidden="true">{stageUpload.empty ? 'Click to browse or drop file' : 'Drop file here'}</span>}
+          {stageUpload && <input
+            ref={stageUploadInputRef}
+            className="img-stage-upload-input"
+            type="file"
+            accept={stageUpload.accept}
+            multiple={stageUpload.multiple}
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={event => event.stopPropagation()}
+            onChange={event => {
+              const files = Array.from(event.currentTarget.files || [])
+              event.currentTarget.value = ''
+              if (files.length) stageUpload.onFiles(stageUpload.multiple ? files : files.slice(0, 1))
+            }}
+          />}
+        </div>
       </main>
       <aside className="img-panel">
         <div className="studio-panel-head img-panel-head">
