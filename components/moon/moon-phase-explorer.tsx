@@ -63,6 +63,7 @@ import {
   isWaxing,
   loadAstronomy,
   moonSnapshot,
+  namedFullMoons,
   nextApsides,
   phaseName,
   planetPositions,
@@ -402,6 +403,11 @@ export function MoonPhaseExplorer() {
     try { return eclipseNear(astronomy, selected) } catch { return null }
   }, [astronomy, selected])
 
+  const namedMoons = useMemo(() => {
+    if (!astronomy || !selected) return null
+    try { return namedFullMoons(astronomy, selected) } catch { return null }
+  }, [astronomy, selected])
+
   const eclipseVisibility = useMemo(() => {
     if (!astronomy || !nearEclipse) return null
     if (!location) return 'Visibility depends on your location — set it in Details to check whether it is up in your sky.'
@@ -649,8 +655,10 @@ export function MoonPhaseExplorer() {
 
   const name = snapshot ? phaseName(snapshot.phaseDeg) : 'Moon'
   const fullMoonName =
-    snapshot && selected && Math.abs(((snapshot.phaseDeg + 180) % 360) - 180) > 165
-      ? FULL_MOON_NAMES[selected.getMonth()]
+    snapshot && namedMoons && Math.abs(((snapshot.phaseDeg - 180 + 540) % 360) - 180) < 15
+      ? (selected && namedMoons.next.date.getTime() - selected.getTime() < 15 * 86400000
+          ? namedMoons.next.name
+          : namedMoons.latest.name)
       : null
   const cycleProgress = snapshot ? snapshot.ageDays / snapshot.lunationDays : 0
   const timelineOffset = snapshot ? snapshot.ageDays : 0
@@ -1054,10 +1062,13 @@ export function MoonPhaseExplorer() {
         to scale.
       </p>
       {viewMode === 'orbit' ? (
-        <label className="moon-check">
-          <input type="checkbox" checked={showPlanets} onChange={event => setShowPlanets(event.target.checked)} />
-          <span>Show planets Mercury–Saturn (true positions, distances compressed)</span>
-        </label>
+        <div className="moon-switch-row">
+          <span>🪐 Planets Mercury–Saturn <small>(true positions, distances compressed)</small></span>
+          <button type="button" role="switch" aria-checked={showPlanets} aria-label="Show planets Mercury to Saturn"
+            className={`moon-switch${showPlanets ? ' is-on' : ''}`} onClick={() => setShowPlanets(v => !v)}>
+            <i aria-hidden="true" />
+          </button>
+        </div>
       ) : null}
       <div className="moon-options" role="group" aria-label="Hemisphere view">
         <button
@@ -1655,6 +1666,34 @@ export function MoonPhaseExplorer() {
               </div>
               <button type="button" className="moon-jump-btn" onClick={() => selectDate(nearEclipse.event.peak)}>
                 View peak
+              </button>
+            </div>
+          ) : null}
+          {namedMoons && selected ? (
+            <div className="moon-named-card" aria-live="polite">
+              <div className="moon-named-main">
+                <span className="moon-named-eyebrow">
+                  {Math.abs(namedMoons.latest.date.getTime() - selected.getTime()) < 86400000
+                    ? '🌕 FULL MOON NOW'
+                    : Math.abs(namedMoons.next.date.getTime() - selected.getTime()) < 86400000
+                      ? '🌕 FULL MOON TONIGHT'
+                      : '🌕 NAMED FULL MOONS · LIVE FROM THE EPHEMERIS'}
+                </span>
+                <strong>
+                  Latest: {namedMoons.latest.name}
+                  {namedMoons.latest.isSupermoon ? ' · Supermoon' : namedMoons.latest.isMicromoon ? ' · Micromoon' : ''}
+                  {' — '}{formatDateTime(namedMoons.latest.date)} ({relativeDays(selected, namedMoons.latest.date)})
+                </strong>
+                <span>
+                  Next: {namedMoons.next.name}
+                  {namedMoons.next.isSupermoon ? ' · Supermoon' : namedMoons.next.isMicromoon ? ' · Micromoon' : ''}
+                  {' — '}{formatDateTime(namedMoons.next.date)} ({relativeDays(selected, namedMoons.next.date)})
+                  {' · '}{formatNumber(namedMoons.next.distanceKm)} km away at peak
+                </span>
+                <span className="moon-named-meaning">{namedMoons.next.meaning}</span>
+              </div>
+              <button type="button" className="moon-jump-btn" onClick={() => selectDate(namedMoons.next.date)}>
+                View {namedMoons.next.name}
               </button>
             </div>
           ) : null}

@@ -550,11 +550,14 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
       {onTogglePlanets && (
         <button
           type="button"
+          role="switch"
+          aria-checked={!!showPlanets}
+          aria-label="Show planets Mercury to Saturn"
           className={`moon-planets-toggle${showPlanets ? ' is-active' : ''}`}
-          aria-pressed={!!showPlanets}
           onClick={onTogglePlanets}
         >
-          🪐 Planets
+          <span>🪐 Planets</span>
+          <span className={`moon-switch moon-switch-sm${showPlanets ? ' is-on' : ''}`} aria-hidden="true"><i /></span>
         </button>
       )}
       <div className="moon-orbit-legend" aria-hidden="true">

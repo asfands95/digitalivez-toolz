@@ -217,6 +217,67 @@ export function isMicromoonDistance(distanceKm: number): boolean {
   return distanceKm >= PERIGEE_MIN_KM + 0.9 * (APOGEE_MAX_KM - PERIGEE_MIN_KM)
 }
 
+/** What each traditional name refers to (Northern Hemisphere usage). */
+export const FULL_MOON_MEANINGS: Record<string, string> = {
+  'Wolf Moon': 'Named for wolves heard howling on cold January nights.',
+  'Snow Moon': 'Named for the heavy February snowfalls of the northern winter.',
+  'Worm Moon': 'Named for earthworms appearing as March soil begins to thaw.',
+  'Pink Moon': 'Named for pink wild ground phlox, an early spring flower — the Moon itself is not pink.',
+  'Flower Moon': 'Named for the abundant flowers of May.',
+  'Strawberry Moon': 'Named for the short strawberry harvest season in June.',
+  'Buck Moon': 'Named for new antlers growing on young deer in July.',
+  'Sturgeon Moon': 'Named for sturgeon fish once plentiful in August waters.',
+  'Corn Moon': 'Named for the corn harvest gathered around September.',
+  'Hunter’s Moon': 'The full moon after the Harvest Moon, once used for hunting by moonlight.',
+  'Beaver Moon': 'Named for beavers building their winter lodges in November.',
+  'Cold Moon': 'Named for the long, cold nights around the December solstice.',
+  'Blue Moon': 'The second full moon in one calendar month — it looks the same colour as any full moon.',
+}
+
+export interface NamedFullMoon {
+  date: Date
+  /** Display name: traditional month name, or Blue Moon for a second full moon in a month. */
+  name: string
+  traditionalName: string
+  isBlueMoon: boolean
+  isSupermoon: boolean
+  isMicromoon: boolean
+  distanceKm: number
+  meaning: string
+}
+
+/**
+ * Latest and next named full moons around `around`, computed from the
+ * ephemeris (no news feed): traditional month names, Blue Moon when a
+ * month gets a second full moon, supermoon/micromoon from true distance.
+ * Month is the visitor's local calendar month of the full-moon instant.
+ */
+export function namedFullMoons(A: AstronomyModule, around: Date): { latest: NamedFullMoon; next: NamedFullMoon } {
+  const fulls: Date[] = []
+  let mq = A.SearchMoonQuarter(new Date(around.getTime() - 75 * 86400000))
+  for (let i = 0; i < 14 && fulls.length < 6; i++) {
+    if (mq.quarter === 2) fulls.push(mq.time.date)
+    mq = A.NextMoonQuarter(mq)
+  }
+  const describe = (index: number): NamedFullMoon => {
+    const date = fulls[index]
+    const traditionalName = FULL_MOON_NAMES[date.getMonth()]
+    const prev = fulls[index - 1]
+    const isBlueMoon = !!prev && prev.getMonth() === date.getMonth() && prev.getFullYear() === date.getFullYear()
+    const distanceKm = A.Libration(date).dist_km
+    const name = isBlueMoon ? 'Blue Moon' : traditionalName
+    return {
+      date, name, traditionalName, isBlueMoon, distanceKm,
+      isSupermoon: isSupermoonDistance(distanceKm),
+      isMicromoon: isMicromoonDistance(distanceKm),
+      meaning: FULL_MOON_MEANINGS[name],
+    }
+  }
+  let nextIndex = fulls.findIndex(d => d.getTime() > around.getTime())
+  if (nextIndex < 1) nextIndex = 1
+  return { latest: describe(nextIndex - 1), next: describe(nextIndex) }
+}
+
 type Vec3 = [number, number, number]
 
 function rotateX(v: Vec3, deg: number): Vec3 {
