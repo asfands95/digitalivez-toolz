@@ -14,6 +14,7 @@ const collectionRoutes = [
   '/pdf-tools',
   '/image-tools',
   '/design-tools',
+  '/astronomy-tools',
   '/guides',
 ]
 const informationalRoutes = ['/about', '/contact', '/privacy', '/terms', '/disclaimer']

@@ -1,13 +1,13 @@
 # Digitalivez Tools
 
-> Free browser-based business calculators, PDF utilities, image and video tools, design makers, and website generators for freelancers, small businesses, and independent professionals. All 47 tools run in the visitor's browser with no sign-up.
+> Free browser-based business calculators, PDF utilities, image and video tools, design makers, astronomy tools, and website generators for freelancers, small businesses, and independent professionals. All 48 tools run in the visitor's browser with no sign-up.
 
 Digitalivez Tools offers practical planning calculators, business document builders, marketing utilities, and browser-based file workflows. Supported calculations and file processing run locally in the visitor's browser. Results are general informational aids and are not financial, accounting, tax, legal, or investment advice.
 
 ## Start here
 
 - [Home](https://tools.digitalivez.com/): Browse featured free tools and business resources.
-- [All tools](https://tools.digitalivez.com/tools): Search the full directory of 47 tools.
+- [All tools](https://tools.digitalivez.com/tools): Search the full directory of 48 tools.
 - [Business guides](https://tools.digitalivez.com/guides): Practical guides for planning and pricing.
 
 ## Calculators
@@ -84,6 +84,10 @@ Digitalivez Tools offers practical planning calculators, business document build
 - [Sitemap XML Generator](https://tools.digitalivez.com/website-tools/sitemap-xml-generator): Generate an XML sitemap from user-provided page URLs.
 - [LLMs.txt Generator](https://tools.digitalivez.com/website-tools/llms-txt-generator): Create an AI-readable site index from user-provided content and links.
 
+## Astronomy tools
+
+- [Moon Phase Explorer](https://tools.digitalivez.com/astronomy-tools/moon-phase-explorer): See tonight's Moon phase rendered from NASA CGI Moon Kit surface maps with real ephemeris geometry — illumination, moon age, moonrise and moonset for an optional location, distance, libration, monthly moon calendar, supermoon and eclipse dates, photography guidance, and PNG/share export. Accepts a ?date= link for any moment.
+
 ## Tool directories
 
 - [Profitability calculators](https://tools.digitalivez.com/calculators): Profit margins, break-even points, and late-payment estimates.
@@ -96,6 +100,7 @@ Digitalivez Tools offers practical planning calculators, business document build
 - [Video tools](https://tools.digitalivez.com/video-tools): Browser-based video editing and enhancement utilities.
 - [Website and SEO tools](https://tools.digitalivez.com/website-tools): Generate schema markup, robots rules, XML sitemaps, and llms.txt files.
 - [Marketing tools](https://tools.digitalivez.com/marketing-tools): Create campaign URLs and QR codes.
+- [Astronomy tools](https://tools.digitalivez.com/astronomy-tools): Moon phase explorer with calendar, moonrise/moonset, supermoons and eclipses.
 
 ## Important pages
 
