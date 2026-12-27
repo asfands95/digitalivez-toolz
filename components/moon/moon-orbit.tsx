@@ -256,6 +256,18 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
     }
   })
 
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+  // Legend sits in the corner farthest from the Earth-Moon system, so it
+  // never covers the Moon/Earth at any phase or date (owner screenshot:
+  // fixed bottom-right legend hid the system in that corner). Offsets in
+  // CSS keep it clear of the view toggle (top-left), Planets toggle
+  // (top-right) and stage caption (bottom-left).
+  const legendCorner = ([
+    ['tl', 70, 60], ['tr', W - 70, 60], ['bl', 70, H - 60], ['br', W - 70, H - 60],
+  ] as const).reduce((best, corner) =>
+    Math.hypot(corner[1] - earthX, corner[2] - earthY) >
+    Math.hypot(best[1] - earthX, best[2] - earthY) ? corner : best)[0]
+
   const arrowHead = (x: number, y: number, dir: [number, number], size = 9) => {
     const angle = Math.atan2(dir[1], dir[0])
     const left = angle + Math.PI * 0.82
@@ -317,6 +329,7 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
         </defs>
 
         <rect width={W} height={H} fill="#010208" />
+        <g transform={`translate(${CX} ${CY}) scale(0.9) translate(${-CX} ${-CY})`}>
         {STARS.map((star, i) => (
           <circle key={i} cx={star.x} cy={star.y} r={star.r} fill="#dbe6f4" opacity={star.o} />
         ))}
@@ -372,7 +385,7 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           const x = CX + style.rx * Math.cos(a)
           const y = CY - style.ry * Math.sin(a)
           const labelX = Math.min(724, Math.max(36, CX + (style.rx + 15) * Math.cos(a)))
-          const labelY = CY - (style.ry + 16) * Math.sin(a)
+          const labelY = Math.min(H - 18, Math.max(18, CY - (style.ry + 16) * Math.sin(a)))
           return (
             <g key={planet.name}>
               <ellipse cx={CX} cy={CY} rx={style.rx} ry={style.ry} fill="none" stroke="#5b6f8c" strokeWidth="0.9" strokeDasharray="1.5 6" opacity="0.4" />
@@ -396,8 +409,8 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           const [loffX, loffY] = polar(scene.sunLon + mark.phase, orbitR + 20)
           const x = earthX + offX
           const y = earthY + offY
-          const lx = earthX + loffX
-          const ly = earthY + loffY
+          const lx = clamp(earthX + loffX, 58, W - 58)
+          const ly = clamp(earthY + loffY, 18, H - 18)
           return (
             <g key={mark.phase}>
               <circle cx={x} cy={y} r="3" fill="#0a101d" stroke="#c4a46c" strokeWidth="1.2" opacity="0.9" />
@@ -479,8 +492,8 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
         />
         <path d={arrowHead(earthX + 6, earthY - earthR - 9, [0.85, 0.35], 8)} fill="#9fd0ff" />
         <text
-          x={earthX + earthDir[0] * (earthR + 17)}
-          y={earthY + earthDir[1] * (earthR + 17)}
+          x={clamp(earthX + earthDir[0] * (earthR + 17), 40, W - 40)}
+          y={clamp(earthY + earthDir[1] * (earthR + 17), 18, H - 18)}
           textAnchor="middle"
           dominantBaseline="middle"
           className="moon-orbit-label"
@@ -537,14 +550,15 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           opacity="0.85"
         />
         <text
-          x={moonX - earthDir[0] * (moonR + 16)}
-          y={moonY - earthDir[1] * (moonR + 16)}
+          x={clamp(moonX - earthDir[0] * (moonR + 16), 40, W - 40)}
+          y={clamp(moonY - earthDir[1] * (moonR + 16), 18, H - 18)}
           textAnchor="middle"
           dominantBaseline="middle"
           className="moon-orbit-label moon-orbit-label-moon"
         >
           Moon
         </text>
+        </g>
       </svg>
 
       {onTogglePlanets && (
@@ -560,7 +574,7 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           <span className={`moon-switch moon-switch-sm${showPlanets ? ' is-on' : ''}`} aria-hidden="true"><i /></span>
         </button>
       )}
-      <div className="moon-orbit-legend" aria-hidden="true">
+      <div className={`moon-orbit-legend legend-${legendCorner}`} aria-hidden="true">
         <span>
           <strong>{phaseName(snapshot.phaseDeg)}</strong> from Earth ·{' '}
           {(snapshot.illumination * 100).toFixed(0)}% lit

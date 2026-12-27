@@ -298,3 +298,36 @@ html.dark .moon-rail button.is-active{background:#2a2113;border-color:#c4a46c;co
 @media(max-width:640px){.moon-named-card{flex-direction:column;align-items:stretch}.moon-named-card .moon-jump-btn{margin-left:0}}
 @media(prefers-reduced-motion:reduce){.moon-switch,.moon-switch i{transition:none}}
 @media(max-width:900px){.moon-planets-toggle{top:58px;right:10px}}
+
+/* Owner 27 Dec: mobile must show the actual Moon first — eclipse/named
+   info becomes a slim one-line strip on phones (full detail stays in
+   Events/Details and on desktop), Reset is labelled, and orbit assets
+   never overlap stage UI at any phase. */
+.moon-compact-only{display:none}
+.moon-stage-caption.is-right{left:auto;right:16px;text-align:right;align-items:flex-end}
+.moon-orbit-legend.legend-tl{left:12px;right:auto;top:56px;bottom:auto;align-items:flex-start;text-align:left}
+.moon-orbit-legend.legend-tr{right:12px;left:auto;top:56px;bottom:auto}
+.moon-orbit-legend.legend-bl{left:12px;right:auto;bottom:96px;top:auto;align-items:flex-start;text-align:left}
+.moon-orbit-legend.legend-br{right:12px;left:auto;bottom:12px;top:auto}
+@media(max-width:900px){
+  .moon-header-reset span{display:inline}
+  .moon-compact-only{display:inline}
+  .moon-named-compact{display:block}
+  .moon-eclipse-banner{margin:0;padding:8px 10px;gap:8px;border-radius:10px;flex-wrap:nowrap}
+  .moon-eclipse-banner svg{width:18px;height:18px;flex:none}
+  .moon-eclipse-banner strong{font-size:13px;line-height:1.35}
+  .moon-eclipse-detail{display:none!important}
+  .moon-eclipse-banner .moon-jump-btn{margin-left:auto;min-height:30px;padding:4px 9px;font-size:11.5px}
+  .moon-named-card{margin:0;padding:8px 10px;gap:8px;border-radius:10px;flex-direction:row;align-items:center}
+  .moon-named-eyebrow,.moon-named-detail,.moon-named-meaning{display:none!important}
+  .moon-named-card strong{font-size:13px;line-height:1.35}
+  .moon-named-card .moon-jump-btn{margin-left:auto;min-height:30px;padding:4px 9px;font-size:11.5px}
+  .moon-orbit-legend.legend-tl,.moon-orbit-legend.legend-tr{top:104px}
+  .moon-orbit-legend.legend-bl{bottom:96px}
+  .moon-orbit-legend.legend-br{bottom:78px}
+}
+.moon-stage-caption{max-width:min(250px,52%)}
+.moon-orbit-legend{max-width:min(292px,62%);font-size:10.5px}
+.moon-named-card{margin:0;padding:9px 12px}
+.moon-named-meaning{display:none}
+.moon-eclipse-banner{margin:0}

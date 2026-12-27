@@ -660,6 +660,12 @@ export function MoonPhaseExplorer() {
           ? namedMoons.next.name
           : namedMoons.latest.name)
       : null
+  // Orbit view: Earth travels around the Sun, so the system visits every
+  // corner. When it is bottom-left, the stage caption moves bottom-right
+  // so text never sits on the Earth/Moon assets (any phase, any date).
+  const earthScreenAngle = snapshot ? ((snapshot.sunEclipticLon + 180) * Math.PI) / 180 : 0
+  const captionRight =
+    viewMode === 'orbit' && Math.cos(earthScreenAngle) < -0.25 && -Math.sin(earthScreenAngle) > 0.25
   const cycleProgress = snapshot ? snapshot.ageDays / snapshot.lunationDays : 0
   const timelineOffset = snapshot ? snapshot.ageDays : 0
 
@@ -970,7 +976,7 @@ export function MoonPhaseExplorer() {
           −1 lunation
         </button>
         <button type="button" className="moon-secondary-btn" onClick={goNow}>
-          <Clock size={15} /> Now
+          <RotateCcw size={15} /> Reset
         </button>
         <button type="button" className="moon-secondary-btn" onClick={() => shiftDays(SYNODIC_DAYS)}>
           +1 lunation
@@ -1357,6 +1363,14 @@ export function MoonPhaseExplorer() {
 
   const eventsPanel = (
     <div className="moon-panel">
+      {namedMoons ? (
+        <p className="moon-panel-text">
+          🌕 Next named full moon: <strong>{namedMoons.next.name}</strong>
+          {namedMoons.next.isSupermoon ? ' · Supermoon' : namedMoons.next.isMicromoon ? ' · Micromoon' : ''} —{' '}
+          {formatDateTime(namedMoons.next.date)} · {formatNumber(namedMoons.next.distanceKm)} km at peak.{' '}
+          <em>{namedMoons.next.meaning}</em>
+        </p>
+      ) : null}
       <div className="moon-group-title">Upcoming quarters &amp; full moons</div>
       <ul className="moon-event-list">
         {quarters
@@ -1573,7 +1587,7 @@ export function MoonPhaseExplorer() {
             <Expand size={16} />
           </button>
           <button type="button" className="moon-header-reset" onClick={goNow}>
-            <RotateCcw size={15} /> <span>Now</span>
+            <RotateCcw size={15} /> <span>Reset</span>
           </button>
           <button type="button" className="moon-header-share" onClick={() => void share()}>
             <Share2 size={15} /> <span>Share</span>
@@ -1606,7 +1620,7 @@ export function MoonPhaseExplorer() {
             {renderMoon('moon-canvas')}
             {telescopeOverlay}
             {viewToggle}
-            <div className="moon-stage-caption" aria-live="polite">
+            <div className={`moon-stage-caption${captionRight ? ' is-right' : ''}`} aria-live="polite">
               <span className="moon-stage-eyebrow">
                 {viewMode === 'telescope'
                   ? 'THROUGH THE TELESCOPE'
@@ -1648,13 +1662,16 @@ export function MoonPhaseExplorer() {
           {nearEclipse ? (
             <div className={`moon-eclipse-banner${nearEclipse.active ? ' is-active' : ''}`} role="alert">
               <Eclipse size={26} aria-hidden="true" />
-              <div>
+              <div className="moon-eclipse-main">
                 <strong>
                   {nearEclipse.active ? 'Eclipse happening now: ' : 'Eclipse today: '}
                   {nearEclipse.event.eclipseKind[0].toUpperCase() + nearEclipse.event.eclipseKind.slice(1)}{' '}
                   {nearEclipse.event.kind} eclipse
+                  <span className="moon-compact-only">
+                    {' '}· peak {selected ? formatTime(nearEclipse.event.peak) : ''}
+                  </span>
                 </strong>
-                <span>
+                <span className="moon-eclipse-detail">
                   Peak {selected ? formatDateTime(nearEclipse.event.peak) : ''}
                   {nearEclipse.event.eclipseKind === 'penumbral'
                     ? ' · subtle penumbral shading (no dark umbral bite)'
@@ -1679,16 +1696,22 @@ export function MoonPhaseExplorer() {
                       ? '🌕 FULL MOON TONIGHT'
                       : '🌕 NAMED FULL MOONS · LIVE FROM THE EPHEMERIS'}
                 </span>
-                <strong>
+                <strong className="moon-compact-only moon-named-compact">
+                  {Math.abs(namedMoons.next.date.getTime() - selected.getTime()) < 86400000
+                    ? `🌕 Full Moon tonight · ${namedMoons.next.name}`
+                    : Math.abs(namedMoons.latest.date.getTime() - selected.getTime()) < 86400000
+                      ? `🌕 Full Moon now · ${namedMoons.latest.name}`
+                      : `🌕 Next: ${namedMoons.next.name}${namedMoons.next.isSupermoon ? ' · Supermoon' : namedMoons.next.isMicromoon ? ' · Micromoon' : ''} · ${formatDate(namedMoons.next.date)}`}
+                </strong>
+                <strong className="moon-named-detail">
                   Latest: {namedMoons.latest.name}
                   {namedMoons.latest.isSupermoon ? ' · Supermoon' : namedMoons.latest.isMicromoon ? ' · Micromoon' : ''}
-                  {' — '}{formatDateTime(namedMoons.latest.date)} ({relativeDays(selected, namedMoons.latest.date)})
+                  {' — '}{formatDate(namedMoons.latest.date)} ({relativeDays(selected, namedMoons.latest.date)})
                 </strong>
-                <span>
+                <span className="moon-named-detail">
                   Next: {namedMoons.next.name}
                   {namedMoons.next.isSupermoon ? ' · Supermoon' : namedMoons.next.isMicromoon ? ' · Micromoon' : ''}
-                  {' — '}{formatDateTime(namedMoons.next.date)} ({relativeDays(selected, namedMoons.next.date)})
-                  {' · '}{formatNumber(namedMoons.next.distanceKm)} km away at peak
+                  {' — '}{formatDate(namedMoons.next.date)} ({relativeDays(selected, namedMoons.next.date)})
                 </span>
                 <span className="moon-named-meaning">{namedMoons.next.meaning}</span>
               </div>
@@ -1806,8 +1829,8 @@ export function MoonPhaseExplorer() {
             <div>
               {viewToggle}
               {playPauseButton('studio-secondary moon-full-play', true)}
-              <button type="button" className="studio-secondary" onClick={goNow} aria-label="Reset to now">
-                <RotateCcw size={15} /> Now
+              <button type="button" className="studio-secondary" onClick={goNow} aria-label="Reset to the current Moon">
+                <RotateCcw size={15} /> Reset
               </button>
               <button type="button" className="studio-secondary" onClick={() => void downloadPng()}>
                 <Download size={15} /> PNG
