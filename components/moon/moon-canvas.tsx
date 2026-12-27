@@ -83,13 +83,13 @@ vec3 starfield(vec2 uv){
     vec2 cell = floor(grid);
     vec2 f = fract(grid) - 0.5;
     float h = hash(cell + float(layer) * 17.0);
-    if (h > 0.92){
+    if (h > 0.90){
       vec2 starPos = vec2(hash(cell + 3.1), hash(cell + 7.7)) - 0.5;
       float d = length(f - starPos * 0.7);
       float twinkle = 0.75 + 0.25 * sin(u_time * (0.6 + h) + h * 40.0);
-      float star = smoothstep(0.10, 0.0, d) * (h - 0.92) * 12.5 * twinkle;
+      float star = smoothstep(0.10, 0.0, d) * (h - 0.90) * 10.0 * twinkle;
       vec3 tint = mix(vec3(0.85, 0.90, 1.0), vec3(1.0, 0.94, 0.85), hash(cell + 5.3));
-      col += tint * star * (layer == 0 ? 0.55 : 0.32);
+      col += tint * star * (layer == 0 ? 0.8 : 0.45);
     }
   }
   return col;
@@ -130,7 +130,7 @@ void main(){
   float r = sqrt(r2);
 
   // Deep-space backdrop: near-black blue with a faint vignette + stars.
-  vec3 bg = mix(vec3(0.012, 0.016, 0.030), vec3(0.004, 0.006, 0.014), clamp(r * 0.55, 0.0, 1.0));
+  vec3 bg = mix(vec3(0.004, 0.006, 0.016), vec3(0.001, 0.002, 0.006), clamp(r * 0.55, 0.0, 1.0));
   bg += starfield(v_pos * vec2(u_aspect, 1.0) * 0.5 + 0.5);
 
   // Soft halo around the disc, stronger when the Moon is fuller.

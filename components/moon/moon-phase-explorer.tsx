@@ -185,13 +185,22 @@ export function MoonPhaseExplorer() {
   const [selected, setSelected] = useState<Date | null>(null)
   const [live, setLive] = useState(false)
   const [playing, setPlaying] = useState(false)
-  const [playSpeed, setPlaySpeed] = useState(0.25) // days per second — gentle default
+  // Days per second, remembered per view: Moon view defaults to a gentle
+  // 0.25 so the terminator creeps; orbital view defaults to 1 so the
+  // Moon visibly travels its orbit (a full revolution in ~27 seconds).
+  const [playSpeeds, setPlaySpeeds] = useState<{ moon: number; orbit: number }>({
+    moon: 0.25,
+    orbit: 1,
+  })
   const [tab, setTab] = useState<Tab>('explore')
   const [appOpen, setAppOpen] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelExpanded, setPanelExpanded] = useState(false)
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
   const [viewMode, setViewMode] = useState<'moon' | 'orbit'>('moon')
+  const playSpeed = playSpeeds[viewMode]
+  const setPlaySpeed = (speed: number) =>
+    setPlaySpeeds(previous => ({ ...previous, [viewMode]: speed }))
   const [location, setLocation] = useState<MoonLocation | null>(null)
   const [locationStatus, setLocationStatus] = useState('')
   const [latInput, setLatInput] = useState('')
@@ -686,7 +695,7 @@ export function MoonPhaseExplorer() {
         </button>
       </div>
       <label className="moon-field">
-        <span>Playback speed</span>
+        <span>Playback speed ({viewMode === 'orbit' ? 'orbital' : 'Moon'} view)</span>
         <select
           value={playSpeed}
           aria-label="Playback speed in days per second"

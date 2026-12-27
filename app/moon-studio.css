@@ -215,3 +215,26 @@ html.dark .moon-rail button.is-active{background:#2a2113;border-color:#c4a46c;co
   .moon-orbit-legend{max-width:62%;bottom:auto;top:12px;padding:5px 8px}
   .moon-full-toolbar{padding:10px 12px;font-size:12px}
 }
+
+/* Full-dark starfield stage (owner request): the Moon/Orbit display
+   window is deep space edge to edge in preview and Full Preview, in
+   both site themes — no light letterbox, no pale panel behind it. */
+.moon-preview-panel{background:#010208}
+.moon-stage,.moon-orbit,.moon-full-art{
+  background-color:#010208;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%,rgba(255,255,255,.9) 50%,transparent 51%),
+    radial-gradient(1px 1px at 78% 14%,rgba(219,230,244,.8) 50%,transparent 51%),
+    radial-gradient(1.2px 1.2px at 34% 68%,rgba(255,244,214,.75) 50%,transparent 51%),
+    radial-gradient(1px 1px at 62% 42%,rgba(255,255,255,.65) 50%,transparent 51%),
+    radial-gradient(1.6px 1.6px at 88% 76%,rgba(219,230,244,.85) 50%,transparent 51%),
+    radial-gradient(1px 1px at 24% 88%,rgba(255,255,255,.6) 50%,transparent 51%),
+    radial-gradient(1.2px 1.2px at 48% 8%,rgba(255,255,255,.7) 50%,transparent 51%),
+    radial-gradient(1px 1px at 6% 54%,rgba(255,244,214,.65) 50%,transparent 51%),
+    radial-gradient(1.3px 1.3px at 70% 92%,rgba(255,255,255,.75) 50%,transparent 51%),
+    radial-gradient(1px 1px at 94% 36%,rgba(255,255,255,.6) 50%,transparent 51%);
+  background-size:340px 260px,420px 300px,380px 320px,300px 240px,460px 340px,360px 280px,400px 260px,320px 300px,440px 320px,380px 280px;
+}
+.moon-full-preview{background:#010208}
+.moon-full-toolbar{background:#010208}
+.moon-timeline{background:#050a16}
