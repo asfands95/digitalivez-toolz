@@ -1374,7 +1374,7 @@ export function MoonPhaseExplorer() {
       <div className="moon-group-title">Upcoming quarters &amp; full moons</div>
       <ul className="moon-event-list">
         {quarters
-          .filter(event => selected && event.date.getTime() >= selected.getTime() - 86400000)
+          .filter(event => selected && event.date.getTime() >= selected.getTime())
           .slice(0, 8)
           .map(event => (
             <li key={event.date.toISOString()}>
@@ -1694,7 +1694,7 @@ export function MoonPhaseExplorer() {
                     ? '🌕 FULL MOON NOW'
                     : Math.abs(namedMoons.next.date.getTime() - selected.getTime()) < 86400000
                       ? '🌕 FULL MOON TONIGHT'
-                      : '🌕 NAMED FULL MOONS · LIVE FROM THE EPHEMERIS'}
+                      : '🌕 UPCOMING NAMED FULL MOON · LIVE FROM THE EPHEMERIS'}
                 </span>
                 <strong className="moon-compact-only moon-named-compact">
                   {Math.abs(namedMoons.next.date.getTime() - selected.getTime()) < 86400000
@@ -1704,15 +1704,10 @@ export function MoonPhaseExplorer() {
                       : `🌕 Next: ${namedMoons.next.name}${namedMoons.next.isSupermoon ? ' · Supermoon' : namedMoons.next.isMicromoon ? ' · Micromoon' : ''} · ${formatDate(namedMoons.next.date)}`}
                 </strong>
                 <strong className="moon-named-detail">
-                  Latest: {namedMoons.latest.name}
-                  {namedMoons.latest.isSupermoon ? ' · Supermoon' : namedMoons.latest.isMicromoon ? ' · Micromoon' : ''}
-                  {' — '}{formatDate(namedMoons.latest.date)} ({relativeDays(selected, namedMoons.latest.date)})
-                </strong>
-                <span className="moon-named-detail">
                   Next: {namedMoons.next.name}
                   {namedMoons.next.isSupermoon ? ' · Supermoon' : namedMoons.next.isMicromoon ? ' · Micromoon' : ''}
                   {' — '}{formatDate(namedMoons.next.date)} ({relativeDays(selected, namedMoons.next.date)})
-                </span>
+                </strong>
                 <span className="moon-named-meaning">{namedMoons.next.meaning}</span>
               </div>
               <button type="button" className="moon-jump-btn" onClick={() => selectDate(namedMoons.next.date)}>
