@@ -425,6 +425,38 @@ export function eclipseEvents(A: AstronomyModule, from: Date, each: number): Ecl
 }
 
 /**
+ * Eclipse nearest to `date` if its peak falls within ±2 days, so the UI
+ * can highlight it prominently on the day it occurs. `active` means the
+ * selected instant is inside the event window around peak (lunar:
+ * penumbral semi-duration; solar: a conservative ±3 hours around the
+ * global peak — local circumstances vary by location).
+ */
+export function eclipseNear(
+  A: AstronomyModule,
+  date: Date,
+): { event: EclipseEvent; active: boolean; hoursFromPeak: number } | null {
+  const from = new Date(date.getTime() - 2 * 86400000)
+  const candidates = eclipseEvents(A, from, 1)
+  let best: EclipseEvent | null = null
+  for (const event of candidates) {
+    if (!best || Math.abs(event.peak.getTime() - date.getTime()) < Math.abs(best.peak.getTime() - date.getTime())) best = event
+  }
+  if (!best) return null
+  const hoursFromPeak = (date.getTime() - best.peak.getTime()) / 3600000
+  if (Math.abs(hoursFromPeak) > 48) return null
+  const windowHours = best.kind === 'lunar' ? Math.max((best.sdPenumbralMin ?? 120) / 60, 1) : 3
+  return { event: best, active: Math.abs(hoursFromPeak) <= windowHours, hoursFromPeak }
+}
+
+/** Altitude of Moon or Sun at an instant for a location (visibility check). */
+export function bodyAltitude(A: AstronomyModule, body: 'moon' | 'sun', date: Date, location: MoonLocation): number {
+  const observer = new A.Observer(location.latitude, location.longitude, 0)
+  const target = body === 'moon' ? A.Body.Moon : A.Body.Sun
+  const equator = A.Equator(target, date, observer, true, true)
+  return A.Horizon(date, observer, equator.ra, equator.dec, 'normal').altitude
+}
+
+/**
  * Moonrise / moonset / culmination for the local day containing `date`
  * at a location, plus the Moon's position at the selected instant.
  * Rise/set are searched from local midnight; a day can legitimately have

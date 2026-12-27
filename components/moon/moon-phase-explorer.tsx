@@ -57,7 +57,9 @@ import {
   LOCATION_PRESETS,
   MEAN_DISTANCE_KM,
   QUARTER_NAMES,
+  bodyAltitude,
   eclipseEvents,
+  eclipseNear,
   isWaxing,
   loadAstronomy,
   moonSnapshot,
@@ -394,6 +396,28 @@ export function MoonPhaseExplorer() {
     if (!astronomy || !selected) return []
     return eclipseEvents(astronomy, selected, 4).slice(0, 6)
   }, [astronomy, selected])
+
+  const nearEclipse = useMemo(() => {
+    if (!astronomy || !selected) return null
+    try { return eclipseNear(astronomy, selected) } catch { return null }
+  }, [astronomy, selected])
+
+  const eclipseVisibility = useMemo(() => {
+    if (!astronomy || !nearEclipse) return null
+    if (!location) return 'Visibility depends on your location — set it in Details to check whether it is up in your sky.'
+    const { event } = nearEclipse
+    try {
+      const alt = bodyAltitude(astronomy, event.kind === 'lunar' ? 'moon' : 'sun', event.peak, location)
+      if (event.kind === 'lunar') {
+        return alt > 0
+          ? `From ${location.label}, the Moon is about ${alt.toFixed(0)}° above the horizon at peak — visible there if skies are clear.`
+          : `From ${location.label}, the Moon is below the horizon at peak — not visible there.`
+      }
+      return alt > 0
+        ? `From ${location.label}, the Sun is up at the global peak, but a solar eclipse is only visible along a narrow path — check local circumstances before expecting to see it. Never look directly at the Sun without certified eclipse glasses.`
+        : `From ${location.label}, the Sun is below the horizon at the global peak — not visible there.`
+    } catch { return null }
+  }, [astronomy, nearEclipse, location])
 
   const apsides = useMemo(() => {
     if (!astronomy || !selected) return null
@@ -1355,15 +1379,16 @@ export function MoonPhaseExplorer() {
           ))}
       </ul>
 
-      <div className="moon-group-title">Eclipses</div>
+      <div className="moon-group-title">Eclipses — highlighted</div>
       <ul className="moon-event-list">
-        {eclipses.map(event => (
-          <li key={`${event.kind}-${event.peak.toISOString()}`}>
+        {eclipses.map((event, index) => (
+          <li key={`${event.kind}-${event.peak.toISOString()}`} className={index === 0 ? 'moon-event-eclipse-next' : undefined}>
             <Eclipse size={22} aria-hidden="true" />
             <span>
               <strong>
                 {event.eclipseKind[0].toUpperCase() + event.eclipseKind.slice(1)}{' '}
                 {event.kind === 'lunar' ? 'lunar' : 'solar'} eclipse
+                {index === 0 ? ' · Next eclipse' : ''}
               </strong>
               <small>
                 Peak {formatDateTime(event.peak)}
@@ -1609,6 +1634,30 @@ export function MoonPhaseExplorer() {
               </div>
             ) : null}
           </div>
+          {nearEclipse ? (
+            <div className={`moon-eclipse-banner${nearEclipse.active ? ' is-active' : ''}`} role="alert">
+              <Eclipse size={26} aria-hidden="true" />
+              <div>
+                <strong>
+                  {nearEclipse.active ? 'Eclipse happening now: ' : 'Eclipse today: '}
+                  {nearEclipse.event.eclipseKind[0].toUpperCase() + nearEclipse.event.eclipseKind.slice(1)}{' '}
+                  {nearEclipse.event.kind} eclipse
+                </strong>
+                <span>
+                  Peak {selected ? formatDateTime(nearEclipse.event.peak) : ''}
+                  {nearEclipse.event.eclipseKind === 'penumbral'
+                    ? ' · subtle penumbral shading (no dark umbral bite)'
+                    : nearEclipse.event.obscuration !== null
+                      ? ` · ${Math.round(nearEclipse.event.obscuration * 100)}% obscured at peak`
+                      : ''}
+                  {eclipseVisibility ? ` — ${eclipseVisibility}` : ''}
+                </span>
+              </div>
+              <button type="button" className="moon-jump-btn" onClick={() => selectDate(nearEclipse.event.peak)}>
+                View peak
+              </button>
+            </div>
+          ) : null}
           <div className="moon-timeline">
             <button
               type="button"
