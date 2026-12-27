@@ -44,6 +44,13 @@ export interface MoonCanvasProps {
   viewRotationDeg?: number
   /** Slow cinematic drift of the starfield + glow (disabled for reduced motion). */
   animate?: boolean
+  /** Telescope magnification factor (1 = whole disc, >1 zooms into the surface). */
+  zoom?: number
+  /** Pan offset in disc-radius units (telescope view); +x moves the image right. */
+  panX?: number
+  panY?: number
+  /** Export through a circular telescope eyepiece mask. */
+  eyepiece?: boolean
   /** Accessible description of what the canvas shows. */
   label: string
   className?: string
@@ -68,6 +75,8 @@ uniform float u_time;       // seconds, for star twinkle (0 = static)
 uniform float u_aspect;     // width / height
 uniform float u_radius;     // disc radius in NDC-ish units (y)
 uniform float u_bump;       // bump strength (0 disables height sampling detail)
+uniform float u_zoom;       // telescope magnification factor
+uniform vec2 u_pan;         // pan offset, disc-radius units
 
 const float PI = 3.141592653589793;
 
@@ -125,13 +134,14 @@ void main(){
 
   // Fit the whole disc inside the stage whatever its aspect: radius is
   // in half-height units, so narrow stages scale it by the aspect.
-  float discRadius = u_radius * min(1.0, u_aspect);
-  float r2 = dot(rp, rp) / (discRadius * discRadius);
+  float discRadius = u_radius * min(1.0, u_aspect) * u_zoom;
+  vec2 q = rp / discRadius - u_pan;
+  float r2 = dot(q, q);
   float r = sqrt(r2);
 
   // Deep-space backdrop: near-black blue with a faint vignette + stars.
   vec3 bg = mix(vec3(0.004, 0.006, 0.016), vec3(0.001, 0.002, 0.006), clamp(r * 0.55, 0.0, 1.0));
-  bg += starfield(v_pos * vec2(u_aspect, 1.0) * 0.5 + 0.5);
+  bg += starfield((v_pos * vec2(u_aspect, 1.0) * 0.5 + 0.5) / max(u_zoom, 1.0) + u_pan * 0.05);
 
   // Soft halo around the disc, stronger when the Moon is fuller.
   float halo = exp(-max(r - 1.0, 0.0) * 5.5) * (0.05 + 0.16 * u_illum);
@@ -142,7 +152,7 @@ void main(){
     return;
   }
 
-  vec3 n = vec3(rp / discRadius, sqrt(max(1.0 - r2, 0.0)));
+  vec3 n = vec3(q, sqrt(max(1.0 - r2, 0.0)));
   vec3 m = toMoonFixed(n);
   vec2 uv = moonUv(m);
   vec3 albedo = texture(u_color, uv).rgb;
@@ -318,6 +328,8 @@ function initGl(canvas: HTMLCanvasElement, textures: TextureSet): GlState {
     'u_aspect',
     'u_radius',
     'u_bump',
+    'u_zoom',
+    'u_pan',
   ]
   const uniforms: Record<string, WebGLUniformLocation | null> = {}
   for (const name of names) uniforms[name] = gl.getUniformLocation(program, name)
@@ -327,6 +339,9 @@ function initGl(canvas: HTMLCanvasElement, textures: TextureSet): GlState {
 }
 
 export interface DrawParams {
+  zoom: number
+  panX: number
+  panY: number
   sunDirection: [number, number, number]
   librationLon: number
   librationLat: number
@@ -352,6 +367,8 @@ function drawGl(state: GlState, width: number, height: number, params: DrawParam
   gl.uniform1f(uniforms.u_aspect, width / height)
   gl.uniform1f(uniforms.u_radius, params.radius)
   gl.uniform1f(uniforms.u_bump, params.bump)
+  gl.uniform1f(uniforms.u_zoom, params.zoom)
+  gl.uniform2f(uniforms.u_pan, params.panX, params.panY)
   gl.drawArrays(gl.TRIANGLES, 0, 3)
 }
 
@@ -367,9 +384,9 @@ function drawFallback(
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const { width, height } = canvas
-  const cx = width / 2
-  const cy = height / 2
-  const radius = (params.radius * Math.min(width, height)) / 2
+  const radius = ((params.radius * Math.min(width, height)) / 2) * params.zoom
+  const cx = width / 2 + params.panX * radius
+  const cy = height / 2 - params.panY * radius
   ctx.fillStyle = '#05070f'
   ctx.fillRect(0, 0, width, height)
 
@@ -407,6 +424,10 @@ export const MoonCanvas = forwardRef<MoonCanvasHandle, MoonCanvasProps>(function
     illumination,
     viewRotationDeg = 0,
     animate = false,
+    zoom = 1,
+    panX = 0,
+    panY = 0,
+    eyepiece = false,
     label,
     className,
   },
@@ -425,6 +446,9 @@ export const MoonCanvas = forwardRef<MoonCanvasHandle, MoonCanvasProps>(function
     timeSeconds: 0,
     radius: 0.86,
     bump: 1.9,
+    zoom,
+    panX,
+    panY,
   })
   paramsRef.current = {
     ...paramsRef.current,
@@ -433,6 +457,9 @@ export const MoonCanvas = forwardRef<MoonCanvasHandle, MoonCanvasProps>(function
     librationLat,
     illumination,
     viewRotationDeg,
+    zoom,
+    panX,
+    panY,
   }
 
   useImperativeHandle(ref, () => ({
@@ -452,7 +479,32 @@ export const MoonCanvas = forwardRef<MoonCanvasHandle, MoonCanvasProps>(function
       }
       // Capture BEFORE losing the context: loseContext clears the
       // drawing buffer and would export a blank image.
-      const blob = await new Promise<Blob | null>(resolve => offscreen.toBlob(resolve, 'image/png'))
+      let exportCanvas = offscreen
+      if (eyepiece) {
+        // Telescope snapshot: circular eyepiece field with a fine ring,
+        // exactly what the observer sees.
+        const masked = document.createElement('canvas')
+        masked.width = size
+        masked.height = size
+        const mctx = masked.getContext('2d')
+        if (mctx) {
+          mctx.fillStyle = '#010208'
+          mctx.fillRect(0, 0, size, size)
+          mctx.save()
+          mctx.beginPath()
+          mctx.arc(size / 2, size / 2, size * 0.46, 0, Math.PI * 2)
+          mctx.clip()
+          mctx.drawImage(offscreen, 0, 0)
+          mctx.restore()
+          mctx.beginPath()
+          mctx.arc(size / 2, size / 2, size * 0.46, 0, Math.PI * 2)
+          mctx.strokeStyle = 'rgba(196,164,108,0.85)'
+          mctx.lineWidth = Math.max(2, size * 0.004)
+          mctx.stroke()
+          exportCanvas = masked
+        }
+      }
+      const blob = await new Promise<Blob | null>(resolve => exportCanvas.toBlob(resolve, 'image/png'))
       state?.gl.getExtension('WEBGL_lose_context')?.loseContext()
       return blob
     },
@@ -546,7 +598,7 @@ export const MoonCanvas = forwardRef<MoonCanvasHandle, MoonCanvasProps>(function
     } else if (texturesRef.current) {
       drawFallback(canvas, texturesRef.current, params)
     }
-  }, [sunDirection, librationLon, librationLat, illumination, viewRotationDeg, animate])
+  }, [sunDirection, librationLon, librationLat, illumination, viewRotationDeg, animate, zoom, panX, panY])
 
   return (
     <canvas

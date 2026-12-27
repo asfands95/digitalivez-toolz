@@ -212,7 +212,9 @@ html.dark .moon-rail button.is-active{background:#2a2113;border-color:#c4a46c;co
 .moon-full-toolbar>div{flex-wrap:wrap}
 @media(max-width:900px){
   .moon-orbit-legend span:not(.moon-orbit-scale){display:none}
-  .moon-orbit-legend{max-width:62%;bottom:auto;top:12px;padding:5px 8px}
+  /* Below the Moon/Orbit/Telescope toggle — never underneath it. */
+  .moon-orbit-legend{max-width:62%;bottom:auto;top:58px;padding:5px 8px}
+  .moon-view-toggle button{padding:5px 9px;font-size:11.5px}
   .moon-full-toolbar{padding:10px 12px;font-size:12px}
 }
 
@@ -238,3 +240,24 @@ html.dark .moon-rail button.is-active{background:#2a2113;border-color:#c4a46c;co
 .moon-full-preview{background:#010208}
 .moon-full-toolbar{background:#010208}
 .moon-timeline{background:#050a16}
+
+/* Telescope view: circular eyepiece field over the same canvas. The
+   stage is a size container so labels/eyepiece scale with cqmin. */
+.moon-stage,.moon-full-art{container-type:size}
+.moon-scope{position:absolute;inset:0;z-index:2;cursor:grab;touch-action:none;outline:none;
+  background:
+    linear-gradient(rgba(196,164,108,.28),rgba(196,164,108,.28)) center/92cqmin 1px no-repeat,
+    linear-gradient(rgba(196,164,108,.28),rgba(196,164,108,.28)) center/1px 92cqmin no-repeat,
+    radial-gradient(circle at 50% 50%,transparent 0 45.8cqmin,rgba(1,2,8,.94) 46.3cqmin)}
+.moon-scope:active{cursor:grabbing}
+.moon-scope:focus-visible{box-shadow:inset 0 0 0 2px #e9cf9a}
+.moon-scope::after{content:"";position:absolute;left:50%;top:50%;width:92cqmin;height:92cqmin;transform:translate(-50%,-50%);border:1.5px solid rgba(196,164,108,.75);border-radius:50%;box-shadow:0 0 0 6px rgba(8,13,24,.55),inset 0 0 60px rgba(0,0,0,.35);pointer-events:none}
+.moon-feature-label{position:absolute;transform:translate(-50%,-140%);padding:1px 5px;border-radius:999px;background:rgba(8,13,24,.55);color:#f0e3c2;font-size:10px;font-weight:650;letter-spacing:.3px;white-space:nowrap;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.moon-feature-label::after{content:"";position:absolute;left:50%;top:100%;width:5px;height:5px;transform:translate(-50%,3px);border-radius:50%;background:#e9cf9a;box-shadow:0 0 0 2px rgba(8,13,24,.6)}
+.moon-scope-controls{position:absolute;top:12px;right:12px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:6px}
+.moon-scope-controls button{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border:1px solid rgba(196,164,108,.45);border-radius:10px;background:rgba(8,13,24,.72);color:#e8eef7;cursor:pointer;backdrop-filter:blur(4px)}
+.moon-scope-controls button:hover{border-color:#c4a46c;color:#fff}
+.moon-scope-mag{padding:4px 8px;border:1px solid rgba(196,164,108,.45);border-radius:999px;background:rgba(8,13,24,.72);color:#e9cf9a;font-size:12px;font-weight:750;backdrop-filter:blur(4px)}
+.moon-options-3{grid-template-columns:repeat(3,1fr)}
+.moon-options-4{grid-template-columns:repeat(4,1fr)}
+.moon-stage-caption{z-index:3}

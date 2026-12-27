@@ -23,6 +23,7 @@ import {
   ChevronRight,
   Clock,
   Compass,
+  Crosshair,
   Copy,
   Download,
   Eclipse,
@@ -34,10 +35,12 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  Minus,
   MoonStar,
   Orbit,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   Share2,
   Sparkles,
@@ -82,6 +85,31 @@ const TABS: { id: Tab; label: string; icon: typeof Moon }[] = [
 ]
 
 const SYNODIC_DAYS = 29.530588853
+
+type ViewMode = 'moon' | 'orbit' | 'telescope'
+
+/** Telescope magnification <-> canvas zoom (25x shows the whole disc). */
+const zoomForMag = (mag: number) => Math.pow(mag / 25, 0.69)
+const magForZoom = (zoom: number) => Math.max(25, Math.round((25 * Math.pow(zoom, 1.45)) / 5) * 5)
+
+/**
+ * Named lunar features for the telescope view, in disc coordinates
+ * (+x toward Mare Crisium, +y north) — the same frame the canvas uses.
+ */
+const LUNAR_FEATURES: { name: string; x: number; y: number }[] = [
+  { name: 'Mare Crisium', x: 0.78, y: 0.25 },
+  { name: 'Mare Serenitatis', x: 0.35, y: 0.45 },
+  { name: 'Mare Tranquillitatis', x: 0.45, y: 0.05 },
+  { name: 'Mare Fecunditatis', x: 0.68, y: -0.18 },
+  { name: 'Mare Imbrium', x: -0.35, y: 0.45 },
+  { name: 'Mare Nubium', x: -0.25, y: -0.35 },
+  { name: 'Copernicus', x: -0.18, y: 0.12 },
+  { name: 'Kepler', x: -0.45, y: -0.05 },
+  { name: 'Aristarchus', x: -0.55, y: 0.25 },
+  { name: 'Plato', x: -0.25, y: 0.72 },
+  { name: 'Tycho', x: -0.15, y: -0.65 },
+  { name: 'Clavius', x: -0.35, y: -0.72 },
+]
 const STORAGE_KEY = 'digitalivez-moon-phase-explorer'
 
 function pad(value: number): string {
@@ -175,7 +203,7 @@ interface SavedState {
   location?: MoonLocation | null
   hemisphere?: 'north' | 'south'
   skyOrientation?: boolean
-  viewMode?: 'moon' | 'orbit'
+  viewMode?: ViewMode
 }
 
 export function MoonPhaseExplorer() {
@@ -188,16 +216,25 @@ export function MoonPhaseExplorer() {
   // Days per second, remembered per view: Moon view defaults to a gentle
   // 0.25 so the terminator creeps; orbital view defaults to 1 so the
   // Moon visibly travels its orbit (a full revolution in ~27 seconds).
-  const [playSpeeds, setPlaySpeeds] = useState<{ moon: number; orbit: number }>({
+  const [playSpeeds, setPlaySpeeds] = useState<Record<ViewMode, number>>({
     moon: 0.25,
     orbit: 1,
+    telescope: 0.25,
   })
   const [tab, setTab] = useState<Tab>('explore')
   const [appOpen, setAppOpen] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelExpanded, setPanelExpanded] = useState(false)
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
-  const [viewMode, setViewMode] = useState<'moon' | 'orbit'>('moon')
+  const [viewMode, setViewMode] = useState<ViewMode>('moon')
+  // Telescope view: magnification, pan (disc-radius units), feature
+  // labels and refractor-style inverted orientation.
+  const [scopeZoom, setScopeZoom] = useState(1)
+  const [scopePan, setScopePan] = useState({ x: 0, y: 0 })
+  const [scopeLabels, setScopeLabels] = useState(true)
+  const [scopeInverted, setScopeInverted] = useState(false)
+  const scopePointers = useRef(new Map<number, { x: number; y: number }>())
+  const scopePinch = useRef(0)
   const playSpeed = playSpeeds[viewMode]
   const setPlaySpeed = (speed: number) =>
     setPlaySpeeds(previous => ({ ...previous, [viewMode]: speed }))
@@ -256,7 +293,7 @@ export function MoonPhaseExplorer() {
       }
       if (saved.hemisphere === 'south') setHemisphere('south')
       if (saved.skyOrientation) setSkyOrientation(true)
-      if (saved.viewMode === 'orbit') setViewMode('orbit')
+      if (saved.viewMode === 'orbit' || saved.viewMode === 'telescope') setViewMode(saved.viewMode)
     } catch {
       /* a damaged draft must never block the tool */
     }
@@ -379,6 +416,30 @@ export function MoonPhaseExplorer() {
     if (skyOrientation && riseSet) rotation += riseSet.parallacticAngleDeg
     return rotation
   }, [hemisphere, skyOrientation, riseSet])
+
+  const scopeMag = magForZoom(scopeZoom)
+  const scopeRotation = viewRotation + (scopeInverted ? 180 : 0)
+  const clampScopePan = useCallback(
+    (pan: { x: number; y: number }, zoom: number) => {
+      const limit = Math.max(0, Math.min(0.95, zoom - 0.55))
+      const length = Math.hypot(pan.x, pan.y)
+      if (length <= limit || length === 0) return pan
+      return { x: (pan.x / length) * limit, y: (pan.y / length) * limit }
+    },
+    [],
+  )
+  const setScopeZoomClamped = useCallback(
+    (zoom: number) => {
+      const next = Math.max(1, Math.min(4.6, zoom))
+      setScopeZoom(next)
+      setScopePan(pan => clampScopePan(pan, next))
+    },
+    [clampScopePan],
+  )
+  const resetScope = useCallback(() => {
+    setScopeZoom(1)
+    setScopePan({ x: 0, y: 0 })
+  }, [])
 
   const selectDate = useCallback((date: Date) => {
     setLive(false)
@@ -584,8 +645,12 @@ export function MoonPhaseExplorer() {
         librationLon={snapshot.librationLon}
         librationLat={snapshot.librationLat}
         illumination={snapshot.illumination}
-        viewRotationDeg={viewRotation}
+        viewRotationDeg={viewMode === 'telescope' ? scopeRotation : viewRotation}
         animate={!reducedMotion && !playing}
+        zoom={viewMode === 'telescope' ? scopeZoom : 1}
+        panX={viewMode === 'telescope' ? scopePan.x : 0}
+        panY={viewMode === 'telescope' ? scopePan.y : 0}
+        eyepiece={viewMode === 'telescope'}
         label={moonLabel}
       />
     ) : (
@@ -621,6 +686,14 @@ export function MoonPhaseExplorer() {
       >
         <Orbit size={14} /> Orbit
       </button>
+      <button
+        type="button"
+        className={viewMode === 'telescope' ? 'is-active' : ''}
+        aria-pressed={viewMode === 'telescope'}
+        onClick={() => setViewMode('telescope')}
+      >
+        <Telescope size={14} /> Telescope
+      </button>
     </div>
   )
 
@@ -639,6 +712,115 @@ export function MoonPhaseExplorer() {
       {withLabel ? (playing ? ' Pause' : ' Play') : null}
     </button>
   )
+
+  // Telescope eyepiece overlay: circular field, reticle, feature labels,
+  // drag to pan, pinch / buttons to magnify. Rendered over the canvas in
+  // both the stage and Full Preview; state is shared.
+  const telescopeOverlay = viewMode === 'telescope' && snapshot ? (
+    <>
+      <div
+        className="moon-scope"
+        role="application"
+        tabIndex={0}
+        aria-label={`Telescope view at about ${scopeMag} times magnification. Drag to pan across the Moon, pinch or use plus and minus to change magnification, arrow keys pan, zero resets.`}
+        onPointerDown={event => {
+          ;(event.target as HTMLElement).setPointerCapture(event.pointerId)
+          scopePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+          if (scopePointers.current.size === 2) {
+            const [a, b] = [...scopePointers.current.values()]
+            scopePinch.current = Math.hypot(a.x - b.x, a.y - b.y)
+          }
+        }}
+        onPointerMove={event => {
+          const previous = scopePointers.current.get(event.pointerId)
+          if (!previous) return
+          const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+          scopePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+          if (scopePointers.current.size === 2) {
+            const [a, b] = [...scopePointers.current.values()]
+            const distance = Math.hypot(a.x - b.x, a.y - b.y)
+            if (scopePinch.current > 0 && distance > 0) {
+              setScopeZoomClamped(scopeZoom * (distance / scopePinch.current))
+            }
+            scopePinch.current = distance
+            return
+          }
+          const dx = event.clientX - previous.x
+          const dy = event.clientY - previous.y
+          if (!dx && !dy) return
+          const radiusPx = 0.43 * scopeZoom * Math.min(rect.width, rect.height)
+          // Screen delta -> disc frame (undo the disc rotation).
+          const theta = (scopeRotation * Math.PI) / 180
+          const px = dx / radiusPx
+          const py = -dy / radiusPx
+          const rx = px * Math.cos(theta) - py * Math.sin(theta)
+          const ry = px * Math.sin(theta) + py * Math.cos(theta)
+          setScopePan(pan => clampScopePan({ x: pan.x + rx, y: pan.y + ry }, scopeZoom))
+        }}
+        onPointerUp={event => {
+          scopePointers.current.delete(event.pointerId)
+          scopePinch.current = 0
+        }}
+        onPointerCancel={event => {
+          scopePointers.current.delete(event.pointerId)
+          scopePinch.current = 0
+        }}
+        onKeyDown={event => {
+          const step = 0.12 / scopeZoom
+          if (event.key === 'ArrowRight') setScopePan(pan => clampScopePan({ ...pan, x: pan.x + step }, scopeZoom))
+          else if (event.key === 'ArrowLeft') setScopePan(pan => clampScopePan({ ...pan, x: pan.x - step }, scopeZoom))
+          else if (event.key === 'ArrowUp') setScopePan(pan => clampScopePan({ ...pan, y: pan.y + step }, scopeZoom))
+          else if (event.key === 'ArrowDown') setScopePan(pan => clampScopePan({ ...pan, y: pan.y - step }, scopeZoom))
+          else if (event.key === '+' || event.key === '=') setScopeZoomClamped(scopeZoom * 1.25)
+          else if (event.key === '-') setScopeZoomClamped(scopeZoom / 1.25)
+          else if (event.key === '0') resetScope()
+          else return
+          event.preventDefault()
+        }}
+      >
+        {scopeLabels
+          ? LUNAR_FEATURES.map(feature => {
+              const bx = feature.x + scopePan.x
+              const by = feature.y + scopePan.y
+              const theta = (scopeRotation * Math.PI) / 180
+              const px = bx * Math.cos(theta) + by * Math.sin(theta)
+              const py = -bx * Math.sin(theta) + by * Math.cos(theta)
+              if (Math.hypot(px, py) * 0.43 * scopeZoom > 0.44) return null
+              // Only label sunlit ground — the dark side has nothing to see.
+              const nz = Math.sqrt(Math.max(0, 1 - feature.x ** 2 - feature.y ** 2))
+              const [sx, sy, sz] = snapshot.sunDirection
+              if (feature.x * sx + feature.y * sy + nz * sz <= 0.02) return null
+              return (
+                <span
+                  key={feature.name}
+                  className="moon-feature-label"
+                  style={{
+                    left: `calc(50% + ${(px * 43 * scopeZoom).toFixed(2)}cqmin)`,
+                    top: `calc(50% - ${(py * 43 * scopeZoom).toFixed(2)}cqmin)`,
+                  }}
+                >
+                  {feature.name}
+                </span>
+              )
+            })
+          : null}
+      </div>
+      <div className="moon-scope-controls">
+        <span className="moon-scope-mag" aria-live="polite">
+          {scopeMag}×
+        </span>
+        <button type="button" aria-label="Increase magnification" onClick={() => setScopeZoomClamped(scopeZoom * 1.25)}>
+          <Plus size={16} />
+        </button>
+        <button type="button" aria-label="Decrease magnification" onClick={() => setScopeZoomClamped(scopeZoom / 1.25)}>
+          <Minus size={16} />
+        </button>
+        <button type="button" aria-label="Reset telescope view" onClick={resetScope}>
+          <Crosshair size={16} />
+        </button>
+      </div>
+    </>
+  ) : null
 
   const explorePanel = (
     <div className="moon-panel">
@@ -695,7 +877,7 @@ export function MoonPhaseExplorer() {
         </button>
       </div>
       <label className="moon-field">
-        <span>Playback speed ({viewMode === 'orbit' ? 'orbital' : 'Moon'} view)</span>
+        <span>Playback speed ({viewMode === 'orbit' ? 'orbital' : viewMode === 'telescope' ? 'telescope' : 'Moon'} view)</span>
         <select
           value={playSpeed}
           aria-label="Playback speed in days per second"
@@ -758,7 +940,7 @@ export function MoonPhaseExplorer() {
       </p>
 
       <div className="moon-group-title">View</div>
-      <div className="moon-options" role="group" aria-label="Stage view">
+      <div className="moon-options moon-options-3" role="group" aria-label="Stage view">
         <button
           type="button"
           className={viewMode === 'moon' ? 'is-active' : ''}
@@ -775,7 +957,62 @@ export function MoonPhaseExplorer() {
         >
           Orbital view
         </button>
+        <button
+          type="button"
+          className={viewMode === 'telescope' ? 'is-active' : ''}
+          aria-pressed={viewMode === 'telescope'}
+          onClick={() => setViewMode('telescope')}
+        >
+          Telescope view
+        </button>
       </div>
+      {viewMode === 'telescope' ? (
+        <>
+          <div className="moon-group-title">Telescope</div>
+          <div className="moon-options moon-options-4" role="group" aria-label="Magnification">
+            {[25, 50, 100, 200].map(mag => (
+              <button
+                key={mag}
+                type="button"
+                className={scopeMag === mag ? 'is-active' : ''}
+                aria-pressed={scopeMag === mag}
+                onClick={() => setScopeZoomClamped(zoomForMag(mag))}
+              >
+                {mag}×
+              </button>
+            ))}
+          </div>
+          <p className="moon-panel-hint">
+            About {scopeMag}× magnification, roughly a {(50 / scopeMag).toFixed(2)}° field of view.
+            The Moon spans about{' '}
+            {snapshot
+              ? ((2 * Math.atan(1737.4 / snapshot.distanceKm) * 180) / Math.PI * 60).toFixed(1)
+              : '31'}
+            ′ of sky at its current distance. Drag the eyepiece to pan, pinch to zoom.
+          </p>
+          <label className="moon-check">
+            <input
+              type="checkbox"
+              checked={scopeLabels}
+              onChange={event => setScopeLabels(event.target.checked)}
+            />
+            <span>Label maria and famous craters (sunlit side)</span>
+          </label>
+          <label className="moon-check">
+            <input
+              type="checkbox"
+              checked={scopeInverted}
+              onChange={event => setScopeInverted(event.target.checked)}
+            />
+            <span>Inverted eyepiece view (refractor / Newtonian orientation)</span>
+          </label>
+          <div className="moon-button-row">
+            <button type="button" className="moon-secondary-btn" onClick={resetScope}>
+              <Crosshair size={15} /> Centre the Moon
+            </button>
+          </div>
+        </>
+      ) : null}
       <p className="moon-panel-hint">
         Orbital view looks down on the Sun–Earth–Moon system: watch the Moon revolve around Earth
         (27.3 days, spinning once per orbit so the same face points at Earth) while Earth and Moon
@@ -1315,10 +1552,17 @@ export function MoonPhaseExplorer() {
         <div className="moon-preview-panel">
           <div className="moon-stage">
             {renderMoon('moon-canvas')}
+            {telescopeOverlay}
             {viewToggle}
             <div className="moon-stage-caption" aria-live="polite">
               <span className="moon-stage-eyebrow">
-                {live ? 'THE MOON RIGHT NOW' : playing ? 'PLAYING THROUGH TIME' : 'THE MOON ON'}
+                {viewMode === 'telescope'
+                  ? 'THROUGH THE TELESCOPE'
+                  : live
+                    ? 'THE MOON RIGHT NOW'
+                    : playing
+                      ? 'PLAYING THROUGH TIME'
+                      : 'THE MOON ON'}
               </span>
               <strong>
                 {name}
@@ -1331,7 +1575,7 @@ export function MoonPhaseExplorer() {
                   : ''}
               </span>
             </div>
-            {snapshot ? (
+            {snapshot && viewMode === 'moon' ? (
               <div className="moon-stage-chips" aria-hidden="true">
                 <span>
                   <Compass size={12} /> {formatNumber(snapshot.distanceKm)} km
@@ -1390,9 +1634,11 @@ export function MoonPhaseExplorer() {
             <i style={{ width: `${Math.min(100, cycleProgress * 100)}%` }} />
           </div>
           <p className="moon-preview-hint">
-            {appOpen && !panelOpen
-              ? 'Tap Explore below to travel through time, or Calendar for the month at a glance.'
-              : 'Scrub the timeline or press play — every frame is computed from real astronomy.'}
+            {viewMode === 'telescope'
+              ? 'Drag the eyepiece to pan across the surface · pinch or + / − to magnify'
+              : appOpen && !panelOpen
+                ? 'Tap Explore below to travel through time, or Calendar for the month at a glance.'
+                : 'Scrub the timeline or press play — every frame is computed from real astronomy.'}
           </p>
         </div>
 
@@ -1473,7 +1719,10 @@ export function MoonPhaseExplorer() {
               </button>
             </div>
           </div>
-          <div className="moon-full-art">{renderMoon('moon-canvas moon-canvas-full', false)}</div>
+          <div className="moon-full-art">
+            {renderMoon('moon-canvas moon-canvas-full', false)}
+            {telescopeOverlay}
+          </div>
           <p>Press Escape to return to the explorer</p>
         </div>
       ) : null}
