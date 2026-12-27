@@ -36,4 +36,5 @@
 # moonrise/moonset (only after they tap "Use my location"; the value never
 # leaves the browser). Allow the geolocation prompt on that page only.
 /astronomy-tools/moon-phase-explorer*
+  ! Permissions-Policy
   Permissions-Policy: camera=(), microphone=(), geolocation=(self), payment=(), usb=(), serial=(), bluetooth=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), interest-cohort=(), browsing-topics=(), clipboard-write=(self), fullscreen=(self)

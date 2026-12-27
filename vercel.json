@@ -79,6 +79,15 @@
           "value": "credentialless"
         }
       ]
+    },
+    {
+      "source": "/astronomy-tools/moon-phase-explorer",
+      "headers": [
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), serial=(), bluetooth=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), interest-cohort=(), browsing-topics=(), clipboard-write=(self), fullscreen=(self)"
+        }
+      ]
     }
   ]
 }
