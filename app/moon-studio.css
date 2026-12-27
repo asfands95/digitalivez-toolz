@@ -192,3 +192,26 @@ html.dark .moon-rail button.is-active{background:#2a2113;border-color:#c4a46c;co
   .moon-preview-panel{background:#fff;padding:0}
   .moon-stage{min-height:70vh}
 }
+
+/* Orbital view + stage view toggle. */
+.moon-view-toggle{position:absolute;top:12px;left:12px;z-index:3;display:inline-flex;gap:2px;padding:3px;border:1px solid rgba(196,164,108,.4);border-radius:999px;background:rgba(8,13,24,.72);backdrop-filter:blur(4px)}
+.moon-view-toggle button{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:5px 12px;border:0;border-radius:999px;background:transparent;color:#c3d0e2;font-size:12px;font-weight:700;cursor:pointer}
+.moon-view-toggle button:hover{color:#fff}
+.moon-view-toggle button.is-active{background:#c4a46c;color:#142338}
+.moon-view-toggle button:focus-visible{outline:2px solid #e9cf9a;outline-offset:2px}
+.moon-orbit{position:absolute;inset:0;background:radial-gradient(120% 120% at 50% 38%,#101a2e 0%,#05070f 70%)}
+.moon-orbit svg{width:100%;height:100%;display:block}
+.moon-orbit-label{fill:#e8eef7;font-size:15px;font-weight:700;paint-order:stroke;stroke:rgba(4,6,13,.85);stroke-width:4px}
+.moon-orbit-label-moon{fill:#e9cf9a;font-size:17px}
+.moon-orbit-mark{fill:#8496b0;font-size:11.5px;font-weight:650;paint-order:stroke;stroke:rgba(4,6,13,.85);stroke-width:3px}
+.moon-orbit-legend{position:absolute;right:12px;bottom:12px;z-index:2;display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:min(340px,72%);padding:8px 11px;border:1px solid rgba(196,164,108,.3);border-radius:10px;background:rgba(8,13,24,.66);color:#c3d0e2;font-size:11px;line-height:1.45;text-align:right;backdrop-filter:blur(4px);pointer-events:none}
+.moon-orbit-legend strong{color:#e9cf9a}
+.moon-orbit-scale{color:#8496b0;font-size:10px;letter-spacing:.4px;text-transform:uppercase}
+.moon-full-toolbar .moon-view-toggle{position:static}
+.moon-full-toolbar{flex-wrap:wrap}
+.moon-full-toolbar>div{flex-wrap:wrap}
+@media(max-width:900px){
+  .moon-orbit-legend span:nth-child(1),.moon-orbit-legend span:nth-child(2),.moon-orbit-legend span:nth-child(3){display:none}
+  .moon-orbit-legend{max-width:62%;bottom:auto;top:12px;padding:5px 8px}
+  .moon-full-toolbar{padding:10px 12px;font-size:12px}
+}

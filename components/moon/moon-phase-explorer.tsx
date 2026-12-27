@@ -35,6 +35,7 @@ import {
   Minimize2,
   Moon,
   MoonStar,
+  Orbit,
   Pause,
   Play,
   RotateCcw,
@@ -47,6 +48,7 @@ import {
 } from 'lucide-react'
 import { useMobileAppShell } from '@/components/mobile-app-shell'
 import { MoonCanvas, type MoonCanvasHandle } from '@/components/moon/moon-canvas'
+import { MoonOrbit, type MoonOrbitHandle } from '@/components/moon/moon-orbit'
 import {
   FULL_MOON_NAMES,
   LOCATION_PRESETS,
@@ -173,6 +175,7 @@ interface SavedState {
   location?: MoonLocation | null
   hemisphere?: 'north' | 'south'
   skyOrientation?: boolean
+  viewMode?: 'moon' | 'orbit'
 }
 
 export function MoonPhaseExplorer() {
@@ -182,12 +185,13 @@ export function MoonPhaseExplorer() {
   const [selected, setSelected] = useState<Date | null>(null)
   const [live, setLive] = useState(false)
   const [playing, setPlaying] = useState(false)
-  const [playSpeed, setPlaySpeed] = useState(1) // days per second
+  const [playSpeed, setPlaySpeed] = useState(0.25) // days per second — gentle default
   const [tab, setTab] = useState<Tab>('explore')
   const [appOpen, setAppOpen] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelExpanded, setPanelExpanded] = useState(false)
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
+  const [viewMode, setViewMode] = useState<'moon' | 'orbit'>('moon')
   const [location, setLocation] = useState<MoonLocation | null>(null)
   const [locationStatus, setLocationStatus] = useState('')
   const [latInput, setLatInput] = useState('')
@@ -201,6 +205,7 @@ export function MoonPhaseExplorer() {
   const [reducedMotion, setReducedMotion] = useState(false)
   const [timeZone, setTimeZone] = useState('your timezone')
   const moonCanvasRef = useRef<MoonCanvasHandle>(null)
+  const moonOrbitRef = useRef<MoonOrbitHandle>(null)
   const playFrameRef = useRef(0)
 
   const tabIndex = TABS.findIndex(item => item.id === tab)
@@ -242,6 +247,7 @@ export function MoonPhaseExplorer() {
       }
       if (saved.hemisphere === 'south') setHemisphere('south')
       if (saved.skyOrientation) setSkyOrientation(true)
+      if (saved.viewMode === 'orbit') setViewMode('orbit')
     } catch {
       /* a damaged draft must never block the tool */
     }
@@ -267,12 +273,12 @@ export function MoonPhaseExplorer() {
     try {
       window.localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ location, hemisphere, skyOrientation } satisfies SavedState),
+        JSON.stringify({ location, hemisphere, skyOrientation, viewMode } satisfies SavedState),
       )
     } catch {
       /* storage unavailable */
     }
-  }, [location, hemisphere, skyOrientation])
+  }, [location, hemisphere, skyOrientation, viewMode])
 
   // ---- Live clock: tick every 20s while "Now" is active.
   useEffect(() => {
@@ -437,7 +443,10 @@ export function MoonPhaseExplorer() {
   }, [snapshot, selected, location, riseSet, shareUrl])
 
   const downloadPng = useCallback(async () => {
-    const blob = await moonCanvasRef.current?.exportPng(exportSize)
+    const blob =
+      viewMode === 'orbit'
+        ? await moonOrbitRef.current?.exportPng(exportSize)
+        : await moonCanvasRef.current?.exportPng(exportSize)
     if (!blob || !selected) {
       setNotice('The image could not be created in this browser.')
       return
@@ -449,7 +458,7 @@ export function MoonPhaseExplorer() {
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 2000)
     setNotice(`Moon image downloaded (${exportSize} × ${exportSize} PNG).`)
-  }, [exportSize, selected])
+  }, [exportSize, selected, viewMode])
 
   const share = useCallback(async () => {
     if (!snapshot || !selected) return
@@ -459,7 +468,10 @@ export function MoonPhaseExplorer() {
       url: shareUrl,
     }
     try {
-      const blob = await moonCanvasRef.current?.exportPng(1200)
+      const blob =
+        viewMode === 'orbit'
+          ? await moonOrbitRef.current?.exportPng(1200)
+          : await moonCanvasRef.current?.exportPng(1200)
       if (blob && navigator.canShare) {
         const file = new File([blob], `moon-phase-${toDateInputValue(selected)}.png`, { type: 'image/png' })
         if (navigator.canShare({ files: [file] })) {
@@ -477,7 +489,7 @@ export function MoonPhaseExplorer() {
         await copyText('share', shareUrl, 'Share link copied — it opens this exact Moon.')
       }
     }
-  }, [snapshot, selected, summaryText, shareUrl, copyText])
+  }, [snapshot, selected, summaryText, shareUrl, copyText, viewMode])
 
   const useMyLocation = useCallback(() => {
     if (!navigator.geolocation) {
@@ -545,8 +557,17 @@ export function MoonPhaseExplorer() {
       ).toFixed(0)} percent illuminated, ${isWaxing(snapshot.phaseDeg) ? 'waxing' : 'waning'}.`
     : 'The Moon, loading.'
 
+  const orbitLabel = snapshot
+    ? `Orbital view, looking down on the ecliptic plane: the Moon is ${name.toLowerCase()} as seen from Earth, ` +
+      `${(snapshot.illumination * 100).toFixed(0)} percent illuminated, ${formatNumber(snapshot.distanceKm)} kilometres away. ` +
+      'The Moon revolves around Earth in 27.3 days and spins once per revolution, keeping the same face toward Earth, ' +
+      'while Earth and Moon together revolve around the Sun in one year. Diagram not to scale.'
+    : 'Orbital view, loading.'
+
   const renderMoon = (className: string, withRef = true) =>
-    snapshot ? (
+    snapshot && viewMode === 'orbit' ? (
+      <MoonOrbit ref={withRef ? moonOrbitRef : undefined} className={className} snapshot={snapshot} label={orbitLabel} />
+    ) : snapshot ? (
       <MoonCanvas
         ref={withRef ? moonCanvasRef : undefined}
         className={className}
@@ -571,6 +592,43 @@ export function MoonPhaseExplorer() {
       <strong>{value}</strong>
       {hint ? <small>{hint}</small> : null}
     </div>
+  )
+
+  const viewToggle = (
+    <div className="moon-view-toggle" role="group" aria-label="Stage view">
+      <button
+        type="button"
+        className={viewMode === 'moon' ? 'is-active' : ''}
+        aria-pressed={viewMode === 'moon'}
+        onClick={() => setViewMode('moon')}
+      >
+        <Moon size={14} /> Moon
+      </button>
+      <button
+        type="button"
+        className={viewMode === 'orbit' ? 'is-active' : ''}
+        aria-pressed={viewMode === 'orbit'}
+        onClick={() => setViewMode('orbit')}
+      >
+        <Orbit size={14} /> Orbit
+      </button>
+    </div>
+  )
+
+  const playPauseButton = (className: string, withLabel = false) => (
+    <button
+      type="button"
+      className={className}
+      aria-label={playing ? 'Pause time playback' : 'Play through time'}
+      aria-pressed={playing}
+      onClick={() => {
+        setLive(false)
+        setPlaying(value => !value)
+      }}
+    >
+      {playing ? <Pause size={15} /> : <Play size={15} />}
+      {withLabel ? (playing ? ' Pause' : ' Play') : null}
+    </button>
   )
 
   const explorePanel = (
@@ -691,6 +749,30 @@ export function MoonPhaseExplorer() {
       </p>
 
       <div className="moon-group-title">View</div>
+      <div className="moon-options" role="group" aria-label="Stage view">
+        <button
+          type="button"
+          className={viewMode === 'moon' ? 'is-active' : ''}
+          aria-pressed={viewMode === 'moon'}
+          onClick={() => setViewMode('moon')}
+        >
+          Moon view
+        </button>
+        <button
+          type="button"
+          className={viewMode === 'orbit' ? 'is-active' : ''}
+          aria-pressed={viewMode === 'orbit'}
+          onClick={() => setViewMode('orbit')}
+        >
+          Orbital view
+        </button>
+      </div>
+      <p className="moon-panel-hint">
+        Orbital view looks down on the Sun–Earth–Moon system: watch the Moon revolve around Earth
+        (27.3 days, spinning once per orbit so the same face points at Earth) while Earth and Moon
+        together travel around the Sun (365.25 days). Press play — geometry is real, sizes are not
+        to scale.
+      </p>
       <div className="moon-options" role="group" aria-label="Hemisphere view">
         <button
           type="button"
@@ -1224,6 +1306,7 @@ export function MoonPhaseExplorer() {
         <div className="moon-preview-panel">
           <div className="moon-stage">
             {renderMoon('moon-canvas')}
+            {viewToggle}
             <div className="moon-stage-caption" aria-live="polite">
               <span className="moon-stage-eyebrow">
                 {live ? 'THE MOON RIGHT NOW' : playing ? 'PLAYING THROUGH TIME' : 'THE MOON ON'}
@@ -1362,6 +1445,11 @@ export function MoonPhaseExplorer() {
               {snapshot ? ` · ${(snapshot.illumination * 100).toFixed(1)}% illuminated` : ''}
             </span>
             <div>
+              {viewToggle}
+              {playPauseButton('studio-secondary moon-full-play', true)}
+              <button type="button" className="studio-secondary" onClick={goNow} aria-label="Reset to now">
+                <RotateCcw size={15} /> Now
+              </button>
               <button type="button" className="studio-secondary" onClick={() => void downloadPng()}>
                 <Download size={15} /> PNG
               </button>

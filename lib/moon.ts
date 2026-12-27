@@ -60,6 +60,9 @@ export interface MoonSnapshot {
   librationLat: number
   /** Geocentric ecliptic longitude/latitude of the Moon, degrees. */
   eclipticLon: number
+  /** Ecliptic longitudes (J2000) of Moon and Sun, for the orbital view. */
+  moonEclipticLon: number
+  sunEclipticLon: number
   eclipticLat: number
   /** Right ascension (hours) and declination (degrees), of date. */
   raHours: number
@@ -332,6 +335,8 @@ export function moonSnapshot(A: AstronomyModule, date: Date): MoonSnapshot {
     librationLon: lib.elon,
     librationLat: lib.elat,
     eclipticLon: lib.mlon,
+    moonEclipticLon: normalizeDeg(moonEcl.elon),
+    sunEclipticLon: normalizeDeg(sunEcl.elon),
     eclipticLat: lib.mlat,
     raHours: equator.ra,
     decDeg: equator.dec,
