@@ -20,7 +20,7 @@
  */
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { MEAN_DISTANCE_KM, phaseName, type MoonSnapshot } from '@/lib/moon'
+import { MEAN_DISTANCE_KM, phaseName, type MoonSnapshot, type PlanetPosition } from '@/lib/moon'
 
 export interface MoonOrbitHandle {
   exportPng: (size: number) => Promise<Blob | null>
@@ -30,6 +30,19 @@ interface MoonOrbitProps {
   snapshot: MoonSnapshot
   className?: string
   label: string
+  planets?: PlanetPosition[]
+  showPlanets?: boolean
+  onTogglePlanets?: () => void
+}
+
+/** Compressed orbit radii (scene units) + orb styling per planet.
+ *  Longitudes are true; distances/sizes are not to scale. */
+const PLANET_STYLE: Record<string, { rx: number; ry: number; r: number; fill: string; ring?: boolean }> = {
+  Mercury: { rx: 84, ry: 66, r: 5, fill: '#c9b8a3' },
+  Venus: { rx: 142, ry: 112, r: 7.5, fill: '#f2d492' },
+  Mars: { rx: 298, ry: 236, r: 6, fill: '#e07a4a' },
+  Jupiter: { rx: 322, ry: 256, r: 10, fill: '#d8b48f' },
+  Saturn: { rx: 350, ry: 280, r: 8.5, fill: '#e6cf9e', ring: true },
 }
 
 const W = 760
@@ -90,7 +103,7 @@ function loadOrbitTextures(): Promise<OrbitTextures> {
 }
 
 export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function MoonOrbit(
-  { snapshot, className, label },
+  { snapshot, className, label, planets, showPlanets, onTogglePlanets },
   ref,
 ) {
   const svgRef = useRef<SVGSVGElement>(null)
@@ -349,6 +362,33 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           opacity="0.9"
         />
 
+        {/* Optional planets: true heliocentric longitudes, compressed
+            orbit radii so Mercury–Saturn share the frame. Drawn before
+            Earth/Moon so the focus bodies always stay on top. */}
+        {showPlanets && planets?.map(planet => {
+          const style = PLANET_STYLE[planet.name]
+          if (!style) return null
+          const a = planet.eclipticLon * DEG
+          const x = CX + style.rx * Math.cos(a)
+          const y = CY - style.ry * Math.sin(a)
+          const labelX = Math.min(724, Math.max(36, CX + (style.rx + 15) * Math.cos(a)))
+          const labelY = CY - (style.ry + 16) * Math.sin(a)
+          return (
+            <g key={planet.name}>
+              <ellipse cx={CX} cy={CY} rx={style.rx} ry={style.ry} fill="none" stroke="#5b6f8c" strokeWidth="0.9" strokeDasharray="1.5 6" opacity="0.4" />
+              <circle cx={x} cy={y} r={style.r + 5} fill={style.fill} opacity="0.16" />
+              <circle cx={x} cy={y} r={style.r} fill={style.fill} stroke="rgba(255,255,255,.65)" strokeWidth="0.8" />
+              <circle cx={x - style.r * 0.35} cy={y - style.r * 0.35} r={style.r * 0.32} fill="#ffffff" opacity="0.75" />
+              {style.ring && (
+                <ellipse cx={x} cy={y} rx={style.r * 1.9} ry={style.r * 0.55} fill="none" stroke="#e6cf9e" strokeWidth="1.6" opacity="0.85" transform={`rotate(-18 ${x} ${y})`} />
+              )}
+              <text x={labelX} y={labelY} textAnchor="middle" dominantBaseline="middle" className="moon-orbit-planet-label">
+                {planet.name}
+              </text>
+            </g>
+          )
+        })}
+
         {/* Moon's orbit around Earth + quarter positions for this Sun angle. */}
         <circle cx={earthX} cy={earthY} r={orbitR} fill="none" stroke="#c4a46c" strokeWidth="1.3" strokeDasharray="4 6" opacity="0.55" />
         {QUARTER_MARKS.map(mark => {
@@ -507,6 +547,16 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
         </text>
       </svg>
 
+      {onTogglePlanets && (
+        <button
+          type="button"
+          className={`moon-planets-toggle${showPlanets ? ' is-active' : ''}`}
+          aria-pressed={!!showPlanets}
+          onClick={onTogglePlanets}
+        >
+          🪐 Planets
+        </button>
+      )}
       <div className="moon-orbit-legend" aria-hidden="true">
         <span>
           <strong>{phaseName(snapshot.phaseDeg)}</strong> from Earth ·{' '}
@@ -515,7 +565,7 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
         <span>Earth + Moon revolve around the Sun in 365.25 days</span>
         <span>Moon orbits Earth in 27.3 days · spins once per orbit (same face to Earth)</span>
         <span>Earth spin slowed to the Moon's pace (real: once a day)</span>
-        <span className="moon-orbit-scale">Top-down view · not to scale · NASA imagery</span>
+        <span className="moon-orbit-scale">Top-down · not to scale{showPlanets ? ' · planet longitudes true' : ''}</span>
       </div>
     </div>
   )

@@ -63,6 +63,7 @@ import {
   moonSnapshot,
   nextApsides,
   phaseName,
+  planetPositions,
   quarterEvents,
   riseSetInfo,
   type AstronomyModule,
@@ -204,6 +205,7 @@ interface SavedState {
   hemisphere?: 'north' | 'south'
   skyOrientation?: boolean
   viewMode?: ViewMode
+  showPlanets?: boolean
 }
 
 export function MoonPhaseExplorer() {
@@ -227,6 +229,8 @@ export function MoonPhaseExplorer() {
   const [panelExpanded, setPanelExpanded] = useState(false)
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('moon')
+  // Optional Mercury–Saturn reference orbs in orbital view (off default).
+  const [showPlanets, setShowPlanets] = useState(false)
   // Telescope view: magnification, pan (disc-radius units), feature
   // labels and refractor-style inverted orientation.
   const [scopeZoom, setScopeZoom] = useState(1)
@@ -294,6 +298,7 @@ export function MoonPhaseExplorer() {
       if (saved.hemisphere === 'south') setHemisphere('south')
       if (saved.skyOrientation) setSkyOrientation(true)
       if (saved.viewMode === 'orbit' || saved.viewMode === 'telescope') setViewMode(saved.viewMode)
+      if (saved.showPlanets) setShowPlanets(true)
     } catch {
       /* a damaged draft must never block the tool */
     }
@@ -319,12 +324,12 @@ export function MoonPhaseExplorer() {
     try {
       window.localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ location, hemisphere, skyOrientation, viewMode } satisfies SavedState),
+        JSON.stringify({ location, hemisphere, skyOrientation, viewMode, showPlanets } satisfies SavedState),
       )
     } catch {
       /* storage unavailable */
     }
-  }, [location, hemisphere, skyOrientation, viewMode])
+  }, [location, hemisphere, skyOrientation, viewMode, showPlanets])
 
   // ---- Live clock: tick every 20s while "Now" is active.
   useEffect(() => {
@@ -364,6 +369,11 @@ export function MoonPhaseExplorer() {
       return null
     }
   }, [astronomy, selected])
+
+  const planets = useMemo(() => {
+    if (!astronomy || !selected || !showPlanets) return []
+    try { return planetPositions(astronomy, selected) } catch { return [] }
+  }, [astronomy, selected, showPlanets])
 
   const riseSet: RiseSetInfo | null = useMemo(() => {
     if (!astronomy || !selected || !location) return null
@@ -636,7 +646,7 @@ export function MoonPhaseExplorer() {
 
   const renderMoon = (className: string, withRef = true) =>
     snapshot && viewMode === 'orbit' ? (
-      <MoonOrbit ref={withRef ? moonOrbitRef : undefined} className={className} snapshot={snapshot} label={orbitLabel} />
+      <MoonOrbit ref={withRef ? moonOrbitRef : undefined} className={className} snapshot={snapshot} label={orbitLabel} planets={planets} showPlanets={showPlanets} onTogglePlanets={() => setShowPlanets(v => !v)} />
     ) : snapshot ? (
       <MoonCanvas
         ref={withRef ? moonCanvasRef : undefined}
@@ -1019,6 +1029,12 @@ export function MoonPhaseExplorer() {
         together travel around the Sun (365.25 days). Press play — geometry is real, sizes are not
         to scale.
       </p>
+      {viewMode === 'orbit' ? (
+        <label className="moon-check">
+          <input type="checkbox" checked={showPlanets} onChange={event => setShowPlanets(event.target.checked)} />
+          <span>Show planets Mercury–Saturn (true positions, distances compressed)</span>
+        </label>
+      ) : null}
       <div className="moon-options" role="group" aria-label="Hemisphere view">
         <button
           type="button"

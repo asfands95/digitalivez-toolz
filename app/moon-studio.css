@@ -212,8 +212,9 @@ html.dark .moon-rail button.is-active{background:#2a2113;border-color:#c4a46c;co
 .moon-full-toolbar>div{flex-wrap:wrap}
 @media(max-width:900px){
   .moon-orbit-legend span:not(.moon-orbit-scale){display:none}
-  /* Below the Moon/Orbit/Telescope toggle — never underneath it. */
-  .moon-orbit-legend{max-width:62%;bottom:auto;top:58px;padding:5px 8px}
+  /* Small pill in the bottom-right corner — the top info bar hid the
+     Moon and Earth when the system was at the top of its orbit. */
+  .moon-orbit-legend{max-width:42%;bottom:78px;top:auto;right:10px;padding:4px 8px;border-radius:999px}
   .moon-view-toggle button{padding:5px 9px;font-size:11.5px}
   .moon-full-toolbar{padding:10px 12px;font-size:12px}
 }
@@ -261,3 +262,10 @@ html.dark .moon-rail button.is-active{background:#2a2113;border-color:#c4a46c;co
 .moon-options-3{grid-template-columns:repeat(3,1fr)}
 .moon-options-4{grid-template-columns:repeat(4,1fr)}
 .moon-stage-caption{z-index:3}
+
+.moon-orbit-planet-label{fill:#b9c8dc;font-size:12.5px;font-weight:650;paint-order:stroke;stroke:rgba(4,6,13,.85);stroke-width:3px}
+.moon-planets-toggle{position:absolute;top:12px;right:12px;z-index:3;min-height:32px;padding:5px 12px;border:1px solid rgba(196,164,108,.4);border-radius:999px;background:rgba(8,13,24,.72);color:#c3d0e2;font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(4px)}
+.moon-planets-toggle:hover{color:#fff}
+.moon-planets-toggle.is-active{background:#c4a46c;color:#142338}
+.moon-planets-toggle:focus-visible{outline:2px solid #e9cf9a;outline-offset:2px}
+@media(max-width:900px){.moon-planets-toggle{padding:5px 9px;font-size:11.5px}}

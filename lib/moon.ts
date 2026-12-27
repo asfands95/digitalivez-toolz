@@ -86,6 +86,26 @@ export interface MoonSnapshot {
   previousQuarter: { quarter: number; date: Date }
 }
 
+export interface PlanetPosition {
+  name: string
+  /** Heliocentric ecliptic longitude (J2000), degrees. */
+  eclipticLon: number
+  /** Heliocentric distance, AU. */
+  distanceAu: number
+}
+
+/** Mercury–Saturn heliocentric positions for the orbital view. */
+export function planetPositions(A: AstronomyModule, date: Date): PlanetPosition[] {
+  const bodies = [
+    ['Mercury', A.Body.Mercury], ['Venus', A.Body.Venus], ['Mars', A.Body.Mars],
+    ['Jupiter', A.Body.Jupiter], ['Saturn', A.Body.Saturn],
+  ] as const
+  return bodies.map(([name, body]) => {
+    const vec = A.HelioVector(body, date)
+    return { name, eclipticLon: normalizeDeg(A.Ecliptic(vec).elon), distanceAu: Math.hypot(vec.x, vec.y, vec.z) }
+  })
+}
+
 export interface QuarterEvent {
   quarter: number // 0 new, 1 first, 2 full, 3 third
   date: Date
