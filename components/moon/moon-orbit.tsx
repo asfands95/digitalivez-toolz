@@ -4,14 +4,19 @@
  * Orbital view — a top-down (ecliptic-plane) diagram of the Sun–Earth–Moon
  * system, driven by the same real ephemeris as the Moon disc.
  *
- * Geometry is honest, sizes are not: the Moon's position uses its true
- * geocentric ecliptic longitude, the Sun is placed in its true direction
- * from Earth (so over a year it circles the scene as Earth revolves
- * around it), the Moon's lit half always faces the Sun, and a surface
+ * Geometry is honest, sizes are not: the Sun sits at the centre and the
+ * Earth–Moon system travels around it on Earth's real orbit (Earth's
+ * heliocentric longitude is the Sun's geocentric longitude + 180°),
+ * while the Moon circles Earth at its true geocentric ecliptic
+ * longitude. The Moon's lit half always faces the Sun, and a surface
  * marker stays on the Earth-facing side to show tidal locking — the
  * Moon spins once per revolution, so the same face points at Earth.
- * Bodies are drawn far larger than life and distances compressed, which
- * the on-screen "Not to scale" label states plainly.
+ * Bodies are drawn far larger than life and distances compressed (the
+ * Moon's orbit is hugely exaggerated so the phase geometry stays
+ * readable, and it can never reach the Sun), which the on-screen
+ * "Not to scale" label states plainly. Earth's surface spin is slowed
+ * to the Moon's orbital pace so it stays smooth and readable at
+ * playback speed; the legend says so.
  */
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
@@ -33,11 +38,15 @@ const CX = 380
 const CY = 340
 const DEG = Math.PI / 180
 
-/** Screen point for an ecliptic longitude at a given radius (y-up maths). */
+/** Offset for an ecliptic longitude at a given radius (y-up maths). */
 function polar(lonDeg: number, radius: number): [number, number] {
   const a = lonDeg * DEG
-  return [CX + radius * Math.cos(a), CY - radius * Math.sin(a)]
+  return [radius * Math.cos(a), -radius * Math.sin(a)]
 }
+
+/** Earth's orbit around the Sun (ellipse, compressed for the frame). */
+const EARTH_ORBIT_RX = 242
+const EARTH_ORBIT_RY = 190
 
 /** Deterministic starfield so re-renders never twinkle/shuffle. */
 const STARS = Array.from({ length: 220 }, (_, i) => {
@@ -128,25 +137,48 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
   const scene = useMemo(() => {
     const moonLon = snapshot.moonEclipticLon
     const sunLon = snapshot.sunEclipticLon
-    // Orbit radius breathes with the real distance (±~6% perigee→apogee).
-    const orbitR = 198 * (snapshot.distanceKm / MEAN_DISTANCE_KM)
-    const [moonX, moonY] = polar(moonLon, orbitR)
-    // Sun: true direction, compressed distance, kept inside the frame.
-    const sunA = sunLon * DEG
-    const sunX = CX + 312 * Math.cos(sunA)
-    const sunY = CY - 258 * Math.sin(sunA)
-    const sunDir: [number, number] = [Math.cos(sunA), -Math.sin(sunA)] // Earth → Sun, screen
+    // Heliocentric: Sun at the centre, Earth travels around it. Earth's
+    // heliocentric ecliptic longitude is opposite the Sun's geocentric
+    // longitude, so the system visibly revolves once per year.
+    const earthLon = sunLon + 180
+    const earthA = earthLon * DEG
+    const earthX = CX + EARTH_ORBIT_RX * Math.cos(earthA)
+    const earthY = CY - EARTH_ORBIT_RY * Math.sin(earthA)
+    // Moon's orbit radius breathes with the real distance (±~6%).
+    // Exaggerated for readability, but far inside Earth's orbit, so the
+    // Moon can never overlap the Sun at New Moon.
+    const orbitR = 76 * (snapshot.distanceKm / MEAN_DISTANCE_KM)
+    const [moonOffX, moonOffY] = polar(moonLon, orbitR)
+    const moonX = earthX + moonOffX
+    const moonY = earthY + moonOffY
+    const sunX = CX
+    const sunY = CY
+    // Earth → Sun direction (screen), for lighting and rays.
+    const toSun: [number, number] = [sunX - earthX, sunY - earthY]
+    const toSunLen = Math.hypot(toSun[0], toSun[1]) || 1
+    const sunDir: [number, number] = [toSun[0] / toSunLen, toSun[1] / toSunLen]
     const sunAngleDeg = Math.atan2(sunDir[1], sunDir[0]) / DEG
-    const toEarth: [number, number] = [CX - moonX, CY - moonY]
+    const toEarth: [number, number] = [earthX - moonX, earthY - moonY]
     const toEarthLen = Math.hypot(toEarth[0], toEarth[1]) || 1
     const earthDir: [number, number] = [toEarth[0] / toEarthLen, toEarth[1] / toEarthLen]
     const earthAngleDeg = Math.atan2(earthDir[1], earthDir[0]) / DEG
     // Tangents (counterclockwise seen from ecliptic north, y-up maths).
     const moonTangent: [number, number] = [-Math.sin(moonLon * DEG), -Math.cos(moonLon * DEG)]
-    const earthTangent: [number, number] = [Math.sin(sunA), Math.cos(sunA)]
+    const earthTangentRaw: [number, number] = [
+      -EARTH_ORBIT_RX * Math.sin(earthA),
+      -EARTH_ORBIT_RY * Math.cos(earthA),
+    ]
+    const earthTangentLen = Math.hypot(earthTangentRaw[0], earthTangentRaw[1]) || 1
+    const earthTangent: [number, number] = [
+      earthTangentRaw[0] / earthTangentLen,
+      earthTangentRaw[1] / earthTangentLen,
+    ]
     return {
       moonLon,
       sunLon,
+      earthLon,
+      earthX,
+      earthY,
       orbitR,
       moonX,
       moonY,
@@ -161,37 +193,54 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
     }
   }, [snapshot])
 
-  const { moonX, moonY, sunX, sunY, orbitR, sunDir, sunAngleDeg, earthDir, earthAngleDeg } = scene
-  const moonR = 44
-  const earthR = 34
-  const sunR = 34
-  // Surface rotation, driven by the same instant as everything else:
-  // Earth spins once per sidereal day, the Sun's equator in ~25.4 days,
-  // and the Moon's face (below) turns once per revolution.
+  const { moonX, moonY, earthX, earthY, sunX, sunY, orbitR, sunDir, sunAngleDeg, earthDir, earthAngleDeg } = scene
+  const moonR = 36
+  const earthR = 27
+  const sunR = 44
+  // Surface rotation, driven by the same instant as everything else.
+  // Earth's real spin (once per day) becomes a frantic full turn every
+  // second at orbital playback speed, so its texture is eased to the
+  // Moon's orbital pace — one turn per 27.3 days, smooth and in step
+  // with the Moon — and the legend labels the slowing. The Sun's
+  // equator turns in ~25.4 days; the Moon's face (below) turns once
+  // per revolution.
   const days = snapshot.date.getTime() / 86400000
-  const earthSpin = ((days * 360.98564736629) % 360 + 360) % 360
+  const earthSpin = (((days / 27.321661) * 360) % 360 + 360) % 360
   const sunSpin = ((days / 25.4) * 360 % 360 + 360) % 360
   // Texture strip offset for a spinning globe: the equirectangular map is
   // drawn 4 radii wide (visible hemisphere = half the map) and wrapped.
   const stripOffset = (spinDeg: number, r: number) => -((spinDeg / 360) * 4 * r)
   // Sunlight rays: parallel lines from the Sun past Earth/Moon.
   const perp: [number, number] = [-sunDir[1], sunDir[0]]
-  const rays = [-120, -60, 0, 60, 120].map(offset => {
-    const startX = sunX + perp[0] * offset - sunDir[0] * 6
-    const startY = sunY + perp[1] * offset - sunDir[1] * 6
+  const rays = [-84, -42, 0, 42, 84].map(offset => {
+    // Sunlight travels Sun → Earth, i.e. opposite the Earth→Sun vector.
+    const startX = sunX + perp[0] * offset - sunDir[0] * (sunR + 8)
+    const startY = sunY + perp[1] * offset - sunDir[1] * (sunR + 8)
     return {
       x1: startX,
       y1: startY,
-      x2: startX - sunDir[0] * 430,
-      y2: startY - sunDir[1] * 430,
+      x2: startX - sunDir[0] * 330,
+      y2: startY - sunDir[1] * 330,
       key: offset,
     }
   })
   // Fading trail behind the Moon along its orbit (previous ~55°).
   const trail = Array.from({ length: 12 }, (_, i) => {
     const lon = scene.moonLon - (i + 1) * 4.5
-    const [x, y] = polar(lon, orbitR)
-    return { x, y, r: 3.4 - i * 0.24, o: 0.34 - i * 0.026, key: i }
+    const [offX, offY] = polar(lon, orbitR)
+    return { x: earthX + offX, y: earthY + offY, r: 3 - i * 0.2, o: 0.34 - i * 0.026, key: i }
+  })
+  // Fading trail behind Earth along its orbit around the Sun, so the
+  // yearly revolution reads at a glance during playback.
+  const earthTrail = Array.from({ length: 14 }, (_, i) => {
+    const a = (scene.earthLon - (i + 1) * 2.6) * DEG
+    return {
+      x: CX + EARTH_ORBIT_RX * Math.cos(a),
+      y: CY - EARTH_ORBIT_RY * Math.sin(a),
+      r: 3.2 - i * 0.18,
+      o: 0.4 - i * 0.026,
+      key: i,
+    }
   })
 
   const arrowHead = (x: number, y: number, dir: [number, number], size = 9) => {
@@ -224,7 +273,7 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
             <circle cx={moonX} cy={moonY} r={moonR} />
           </clipPath>
           <clipPath id="orbit-earth-clip">
-            <circle cx={CX} cy={CY} r={earthR} />
+            <circle cx={earthX} cy={earthY} r={earthR} />
           </clipPath>
           <clipPath id="orbit-sun-clip">
             <circle cx={sunX} cy={sunY} r={sunR} />
@@ -274,28 +323,41 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           />
         ))}
 
-        {/* Earth's path around the Sun (arc through Earth, centred on Sun). */}
-        <circle
-          cx={sunX}
-          cy={sunY}
-          r={Math.hypot(CX - sunX, CY - sunY)}
+        {/* Earth's orbit around the Sun — the whole Earth–Moon system
+            travels this ellipse once a year. */}
+        <ellipse
+          cx={CX}
+          cy={CY}
+          rx={EARTH_ORBIT_RX}
+          ry={EARTH_ORBIT_RY}
           fill="none"
           stroke="#7fa8d8"
           strokeWidth="1.2"
           strokeDasharray="2 7"
-          opacity="0.4"
+          opacity="0.45"
         />
+        {earthTrail.map(dot => (
+          <circle key={dot.key} cx={dot.x} cy={dot.y} r={Math.max(dot.r, 0.6)} fill="#9fd0ff" opacity={Math.max(dot.o, 0.03)} />
+        ))}
         <path
-          d={arrowHead(CX + scene.earthTangent[0] * 34, CY + scene.earthTangent[1] * 34, scene.earthTangent)}
+          d={arrowHead(
+            earthX + scene.earthTangent[0] * (earthR + 16),
+            earthY + scene.earthTangent[1] * (earthR + 16),
+            scene.earthTangent,
+          )}
           fill="#7fa8d8"
           opacity="0.9"
         />
 
         {/* Moon's orbit around Earth + quarter positions for this Sun angle. */}
-        <circle cx={CX} cy={CY} r={orbitR} fill="none" stroke="#c4a46c" strokeWidth="1.3" strokeDasharray="4 6" opacity="0.55" />
+        <circle cx={earthX} cy={earthY} r={orbitR} fill="none" stroke="#c4a46c" strokeWidth="1.3" strokeDasharray="4 6" opacity="0.55" />
         {QUARTER_MARKS.map(mark => {
-          const [x, y] = polar(scene.sunLon + mark.phase, orbitR)
-          const [lx, ly] = polar(scene.sunLon + mark.phase, orbitR + 26)
+          const [offX, offY] = polar(scene.sunLon + mark.phase, orbitR)
+          const [loffX, loffY] = polar(scene.sunLon + mark.phase, orbitR + 20)
+          const x = earthX + offX
+          const y = earthY + offY
+          const lx = earthX + loffX
+          const ly = earthY + loffY
           return (
             <g key={mark.phase}>
               <circle cx={x} cy={y} r="3" fill="#0a101d" stroke="#c4a46c" strokeWidth="1.2" opacity="0.9" />
@@ -309,12 +371,12 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           <circle key={dot.key} cx={dot.x} cy={dot.y} r={Math.max(dot.r, 0.6)} fill="#e9e2d2" opacity={Math.max(dot.o, 0.03)} />
         ))}
         <path
-          d={arrowHead(moonX + scene.moonTangent[0] * (moonR + 13), moonY + scene.moonTangent[1] * (moonR + 13), scene.moonTangent)}
+          d={arrowHead(moonX + scene.moonTangent[0] * (moonR + 11), moonY + scene.moonTangent[1] * (moonR + 11), scene.moonTangent)}
           fill="#e9cf9a"
         />
 
         {/* Earth–Moon line: the same lunar face always points along it. */}
-        <line x1={CX} y1={CY} x2={moonX} y2={moonY} stroke="#8fa8c8" strokeWidth="1" strokeDasharray="2 5" opacity="0.55" />
+        <line x1={earthX} y1={earthY} x2={moonX} y2={moonY} stroke="#8fa8c8" strokeWidth="1" strokeDasharray="2 5" opacity="0.55" />
 
         {/* Sun — real SDO/HMI disc imagery, rotating on its axis
             (~25.4 days at the equator); small, direction true. */}
@@ -336,8 +398,8 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           <circle cx={sunX} cy={sunY} r={sunR} fill="url(#orbit-limb)" opacity="0.55" />
         </g>
         <text
-          x={sunX - sunDir[0] * (sunR + 16)}
-          y={sunY - sunDir[1] * (sunR + 16)}
+          x={sunX}
+          y={sunY + sunR + 20}
           textAnchor="middle"
           dominantBaseline="middle"
           className="moon-orbit-label"
@@ -345,38 +407,44 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           Sun
         </text>
 
-        {/* Earth — NASA Blue Marble texture spinning once per sidereal
-            day, night half away from the Sun, atmosphere glow. */}
-        <circle cx={CX} cy={CY} r={earthR + 10} fill="url(#orbit-earth-glow)" />
+        {/* Earth — NASA Blue Marble texture, spin eased to the Moon's
+            orbital pace, night half away from the Sun, atmosphere glow. */}
+        <circle cx={earthX} cy={earthY} r={earthR + 10} fill="url(#orbit-earth-glow)" />
         <g clipPath="url(#orbit-earth-clip)">
-          <circle cx={CX} cy={CY} r={earthR} fill="url(#orbit-earth)" />
+          <circle cx={earthX} cy={earthY} r={earthR} fill="url(#orbit-earth)" />
           {textures &&
             [0, 1].map(copy => (
               <image
                 key={copy}
                 href={textures.earth}
-                x={CX - earthR * 2 + stripOffset(earthSpin, earthR) + copy * earthR * 4}
-                y={CY - earthR}
+                x={earthX - earthR * 2 + stripOffset(earthSpin, earthR) + copy * earthR * 4}
+                y={earthY - earthR}
                 width={earthR * 4}
                 height={earthR * 2}
                 preserveAspectRatio="none"
               />
             ))}
-          <g transform={`rotate(${sunAngleDeg} ${CX} ${CY})`}>
-            <rect x={CX - earthR} y={CY - earthR} width={earthR * 2} height={earthR * 2} fill="url(#orbit-night)" />
+          <g transform={`rotate(${sunAngleDeg} ${earthX} ${earthY})`}>
+            <rect x={earthX - earthR} y={earthY - earthR} width={earthR * 2} height={earthR * 2} fill="url(#orbit-night)" />
           </g>
-          <circle cx={CX} cy={CY} r={earthR} fill="url(#orbit-limb)" />
+          <circle cx={earthX} cy={earthY} r={earthR} fill="url(#orbit-limb)" />
         </g>
-        <circle cx={CX} cy={CY} r={earthR} fill="none" stroke="#9fd0ff" strokeWidth="1" opacity="0.65" />
+        <circle cx={earthX} cy={earthY} r={earthR} fill="none" stroke="#9fd0ff" strokeWidth="1" opacity="0.65" />
         <path
-          d={`M ${CX - earthR - 8} ${CY + 6} A ${earthR + 9} ${earthR + 9} 0 0 1 ${CX + 4} ${CY - earthR - 9}`}
+          d={`M ${earthX - earthR - 8} ${earthY + 6} A ${earthR + 9} ${earthR + 9} 0 0 1 ${earthX + 4} ${earthY - earthR - 9}`}
           fill="none"
           stroke="#9fd0ff"
           strokeWidth="1.6"
           opacity="0.85"
         />
-        <path d={arrowHead(CX + 6, CY - earthR - 9, [0.85, 0.35], 8)} fill="#9fd0ff" />
-        <text x={CX} y={CY + earthR + 20} textAnchor="middle" className="moon-orbit-label">
+        <path d={arrowHead(earthX + 6, earthY - earthR - 9, [0.85, 0.35], 8)} fill="#9fd0ff" />
+        <text
+          x={earthX + earthDir[0] * (earthR + 17)}
+          y={earthY + earthDir[1] * (earthR + 17)}
+          textAnchor="middle"
+          dominantBaseline="middle"
+          className="moon-orbit-label"
+        >
           Earth
         </text>
 
@@ -428,7 +496,13 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           strokeDasharray="3 4"
           opacity="0.85"
         />
-        <text x={moonX} y={moonY - moonR - 13} textAnchor="middle" className="moon-orbit-label moon-orbit-label-moon">
+        <text
+          x={moonX - earthDir[0] * (moonR + 16)}
+          y={moonY - earthDir[1] * (moonR + 16)}
+          textAnchor="middle"
+          dominantBaseline="middle"
+          className="moon-orbit-label moon-orbit-label-moon"
+        >
           Moon
         </text>
       </svg>
@@ -438,8 +512,9 @@ export const MoonOrbit = forwardRef<MoonOrbitHandle, MoonOrbitProps>(function Mo
           <strong>{phaseName(snapshot.phaseDeg)}</strong> from Earth ·{' '}
           {(snapshot.illumination * 100).toFixed(0)}% lit
         </span>
+        <span>Earth + Moon revolve around the Sun in 365.25 days</span>
         <span>Moon orbits Earth in 27.3 days · spins once per orbit (same face to Earth)</span>
-        <span>Earth + Moon orbit the Sun in 365.25 days</span>
+        <span>Earth spin slowed to the Moon's pace (real: once a day)</span>
         <span className="moon-orbit-scale">Top-down view · not to scale · NASA imagery</span>
       </div>
     </div>
