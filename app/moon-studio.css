@@ -1,0 +1,333 @@
+/* Moon Phase Explorer studio (Astronomy Tools).
+   Letterhead/QR shell: within the site 1108px content width, 28px gap
+   (20px mobile), blue header + gold accent, no-scroll desktop with a fixed
+   cinematic Moon preview and an internally scrolling controls panel,
+   mobile App view with windows initially CLOSED (Moon + bottom rail).
+   The preview stage itself is a deep-space scene in both themes — the
+   Moon is the product, so it never sits on a light card. */
+
+.inner-main>.breadcrumbs~.moon-studio{margin-top:28px}
+.moon-studio{height:min(940px,calc(100dvh - 16px));min-height:min(640px,calc(100dvh - 16px));display:flex;flex-direction:column;overflow:hidden;border:1px solid #d8e0e9;border-radius:16px;background:#f7f5f0;box-shadow:0 18px 45px rgba(20,35,54,.08);font-family:Arial,Helvetica,sans-serif}
+.moon-studio-header{min-height:52px;padding:7px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(90deg,#0d1b2e,#263d54);color:#fff}
+.moon-studio-title{min-width:0;flex:1 1 auto;overflow:hidden}
+.moon-studio-header h2{margin:0;font-size:16px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.moon-studio-header p{margin:1px 0 0;font-size:10.5px;color:#d7e0ec;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.moon-header-actions{display:flex;align-items:center;gap:8px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.moon-full-preview-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;flex:none;border:1px solid #c4a46c;border-radius:8px;background:transparent;color:#fff;cursor:pointer}
+.moon-full-preview-btn:hover{background:rgba(196,164,108,.18)}
+.moon-header-reset{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 11px;border:1px solid #ffffff55;border-radius:8px;background:transparent;color:#fff;font-size:13px;font-weight:650;cursor:pointer}
+.moon-header-share{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:7px 13px;border:0;border-radius:8px;background:#c4a46c;color:#142338;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+
+.moon-workspace{flex:1;min-height:0;display:grid;grid-template-columns:76px minmax(0,1fr) min(380px,39%);overflow:hidden}
+.moon-rail{display:flex;flex-direction:column;gap:4px;padding:10px 8px;overflow-y:auto;scrollbar-width:none;background:linear-gradient(180deg,#fff,#f8fafc);border-right:1px solid #d8e0e9}
+.moon-rail::-webkit-scrollbar{display:none}
+.moon-rail button{width:58px;min-height:58px;margin:0 auto;padding:7px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid transparent;border-radius:10px;background:transparent;color:#52636c;font-size:9px;font-weight:650;cursor:pointer}
+.moon-rail button:hover{background:#f5f8fc;border-color:#dce4ee;color:#243b59}
+.moon-rail button.is-active{background:#fff8e9;border-color:#e4d3ad;color:#785316}
+
+.moon-preview-panel{min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px;background:#0a101d}
+.moon-stage{position:relative;flex:1;min-height:0;border-radius:12px;overflow:hidden;background:radial-gradient(120% 120% at 50% 38%,#101a2e 0%,#05070f 70%)}
+.moon-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.moon-loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#aebdd2;font-size:13px}
+.moon-stage-caption{position:absolute;left:16px;bottom:14px;display:flex;flex-direction:column;gap:1px;color:#e8eef7;text-shadow:0 1px 10px rgba(0,0,0,.75);pointer-events:none;max-width:calc(100% - 32px)}
+.moon-stage-eyebrow{font-size:9px;font-weight:750;letter-spacing:1.4px;color:#c4a46c}
+.moon-stage-caption strong{font-size:clamp(19px,2.6vw,27px);line-height:1.15;letter-spacing:-.4px}
+.moon-stage-caption span:last-child{font-size:12px;color:#c3d0e2}
+.moon-stage-chips{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}
+.moon-stage-chips span{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid rgba(196,164,108,.35);border-radius:999px;background:rgba(8,13,24,.62);color:#e8eef7;font-size:11px;font-weight:650;backdrop-filter:blur(4px)}
+.moon-timeline{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #22314a;border-radius:10px;background:#0d1626}
+.moon-timeline input[type="range"]{flex:1;min-width:0;accent-color:#c4a46c;height:28px;cursor:pointer}
+.moon-timeline-label{color:#c3d0e2;font-size:12px;font-weight:700;white-space:nowrap;min-width:52px;text-align:right}
+.moon-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;border:1px solid #33465f;border-radius:8px;background:#13203a;color:#e8eef7;cursor:pointer}
+.moon-icon-btn:hover{border-color:#c4a46c}
+.moon-cycle-progress{height:5px;border-radius:6px;background:#1b2a42;overflow:hidden}
+.moon-cycle-progress i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#8fa8c8,#c4a46c);transition:width .2s ease}
+.moon-preview-hint{margin:0;font-size:11px;color:#8496b0;text-align:center}
+
+.moon-controls{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:14px;background:#fff;border-left:1px solid #d8e0e9}
+.moon-studio.is-panel-closed .moon-controls{display:none}
+@media(min-width:901px){
+  .moon-studio.is-panel-expanded .moon-workspace{grid-template-columns:76px minmax(0,1fr) min(560px,55%)}
+  .moon-studio.is-panel-closed .moon-workspace,
+  .moon-studio.is-panel-closed.is-panel-expanded .moon-workspace{grid-template-columns:76px minmax(0,1fr) 0}
+}
+.moon-controls .studio-panel-head{position:sticky;top:-14px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-14px -14px 12px;padding:10px 14px;background:#fff;border-bottom:1px solid #e6ebf0}
+
+.moon-panel{display:flex;flex-direction:column;gap:12px}
+.moon-panel-text{margin:0;font-size:12.5px;line-height:1.65;color:#52636c}
+.moon-panel-hint{margin:0;font-size:11.5px;line-height:1.6;color:#7a878d}
+.moon-panel-hint code{font-size:11px;background:#f2f5f8;padding:1px 4px;border-radius:4px}
+.moon-group-title{margin-top:6px;font-size:10px;font-weight:750;letter-spacing:1.1px;text-transform:uppercase;color:#b08d4f}
+.moon-field{display:flex;flex-direction:column;gap:6px;color:#425b50;font-size:12px;font-weight:650}
+.moon-field input:not([type="range"]):not([type="checkbox"]),.moon-field select{min-height:42px;padding:0 10px;border:1px solid #d8e0e9;border-radius:8px;background:#fff;color:#142338;font-size:13px;font-weight:500}
+.moon-field input[type="range"]{accent-color:#b08d4f;height:30px;cursor:pointer}
+.moon-date-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.moon-button-row{display:flex;flex-wrap:wrap;gap:8px}
+.moon-primary-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 14px;border:0;border-radius:8px;background:#142338;color:#fff;font-size:13px;font-weight:700;cursor:pointer}
+.moon-primary-btn:hover{background:#263d54}
+.moon-secondary-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 12px;border:1px solid #d8e0e9;border-radius:8px;background:#f8fafc;color:#243b59;font-size:13px;font-weight:650;cursor:pointer}
+.moon-secondary-btn:hover{border-color:#c4a46c;background:#fff8e9}
+.moon-cycle-marks{display:flex;justify-content:space-between;font-size:9.5px;color:#8496b0;margin-top:-8px}
+.moon-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.moon-options button{min-height:42px;padding:8px;border:1px solid #dce4ee;border-radius:9px;background:#fff;color:#243b59;font-size:12px;font-weight:650;cursor:pointer}
+.moon-options button.is-active{background:#fff8e9;border-color:#e4d3ad;color:#785316}
+.moon-check{display:flex;align-items:flex-start;gap:9px;font-size:12.5px;color:#425b50;cursor:pointer}
+.moon-check input{width:18px;height:18px;margin-top:1px;accent-color:#b08d4f;flex:none}
+.moon-check input:disabled{opacity:.45}
+.moon-notice{margin:0;padding:9px 11px;border-radius:8px;background:#f0f7f3;color:#087e64;font-size:12px;line-height:1.55}
+
+.moon-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.moon-stat{padding:10px 12px;border:1px solid #e6ebf0;border-radius:9px;background:#f8fafc}
+.moon-stat span{display:block;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#7a878d}
+.moon-stat strong{display:block;margin-top:2px;font-size:16px;color:#142338;overflow-wrap:anywhere}
+.moon-stat small{display:block;margin-top:1px;font-size:11px;color:#7a878d;line-height:1.45}
+
+.moon-event-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.moon-event-list li{display:flex;align-items:center;gap:11px;padding:9px 2px;border-top:1px solid #edf1f5;color:#52636c}
+.moon-event-list li:first-child{border-top:0}
+.moon-event-list li>span{flex:1;min-width:0;display:flex;flex-direction:column}
+.moon-event-list strong{font-size:13px;color:#142338}
+.moon-event-list small{font-size:11.5px;color:#7a878d;line-height:1.5}
+.moon-jump-btn{flex:none;min-height:34px;padding:5px 11px;border:1px solid #d8e0e9;border-radius:7px;background:#fff;color:#243b59;font-size:12px;font-weight:700;cursor:pointer}
+.moon-jump-btn:hover{border-color:#c4a46c;background:#fff8e9}
+.moon-mini{flex:none}
+.moon-mini-dark{fill:#1a2436}
+.moon-mini-lit{fill:#e9e2d2}
+.moon-mini-rim{fill:none;stroke:#c4a46c;stroke-width:.7;opacity:.65}
+
+.moon-calendar-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.moon-calendar-head strong{font-size:15px;color:#142338}
+.moon-calendar-head .moon-icon-btn{border-color:#d8e0e9;background:#f8fafc;color:#243b59}
+.moon-calendar-weekdays{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:10px;font-weight:700;color:#8496b0}
+.moon-calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.moon-calendar-cell{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px 5px;border:1px solid #e6ebf0;border-radius:9px;background:#0d1626;color:#e8eef7;cursor:pointer;font-size:12px;font-weight:700}
+.moon-calendar-cell small{font-size:9.5px;font-weight:600;color:#8496b0}
+.moon-calendar-cell:hover{border-color:#c4a46c}
+.moon-calendar-cell.is-outside{opacity:.38}
+.moon-calendar-cell.is-selected{border-color:#c4a46c;background:#1a2a44;box-shadow:0 0 0 1px #c4a46c inset}
+.moon-calendar-cell.is-today span{color:#e9b959}
+
+.moon-checklist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6;color:#52636c}
+.moon-copy-row{display:flex;gap:8px}
+.moon-copy-row input{flex:1;min-width:0;min-height:40px;padding:0 10px;border:1px solid #d8e0e9;border-radius:8px;background:#f8fafc;color:#425b50;font-size:12px}
+.moon-summary{width:100%;padding:10px;border:1px solid #d8e0e9;border-radius:8px;background:#f8fafc;color:#425b50;font-size:12.5px;line-height:1.6;resize:vertical}
+
+/* Full Preview: the Moon, full-bleed. */
+.moon-full-preview{position:fixed;inset:0;z-index:140;display:flex;flex-direction:column;background:#04060d;color:#e8eef7}
+.moon-full-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;font-size:13px;font-weight:650}
+.moon-full-toolbar>div{display:flex;align-items:center;gap:8px}
+.moon-full-art{position:relative;flex:1;min-height:0}
+.moon-canvas-full{position:absolute;inset:0;width:100%;height:100%}
+.moon-full-preview>p{margin:0;padding:10px;text-align:center;font-size:11px;color:#8496b0}
+
+/* Mobile: App view, windows closed first (owner standard). */
+@media(max-width:900px){
+  .inner-main>.breadcrumbs~.moon-studio{margin-top:20px}
+  .moon-studio{height:min(900px,calc(100dvh - 10px));min-height:min(560px,calc(100dvh - 10px))}
+  .moon-studio-header{flex-wrap:wrap;padding:6px 10px;gap:8px}
+  .moon-studio-header h2{font-size:15px}
+  .moon-studio-header p{display:none}
+  .moon-header-reset span,.moon-header-share span{display:none}
+  .moon-header-reset,.moon-header-share{padding:7px 9px}
+  .moon-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,46%) auto}
+  .moon-preview-panel{grid-row:1;padding:10px;gap:8px}
+  .moon-controls{grid-row:2;border-left:0;border-top:1px solid #d8e0e9;padding:12px}
+  .moon-controls .studio-panel-head{top:-12px;margin:-12px -12px 10px;padding:9px 12px}
+  .moon-rail{grid-row:3;background:#fff;flex-direction:row;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;border-right:0;border-top:1px solid #d8e0e9;padding:6px 8px}
+  .moon-rail button{flex:1 1 0;width:auto;min-width:0;scroll-snap-align:start}
+  .moon-studio.is-panel-expanded .moon-workspace{grid-template-rows:minmax(0,34%) minmax(0,1fr) auto}
+  .moon-studio.is-panel-closed .moon-workspace,
+  .moon-studio.is-panel-closed.is-panel-expanded .moon-workspace{grid-template-rows:minmax(0,1fr) auto}
+  .moon-studio.is-panel-closed .moon-preview-panel{grid-row:1;min-height:0}
+  .moon-studio.is-panel-closed .moon-rail{grid-row:2}
+  .moon-stage-chips{display:none}
+  .moon-field input:not([type="range"]):not([type="checkbox"]),.moon-field select,.moon-copy-row input,.moon-summary{font-size:16px}
+}
+@media(max-width:640px){
+  .moon-studio-header{flex-wrap:wrap;row-gap:6px}
+  .moon-studio-title{flex:1 1 100%}
+  .moon-header-actions{flex:1 1 100%;justify-content:flex-end}
+  .moon-stat-grid{grid-template-columns:1fr 1fr}
+  .moon-calendar-cell{padding:5px 1px 4px;font-size:11px}
+}
+
+/* Dark theme: shell follows the site; the stage stays deep-space. */
+html.dark .moon-studio{background:#0d1626;border-color:#22314a}
+html.dark .moon-rail{background:#0d1626;border-color:#22314a}
+html.dark .moon-controls{background:#101c30;border-color:#22314a}
+html.dark .moon-controls .studio-panel-head{background:#101c30;border-color:#22314a}
+html.dark .moon-panel-text,html.dark .moon-checklist,html.dark .moon-check{color:#b8c6da}
+html.dark .moon-field{color:#b8c6da}
+html.dark .moon-field input:not([type="range"]):not([type="checkbox"]),html.dark .moon-field select,html.dark .moon-copy-row input,html.dark .moon-summary{background:#0d1626;border-color:#2b3d59;color:#e8eef7}
+html.dark .moon-stat{background:#0d1626;border-color:#22314a}
+html.dark .moon-stat strong,html.dark .moon-event-list strong,html.dark .moon-calendar-head strong{color:#e8eef7}
+html.dark .moon-event-list li{border-color:#22314a}
+html.dark .moon-secondary-btn,html.dark .moon-jump-btn,html.dark .moon-options button{background:#13203a;border-color:#2b3d59;color:#dbe6f4}
+html.dark .moon-options button.is-active{background:#2a2113;border-color:#c4a46c;color:#e9cf9a}
+html.dark .moon-rail button{color:#93a7c2}
+html.dark .moon-rail button.is-active{background:#2a2113;border-color:#c4a46c;color:#e9cf9a}
+@media(max-width:900px){html.dark .moon-rail{background:#0d1626}}
+
+/* Reduced motion: no transitions, no twinkle (JS stops the loop too). */
+@media (prefers-reduced-motion: reduce){
+  .moon-cycle-progress i{transition:none}
+}
+
+/* Print: just the Moon and its caption. */
+@media print{
+  body:has(.moon-studio) .site-header,
+  body:has(.moon-studio) .footer,
+  body:has(.moon-studio) .breadcrumbs,
+  body:has(.moon-studio) .tool-page-head,
+  body:has(.moon-studio) .prose-block,
+  body:has(.moon-studio) .moon-studio-header,
+  body:has(.moon-studio) .moon-rail,
+  body:has(.moon-studio) .moon-controls,
+  body:has(.moon-studio) .studio-app-step-nav,
+  body:has(.moon-studio) .moon-timeline,
+  body:has(.moon-studio) .moon-cycle-progress,
+  body:has(.moon-studio) .moon-preview-hint{display:none!important}
+  .moon-studio{height:auto;min-height:0;border:0;box-shadow:none;background:#fff;margin-top:0}
+  .moon-workspace{display:block}
+  .moon-preview-panel{background:#fff;padding:0}
+  .moon-stage{min-height:70vh}
+}
+
+/* Orbital view + stage view toggle. */
+.moon-view-toggle{position:absolute;top:12px;left:12px;z-index:3;display:inline-flex;gap:2px;padding:3px;border:1px solid rgba(196,164,108,.4);border-radius:999px;background:rgba(8,13,24,.72);backdrop-filter:blur(4px)}
+.moon-view-toggle button{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:5px 12px;border:0;border-radius:999px;background:transparent;color:#c3d0e2;font-size:12px;font-weight:700;cursor:pointer}
+.moon-view-toggle button:hover{color:#fff}
+.moon-view-toggle button.is-active{background:#c4a46c;color:#142338}
+.moon-view-toggle button:focus-visible{outline:2px solid #e9cf9a;outline-offset:2px}
+.moon-orbit{position:absolute;inset:0;background:radial-gradient(120% 120% at 50% 38%,#101a2e 0%,#05070f 70%)}
+.moon-orbit svg{width:100%;height:100%;display:block}
+.moon-orbit-label{fill:#e8eef7;font-size:17px;font-weight:700;paint-order:stroke;stroke:rgba(4,6,13,.85);stroke-width:4px}
+.moon-orbit-label-moon{fill:#e9cf9a;font-size:19px}
+.moon-orbit-mark{fill:#9db0c8;font-size:13px;font-weight:650;paint-order:stroke;stroke:rgba(4,6,13,.85);stroke-width:3px}
+.moon-orbit-legend{position:absolute;right:12px;bottom:12px;z-index:2;display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:min(340px,72%);padding:8px 11px;border:1px solid rgba(196,164,108,.3);border-radius:10px;background:rgba(8,13,24,.66);color:#c3d0e2;font-size:11px;line-height:1.45;text-align:right;backdrop-filter:blur(4px);pointer-events:none}
+.moon-orbit-legend strong{color:#e9cf9a}
+.moon-orbit-scale{color:#8496b0;font-size:10px;letter-spacing:.4px;text-transform:uppercase}
+.moon-full-toolbar .moon-view-toggle{position:static}
+.moon-full-toolbar{flex-wrap:wrap}
+.moon-full-toolbar>div{flex-wrap:wrap}
+@media(max-width:900px){
+  .moon-orbit-legend span:not(.moon-orbit-scale){display:none}
+  /* Small pill in the bottom-right corner — the top info bar hid the
+     Moon and Earth when the system was at the top of its orbit. */
+  .moon-orbit-legend{max-width:42%;bottom:78px;top:auto;right:10px;padding:4px 8px;border-radius:999px}
+  .moon-view-toggle button{padding:5px 9px;font-size:11.5px}
+  .moon-full-toolbar{padding:10px 12px;font-size:12px}
+}
+
+/* Full-dark starfield stage (owner request): the Moon/Orbit display
+   window is deep space edge to edge in preview and Full Preview, in
+   both site themes — no light letterbox, no pale panel behind it. */
+.moon-preview-panel{background:#010208}
+.moon-stage,.moon-orbit,.moon-full-art{
+  background-color:#010208;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%,rgba(255,255,255,.9) 50%,transparent 51%),
+    radial-gradient(1px 1px at 78% 14%,rgba(219,230,244,.8) 50%,transparent 51%),
+    radial-gradient(1.2px 1.2px at 34% 68%,rgba(255,244,214,.75) 50%,transparent 51%),
+    radial-gradient(1px 1px at 62% 42%,rgba(255,255,255,.65) 50%,transparent 51%),
+    radial-gradient(1.6px 1.6px at 88% 76%,rgba(219,230,244,.85) 50%,transparent 51%),
+    radial-gradient(1px 1px at 24% 88%,rgba(255,255,255,.6) 50%,transparent 51%),
+    radial-gradient(1.2px 1.2px at 48% 8%,rgba(255,255,255,.7) 50%,transparent 51%),
+    radial-gradient(1px 1px at 6% 54%,rgba(255,244,214,.65) 50%,transparent 51%),
+    radial-gradient(1.3px 1.3px at 70% 92%,rgba(255,255,255,.75) 50%,transparent 51%),
+    radial-gradient(1px 1px at 94% 36%,rgba(255,255,255,.6) 50%,transparent 51%);
+  background-size:340px 260px,420px 300px,380px 320px,300px 240px,460px 340px,360px 280px,400px 260px,320px 300px,440px 320px,380px 280px;
+}
+.moon-full-preview{background:#010208}
+.moon-full-toolbar{background:#010208}
+.moon-timeline{background:#050a16}
+
+/* Telescope view: circular eyepiece field over the same canvas. The
+   stage is a size container so labels/eyepiece scale with cqmin. */
+.moon-stage,.moon-full-art{container-type:size}
+.moon-scope{position:absolute;inset:0;z-index:2;cursor:grab;touch-action:none;outline:none;
+  background:
+    linear-gradient(rgba(196,164,108,.28),rgba(196,164,108,.28)) center/92cqmin 1px no-repeat,
+    linear-gradient(rgba(196,164,108,.28),rgba(196,164,108,.28)) center/1px 92cqmin no-repeat,
+    radial-gradient(circle at 50% 50%,transparent 0 45.8cqmin,rgba(1,2,8,.94) 46.3cqmin)}
+.moon-scope:active{cursor:grabbing}
+.moon-scope:focus-visible{box-shadow:inset 0 0 0 2px #e9cf9a}
+.moon-scope::after{content:"";position:absolute;left:50%;top:50%;width:92cqmin;height:92cqmin;transform:translate(-50%,-50%);border:1.5px solid rgba(196,164,108,.75);border-radius:50%;box-shadow:0 0 0 6px rgba(8,13,24,.55),inset 0 0 60px rgba(0,0,0,.35);pointer-events:none}
+.moon-feature-label{position:absolute;transform:translate(-50%,-140%);padding:1px 5px;border-radius:999px;background:rgba(8,13,24,.55);color:#f0e3c2;font-size:10px;font-weight:650;letter-spacing:.3px;white-space:nowrap;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.moon-feature-label::after{content:"";position:absolute;left:50%;top:100%;width:5px;height:5px;transform:translate(-50%,3px);border-radius:50%;background:#e9cf9a;box-shadow:0 0 0 2px rgba(8,13,24,.6)}
+.moon-scope-controls{position:absolute;top:12px;right:12px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:6px}
+.moon-scope-controls button{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border:1px solid rgba(196,164,108,.45);border-radius:10px;background:rgba(8,13,24,.72);color:#e8eef7;cursor:pointer;backdrop-filter:blur(4px)}
+.moon-scope-controls button:hover{border-color:#c4a46c;color:#fff}
+.moon-scope-mag{padding:4px 8px;border:1px solid rgba(196,164,108,.45);border-radius:999px;background:rgba(8,13,24,.72);color:#e9cf9a;font-size:12px;font-weight:750;backdrop-filter:blur(4px)}
+.moon-options-3{grid-template-columns:repeat(3,1fr)}
+.moon-options-4{grid-template-columns:repeat(4,1fr)}
+.moon-stage-caption{z-index:3}
+
+.moon-orbit-planet-label{fill:#b9c8dc;font-size:12.5px;font-weight:650;paint-order:stroke;stroke:rgba(4,6,13,.85);stroke-width:3px}
+.moon-planets-toggle{position:absolute;top:12px;right:12px;z-index:3;min-height:32px;padding:5px 12px;border:1px solid rgba(196,164,108,.4);border-radius:999px;background:rgba(8,13,24,.72);color:#c3d0e2;font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(4px)}
+.moon-planets-toggle:hover{color:#fff}
+.moon-planets-toggle.is-active{background:#c4a46c;color:#142338}
+.moon-planets-toggle:focus-visible{outline:2px solid #e9cf9a;outline-offset:2px}
+@media(max-width:900px){.moon-planets-toggle{padding:5px 9px;font-size:11.5px}}
+
+.moon-eclipse-banner{display:flex;align-items:center;gap:12px;margin:10px 12px 0;padding:12px 14px;border:1px solid rgba(245,158,11,.65);border-radius:14px;background:linear-gradient(135deg,rgba(245,158,11,.22),rgba(185,28,28,.18));color:#fde68a}
+.moon-eclipse-banner.is-active{box-shadow:0 0 0 2px rgba(245,158,11,.35),0 8px 28px rgba(245,158,11,.25)}
+.moon-eclipse-banner strong{display:block;font-size:15px;color:#fff7e0}
+.moon-eclipse-banner span{display:block;font-size:12.5px;line-height:1.5;color:#fde9c0}
+.moon-eclipse-banner .moon-jump-btn{margin-left:auto;flex:none}
+.moon-event-eclipse-next{border:1px solid rgba(245,158,11,.6);background:rgba(245,158,11,.12);border-radius:12px;padding:8px}
+@media(max-width:640px){.moon-eclipse-banner{flex-wrap:wrap}.moon-eclipse-banner .moon-jump-btn{margin-left:38px}}
+.moon-planets-toggle{display:inline-flex;align-items:center;gap:8px}
+.moon-switch{position:relative;flex:none;width:46px;height:26px;padding:0;border:1px solid rgba(196,164,108,.55);border-radius:999px;background:rgba(148,163,184,.28);cursor:pointer;transition:background .2s}
+.moon-switch i{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#e2e8f0;box-shadow:0 1px 4px rgba(0,0,0,.45);transition:transform .2s,background .2s}
+.moon-switch.is-on{background:#c4a46c}
+.moon-switch.is-on i{transform:translateX(20px);background:#142338}
+.moon-switch:focus-visible{outline:2px solid #e9cf9a;outline-offset:2px}
+.moon-switch-sm{width:38px;height:21px;pointer-events:none}
+.moon-switch-sm i{width:15px;height:15px}
+.moon-switch-sm.is-on i{transform:translateX(17px)}
+.moon-switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0;font-size:13.5px}
+.moon-switch-row small{opacity:.75}
+.moon-named-card{color:#e8eef7;display:flex;align-items:center;gap:12px;margin:10px 12px 0;padding:12px 14px;border:1px solid rgba(196,164,108,.55);border-radius:14px;background:linear-gradient(135deg,rgba(196,164,108,.18),rgba(37,99,235,.12))}
+.moon-named-main{display:flex;flex-direction:column;gap:3px;min-width:0}
+.moon-named-eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.08em;color:#c4a46c}
+.moon-named-card strong{color:#fff;font-size:14.5px;line-height:1.4}
+.moon-named-card span{font-size:12.5px;line-height:1.5}
+.moon-named-meaning{opacity:.85;font-style:italic}
+.moon-named-card .moon-jump-btn{margin-left:auto;flex:none}
+@media(max-width:640px){.moon-named-card{flex-direction:column;align-items:stretch}.moon-named-card .moon-jump-btn{margin-left:0}}
+@media(prefers-reduced-motion:reduce){.moon-switch,.moon-switch i{transition:none}}
+@media(max-width:900px){.moon-planets-toggle{top:58px;right:10px}}
+
+/* Owner 27 Dec: mobile must show the actual Moon first — eclipse/named
+   info becomes a slim one-line strip on phones (full detail stays in
+   Events/Details and on desktop), Reset is labelled, and orbit assets
+   never overlap stage UI at any phase. */
+.moon-compact-only{display:none}
+.moon-stage-caption.is-right{left:auto;right:16px;text-align:right;align-items:flex-end}
+.moon-orbit-legend.legend-tl{left:12px;right:auto;top:56px;bottom:auto;align-items:flex-start;text-align:left}
+.moon-orbit-legend.legend-tr{right:12px;left:auto;top:56px;bottom:auto}
+.moon-orbit-legend.legend-bl{left:12px;right:auto;bottom:96px;top:auto;align-items:flex-start;text-align:left}
+.moon-orbit-legend.legend-br{right:12px;left:auto;bottom:12px;top:auto}
+@media(max-width:900px){
+  .moon-header-reset span{display:inline}
+  .moon-compact-only{display:inline}
+  .moon-named-compact{display:block}
+  .moon-eclipse-banner{margin:0;padding:8px 10px;gap:8px;border-radius:10px;flex-wrap:nowrap}
+  .moon-eclipse-banner svg{width:18px;height:18px;flex:none}
+  .moon-eclipse-banner strong{font-size:13px;line-height:1.35}
+  .moon-eclipse-detail{display:none!important}
+  .moon-eclipse-banner .moon-jump-btn{margin-left:auto;min-height:30px;padding:4px 9px;font-size:11.5px}
+  .moon-named-card{margin:0;padding:8px 10px;gap:8px;border-radius:10px;flex-direction:row;align-items:center}
+  .moon-named-eyebrow,.moon-named-detail,.moon-named-meaning{display:none!important}
+  .moon-named-card strong{font-size:13px;line-height:1.35}
+  .moon-named-card .moon-jump-btn{margin-left:auto;min-height:30px;padding:4px 9px;font-size:11.5px}
+  .moon-orbit-legend.legend-tl,.moon-orbit-legend.legend-tr{top:104px}
+  .moon-orbit-legend.legend-bl{bottom:96px}
+  .moon-orbit-legend.legend-br{bottom:78px}
+}
+.moon-stage-caption{max-width:min(250px,52%)}
+.moon-orbit-legend{max-width:min(292px,62%);font-size:10.5px}
+.moon-named-card{margin:0;padding:9px 12px}
+.moon-named-meaning{display:none}
+.moon-eclipse-banner{margin:0}

@@ -273,6 +273,9 @@ const RELATED: Record<Slug, { name: string; route: string }[]> = {
     { name: 'Profit Margin Calculator', route: '/calculators/profit-margin-calculator' },
   ],
   'zakat-calculator': [
+    { name: 'Moon Phase Explorer', route: '/astronomy-tools/moon-phase-explorer' },
+    { name: 'Ramzan Card Maker', route: '/design-tools/ramzan-card-maker' },
+    { name: 'Eid Card Maker', route: '/design-tools/eid-card-maker' },
     { name: 'Profit Margin Calculator', route: '/calculators/profit-margin-calculator' },
     { name: 'Late Payment Fee Calculator', route: '/calculators/late-payment-fee-calculator' },
     { name: 'Invoice Generator', route: '/business-documents/invoice-generator' },

@@ -97,3 +97,8 @@ newYearCardTool.route = '/design-tools/new-year-card-maker'
 newYearCardTool.title = 'New Year 2027 Card Maker with Name & Photo'
 newYearCardTool.meta = 'Create a free New Year 2027 card with your name, photo or logo. English, Urdu and Roman Urdu wishes, WhatsApp Status size, PNG/GIF download, no sign-up.'
 tools.push(newYearCardTool)
+const moonPhaseTool = tool('Moon Phase Explorer', 'Astronomy Tools', 'moon-phase-explorer', 'See the Moon exactly as it looks tonight — or on any date. A cinematic, astronomically accurate Moon with phase, illumination, moonrise and moonset, distance, supermoons, eclipses and a monthly calendar.', [], 'Phase, illumination, libration, distance, rise/set and eclipse times are computed in your browser with the open-source astronomy-engine ephemeris; the surface is NASA’s CGI Moon Kit (LROC/LOLA) rendered in WebGL.', 'Open it tonight to see the current phase, scrub the timeline through the lunation, or pick your birthday to see the Moon you were born under.', ['moon phase','moon phase tonight','moon phase calendar','full moon','new moon','moonrise','moonset','supermoon','lunar eclipse','moon age','illumination','moon phase calculator','what phase is the moon'])
+moonPhaseTool.route = '/astronomy-tools/moon-phase-explorer'
+moonPhaseTool.title = 'Moon Phase Explorer – Tonight’s Moon, Calendar & Eclipses'
+moonPhaseTool.meta = 'See tonight’s Moon phase in cinematic detail: illumination, moon age, moonrise and moonset, distance, supermoon and eclipse dates, plus a monthly moon calendar.'
+tools.push(moonPhaseTool)
