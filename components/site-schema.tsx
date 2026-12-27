@@ -11,7 +11,7 @@ const structuredData = {
       name: 'Digitalivez Tools',
       url: siteUrl,
       logo: { '@type': 'ImageObject', url: `${siteUrl}/icon.svg` },
-      image: `${siteUrl}/og-image-v2.png`,
+      image: `${siteUrl}/og-image-v3.png`,
       email: 'contact@digitalivez.com',
       contactPoint: {
         '@type': 'ContactPoint',
