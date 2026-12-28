@@ -30,6 +30,7 @@ export const metadata: Metadata = {
     images: ['/og-image-v3.png'],
   },
   applicationName: 'Digitalivez Tools',
+  other: { 'google-adsense-account': 'ca-pub-9255177826180888' },
   generator: 'Next.js',
   icons: {
     icon: [
